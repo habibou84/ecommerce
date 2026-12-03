@@ -75,6 +75,7 @@ const groups = [
     { to: '/gestion/whatsapp', label: 'WhatsApp' },
     { to: '/gestion/textes-messages', label: 'Textes des messages' },
     { to: '/gestion/materiel', label: 'Matériel (étiquettes, live…)' },
+    { to: '/gestion/sachets', label: 'Mes sachets à mon logo' },
     { to: '/gestion/mes-boutiques', label: 'Ajouter une boutique', single: true },
   ] },
 ]

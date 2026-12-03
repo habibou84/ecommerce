@@ -21,6 +21,7 @@ const nav = [
   { to: '/console/tarifs', label: 'Tarifs' },
   { to: '/console/fonctions', label: 'Fonctions' },
   { to: '/console/materiel', label: 'Matériel' },
+  { to: '/console/sachets', label: 'Sachets' },
   { to: '/console/cles', label: 'Clés d\'accès' },
   { to: '/console/ia', label: 'Assistant IA' },
   { to: '/console/utilisateurs', label: 'Utilisateurs' },

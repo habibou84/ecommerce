@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\Console\ConsoleController;
 use App\Http\Controllers\Api\V1\Console\ConsoleCreditsController;
 use App\Http\Controllers\Api\V1\Console\ConsoleFeaturesController;
 use App\Http\Controllers\Api\V1\Console\ConsoleHealthController;
+use App\Http\Controllers\Api\V1\Console\ConsoleBagController;
 use App\Http\Controllers\Api\V1\Console\ConsoleMaterielController;
 use App\Http\Controllers\Api\V1\Console\ConsolePaymentsController;
 use App\Http\Controllers\Api\V1\Console\ConsoleReferralController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\Api\V1\Couriers\CashController;
 use App\Http\Controllers\Api\V1\Couriers\CourierAppController;
 use App\Http\Controllers\Api\V1\Couriers\CourierController;
 use App\Http\Controllers\Api\V1\Couriers\PayrollController;
+use App\Http\Controllers\Api\V1\BagController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\DomainController;
@@ -204,6 +206,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('materiel/products/{product}/image', [ConsoleMaterielController::class, 'image'])->whereNumber('product')->name('materiel.products.image');
             Route::post('materiel/orders/{order}/status', [ConsoleMaterielController::class, 'advance'])->whereNumber('order')->name('materiel.orders.status');
             Route::post('materiel/orders/{order}/paid', [ConsoleMaterielController::class, 'paid'])->whereNumber('order')->name('materiel.orders.paid');
+            Route::get('sachets', [ConsoleBagController::class, 'index'])->name('sachets');
+            Route::put('sachets/settings', [ConsoleBagController::class, 'settings'])->name('sachets.settings');
+            Route::post('sachets/orders/{order}/status', [ConsoleBagController::class, 'advance'])->whereNumber('order')->name('sachets.orders.status');
+            Route::post('sachets/orders/{order}/paid', [ConsoleBagController::class, 'paid'])->whereNumber('order')->name('sachets.orders.paid');
             Route::put('plans/{plan}', [ConsoleController::class, 'updatePlan'])->whereNumber('plan')->name('plans.update');
             Route::get('invoices', [ConsoleController::class, 'invoices'])->name('invoices');
             Route::get('ai-usage', [ConsoleController::class, 'aiUsage'])->name('ai-usage');
@@ -331,6 +337,15 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('orders', [MaterielController::class, 'store'])->middleware('throttle:10,1')->name('orders.store');
                 Route::post('orders/{order}/paid', [MaterielController::class, 'claim'])->whereNumber('order')->middleware('throttle:10,1')->name('orders.paid');
                 Route::post('orders/{order}/cancel', [MaterielController::class, 'cancel'])->whereNumber('order')->name('orders.cancel');
+            });
+            // ── Sachets personnalisés (logo et nom de l'entreprise), commandés à la plateforme ──
+            Route::middleware('permission:'.Permission::BillingManage->value)->prefix('sachets')->name('sachets.')->group(function () {
+                Route::get('/', [BagController::class, 'index'])->name('index');
+                Route::post('logo', [BagController::class, 'logo'])->middleware('throttle:20,1')->name('logo');
+                Route::post('quote', [BagController::class, 'quote'])->middleware('throttle:60,1')->name('quote');
+                Route::post('orders', [BagController::class, 'store'])->middleware('throttle:10,1')->name('orders.store');
+                Route::post('orders/{order}/paid', [BagController::class, 'claim'])->whereNumber('order')->middleware('throttle:10,1')->name('orders.paid');
+                Route::post('orders/{order}/cancel', [BagController::class, 'cancel'])->whereNumber('order')->name('orders.cancel');
             });
             Route::get('stats', [StatsController::class, 'show'])->middleware('permission:'.Permission::FinanceView->value)->name('stats');
             Route::post('stats/ask', [StatsController::class, 'ask'])->middleware(['permission:'.Permission::FinanceView->value, 'throttle:30,1'])->name('stats.ask');
