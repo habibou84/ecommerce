@@ -9,7 +9,7 @@ import { useAuthStore } from '../stores/auth'
 // « Qui livre ? » : mes livreurs et les entreprises de livraison, avec recherche, les plus récents en tête
 const props = defineProps({
   options: { type: Object, default: null }, // réponse de /orders/delivery-options
-  modelValue: { type: String, default: '' }, // '' | 'courier:ID' | 'carrier:ID'
+  modelValue: { type: String, default: '' }, // '' | 'courier:ID' | 'carrier:ID' | 'directory:slug'
   placeLabel: { type: String, default: '' },
 })
 const emit = defineEmits(['update:modelValue', 'close', 'courier-created'])
@@ -22,7 +22,7 @@ function created(courier) {
 }
 
 const search = ref('')
-const filter = ref('all') // all | courier | carrier
+const filter = ref('all') // all | courier | carrier (dont les entreprises de l'annuaire)
 
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 const place = computed(() => props.placeLabel.split(',')[0])
@@ -35,7 +35,7 @@ const cheapest = computed(() => {
 const entries = computed(() => [
   ...(props.options?.couriers ?? []).map((c) => ({
     key: `courier:${c.id}`, type: 'courier', name: c.name, price: null, faded: !c.is_available, disabled: false,
-    sub: ['Mon livreur', c.connected === false ? 'pas encore connecté' : c.is_available ? 'Disponible' : 'Indisponible', c.covers_zone ? `couvre ${place.value || 'le quartier'}` : '', c.active_missions ? `${c.active_missions} course(s) en cours` : ''].filter(Boolean).join(' · '),
+    sub: ['Mon livreur', c.connected === false ? 'pas encore connecté' : c.is_available ? 'Disponible' : 'Indisponible', c.all_zones ? 'livre partout' : c.covers_zone ? `couvre ${place.value || 'le quartier'}` : '', c.active_missions ? `${c.active_missions} course(s) en cours` : ''].filter(Boolean).join(' · '),
   })),
   ...(props.options?.carriers ?? []).map((c) => ({
     key: `carrier:${c.id}`, type: 'carrier', name: c.name, price: c.covered ? c.fee : null, faded: !c.covered, disabled: !c.covered && !!props.placeLabel,
@@ -47,6 +47,11 @@ const entries = computed(() => [
       c.day_message || '',
     ].filter(Boolean).join(' · '),
   })),
+  // Entreprises de l'annuaire pas encore partenaires qui livrent ce lieu : compte ouvert en un clic à l'enregistrement
+  ...(props.options?.directory ?? []).map((d) => ({
+    key: `directory:${d.slug}`, type: 'carrier', directory: true, name: d.name, price: d.fee, faded: false, disabled: false, partner: !!d.partner,
+    sub: ['Pas encore partenaire', d.accepts === 'request' ? 'compte validé par l\'entreprise (24 h)' : 'compte ouvert tout de suite', d.success_rate !== null && d.success_rate !== undefined ? `${Math.round(d.success_rate * 100)} % livrés` : ''].filter(Boolean).join(' · '),
+  })),
 ])
 
 const normalize = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -55,7 +60,8 @@ const recent = computed(() => (search.value.trim() || filter.value !== 'all' ? [
 const sections = computed(() => [
   { title: 'Récemment utilisés', items: recent.value },
   { title: 'Mes livreurs', items: visible.value.filter((e) => e.type === 'courier' && !recent.value.includes(e)) },
-  { title: `Entreprises de livraison${props.placeLabel ? ` · pour ${place.value}` : ''}`, items: visible.value.filter((e) => e.type === 'carrier' && !recent.value.includes(e)) },
+  { title: `Entreprises de livraison${props.placeLabel ? ` · pour ${place.value}` : ''}`, items: visible.value.filter((e) => e.type === 'carrier' && !e.directory && !recent.value.includes(e)) },
+  { title: 'Autres entreprises qui livrent ici · pas encore partenaires', items: visible.value.filter((e) => e.directory) },
 ].filter((s) => s.items.length))
 const count = (type) => entries.value.filter((e) => e.type === type).length
 
@@ -91,7 +97,7 @@ function pick(key) {
         >
           <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-sm font-bold" :class="e.type === 'courier' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ initials(e.name) }}</span>
           <span class="min-w-0 flex-1">
-            <span class="flex flex-wrap items-center gap-2 text-base font-semibold">{{ e.name }}<span v-if="e.partner" class="rounded-full bg-sky-600 px-2 py-0.5 text-xs font-semibold text-white">Votre entreprise</span><span v-if="e.cheapest" class="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">Le moins cher</span></span>
+            <span class="flex flex-wrap items-center gap-2 text-base font-semibold">{{ e.name }}<span v-if="e.partner" class="rounded-full bg-sky-700 px-2 py-0.5 text-xs font-semibold text-white">Votre entreprise</span><span v-if="e.cheapest" class="rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-semibold text-white">Le moins cher</span></span>
             <span class="block text-sm text-slate-500">{{ e.sub }}</span>
           </span>
           <span v-if="e.price !== null" class="text-base font-bold tabular-nums">{{ money(e.price) }}</span>
@@ -106,7 +112,7 @@ function pick(key) {
         </button>
       </template>
 
-      <button type="button" class="flex w-full items-center gap-3 rounded-xl border border-dashed border-slate-300 px-3 py-3 text-left text-slate-600" :class="{ 'ring-2 ring-emerald-600': !modelValue }" @click="pick('')">
+      <button type="button" class="flex w-full items-center gap-3 rounded-xl border border-dashed border-field px-3 py-3 text-left text-slate-600" :class="{ 'ring-2 ring-emerald-600': !modelValue }" @click="pick('')">
         <Icon name="clock" :size="22" />
         <span><span class="block font-semibold">Décider plus tard</span><span class="block text-sm">À la confirmation, ou selon vos règles automatiques</span></span>
       </button>

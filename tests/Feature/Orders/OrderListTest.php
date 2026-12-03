@@ -7,9 +7,12 @@ use App\Models\CarrierConnection;
 use App\Models\Courier;
 use App\Models\Order;
 use App\Models\Place;
+use App\Models\StockLevel;
 use App\Models\Store;
 use App\Services\Catalog\CatalogWriter;
+use App\Services\Orders\OrderListing;
 use App\Services\Places\Places;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class OrderListTest extends TestCase
@@ -41,6 +44,97 @@ class OrderListTest extends TestCase
         ], $overrides))->assertCreated()->json('data.id');
 
         return Order::findOrFail($id);
+    }
+
+    public function test_default_sort_matches_its_index(): void
+    {
+        // L'index orders_store_delivery_day_sort_index reprend ce texte : il doit suivre la liste des statuts
+        $statuses = "'".implode("', '", OrderListing::NEEDS_DATE)."'";
+        $this->assertStringContainsString("status IN ({$statuses})", OrderListing::NEEDS_DATE_SQL);
+
+        $indexes = DB::table('pg_indexes')->where('tablename', 'orders')->pluck('indexname');
+        $this->assertContains('orders_store_delivery_day_sort_index', $indexes);
+    }
+
+    public function test_day_tabs_and_progress(): void
+    {
+        $day = ['confirmed' => true, 'scheduled_date' => today()->toDateString()];
+        $courier = Courier::create(['store_id' => $this->store->id, 'name' => 'Koffi', 'phone' => '+2250102030405', 'status' => 'active', 'is_available' => true]);
+        $waiting = $this->order($day);
+        $onTheWay = $this->order($day);
+        $delivered = $this->order($day);
+        $failed = $this->order($day);
+        $cancelled = $this->order($day);
+        $this->api('POST', 'orders/bulk', ['ids' => [$onTheWay->id, $delivered->id, $failed->id], 'action' => 'assign', 'courier_id' => $courier->id])->assertOk();
+        foreach ([$onTheWay, $delivered, $failed] as $o) {
+            $o->refresh()->forceFill(['status' => OrderStatus::Shipped])->save();
+            $o->shipments()->first()->forceFill(['status' => 'out_for_delivery'])->save();
+        }
+        $failed->shipments()->first()->forceFill(['status' => 'failed'])->save();
+        $this->api('POST', "orders/{$delivered->id}/status", ['status' => 'completed'])->assertOk();
+        $this->api('POST', 'orders/bulk', ['ids' => [$cancelled->id], 'action' => 'status', 'status' => 'cancelled', 'reason' => 'customer_request'])->assertOk();
+        $this->order(['confirmed' => true, 'scheduled_date' => today()->addDay()->toDateString()]);
+
+        $list = $this->api('GET', 'orders?period=today')->assertOk();
+        $list->assertJsonPath('counts.in_progress', 2)->assertJsonPath('counts.completed', 1)->assertJsonPath('counts.failed', 2);
+        $this->assertSame([
+            'count' => 4, 'amount' => 4 * 19500, 'delivered_count' => 1, 'delivered_amount' => 19500,
+            'on_the_way_count' => 1, 'on_the_way_amount' => 19500, 'failed_count' => 1, 'failed_amount' => 19500,
+        ], $list->json('progress'));
+        $ids = fn (string $status) => collect($this->api('GET', "orders?period=today&status={$status}")->json('data'))->pluck('id')->sort()->values()->all();
+        $this->assertSame([$waiting->id, $onTheWay->id], $ids('in_progress'));
+        $this->assertSame([$failed->id, $cancelled->id], $ids('failed'));
+        $this->assertTrue(collect($list->json('data'))->firstWhere('id', $failed->id)['delivery_failed']);
+        // Toutes les dates
+        $this->api('GET', 'orders?period=all')->assertOk()->assertJsonPath('progress.count', 5);
+    }
+
+    public function test_failed_delivery_is_handled_from_the_card(): void
+    {
+        $courier = Courier::create(['store_id' => $this->store->id, 'name' => 'Koffi', 'phone' => '+2250102030405', 'status' => 'active', 'is_available' => true]);
+        $order = $this->order(['confirmed' => true, 'scheduled_date' => today()->toDateString()]);
+        $this->api('POST', 'orders/bulk', ['ids' => [$order->id], 'action' => 'assign', 'courier_id' => $courier->id])->assertOk();
+        $order->refresh()->forceFill(['status' => OrderStatus::Shipped])->save();
+        $shipment = $order->shipments()->first();
+        $shipment->forceFill(['status' => 'failed', 'failure_reason' => 'Client injoignable', 'attempts_count' => 1])->save();
+
+        // La carte dit ce qui s'est passé et qu'une décision est attendue
+        $row = collect($this->api('GET', 'orders?period=today&status=failed')->json('data'))->firstWhere('id', $order->id);
+        $this->assertSame(['failed', 'Client injoignable', 1, true, true], [$row['failure']['status'], $row['failure']['reason'], $row['failure']['attempts'], $row['failure']['needs_decision'], $row['failure']['own_courier']]);
+
+        // Relivrer demain : la course est reportée et la commande prend la nouvelle date
+        $tomorrow = today()->addDay()->toDateString();
+        $this->api('POST', "shipments/{$shipment->id}/decision", ['decision' => 'redeliver', 'date' => $tomorrow])->assertOk();
+        $this->assertSame([$tomorrow, 'rescheduled'], [$order->fresh()->scheduled_date->toDateString(), $shipment->fresh()->status->value]);
+        $this->assertSame([$order->id], collect($this->api('GET', 'orders?period=tomorrow')->json('data'))->pluck('id')->all());
+
+        // Prévenir la cliente : sans conversation WhatsApp ouverte, le message est prêt à envoyer depuis le téléphone
+        $message = $this->api('POST', "orders/{$order->id}/new-date-message")->assertOk()->json('data');
+        $this->assertFalse($message['sent']);
+        $this->assertStringContainsString('Nouvelle livraison prévue demain', $message['text']);
+        $this->assertStringStartsWith('https://wa.me/2250506070809?text=', $message['whatsapp_url']);
+    }
+
+    public function test_failed_parcel_comes_back_to_stock(): void
+    {
+        $courier = Courier::create(['store_id' => $this->store->id, 'name' => 'Koffi', 'phone' => '+2250102030405', 'status' => 'active', 'is_available' => true]);
+        $order = $this->order(['confirmed' => true, 'scheduled_date' => today()->toDateString()]);
+        $this->api('POST', 'orders/bulk', ['ids' => [$order->id], 'action' => 'assign', 'courier_id' => $courier->id])->assertOk();
+        $shipment = $order->shipments()->first();
+        $available = fn () => (fn ($l) => $l->on_hand - $l->reserved)(StockLevel::where('variant_id', $this->variantId)->sole());
+        $before = $available();
+        // Colis ramassé (le stock sort), puis livraison ratée
+        $this->api('POST', "shipments/{$shipment->id}/status", ['status' => 'in_transit'])->assertOk();
+        $this->assertSame('shipped', $order->fresh()->status->value);
+        $shipment->forceFill(['status' => 'failed', 'failure_reason' => 'Refus du client'])->save();
+
+        // Faire revenir, puis « Colis reçu à la boutique » : commande retournée, articles remis en stock
+        $this->api('POST', "shipments/{$shipment->id}/decision", ['decision' => 'return'])->assertOk();
+        $row = collect($this->api('GET', 'orders?period=today&status=failed')->json('data'))->firstWhere('id', $order->id);
+        $this->assertSame(['returning', false], [$row['failure']['status'], $row['failure']['needs_decision']]);
+        $this->api('POST', "shipments/{$shipment->id}/status", ['status' => 'returned'])->assertOk();
+        $this->assertSame('returned', $order->fresh()->status->value);
+        $this->assertSame($before + 2, $available());
     }
 
     public function test_list_by_period_late_tab_summary_and_row_details(): void
@@ -107,10 +201,15 @@ class OrderListTest extends TestCase
         $this->assertSame(['courier:'.$courier->id, true, $shipment->id], [$rows[$confirmed->id]['deliverer_key'], $rows[$confirmed->id]['deliverer_editable'], $rows[$confirmed->id]['shipment_id']]);
         $this->assertFalse($rows[$other->id]['deliverer_editable']);
 
-        // « À faire livrer » : sans course ; « Chez le livreur » : course demandée, pas encore partie
+        // « À faire livrer » : sans course ; « À ramasser » : course demandée, colis pas encore ramassé
         $this->assertSame([$other->id], collect($this->api('GET', 'orders?status=to_ship')->json('data'))->pluck('id')->all());
         $this->assertSame([$confirmed->id], collect($this->api('GET', 'orders?status=at_courier')->json('data'))->pluck('id')->all());
         $this->api('GET', 'orders')->assertJsonPath('counts.to_ship', 1)->assertJsonPath('counts.at_courier', 1);
+        // L'accueil compte « À faire livrer » comme l'onglet (sans les commandes déjà chez le livreur)
+        $this->api('GET', 'dashboard')->assertJsonPath('data.orders.to_ship', 1);
+        // Course en cours : son état dans la ligne (plus d'écran « Livraisons en cours » à part)
+        $this->assertSame([$shipment->status->value, $shipment->status->label()], [$rows[$confirmed->id]['shipment_status'], $rows[$confirmed->id]['shipment_status_label']]);
+        $this->assertNull($rows[$other->id]['shipment_status_label']);
         $this->assertSame(0, $rows[$other->id]['prepay_due']);
 
         // Changer le statut : chaque commande à part

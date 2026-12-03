@@ -18,8 +18,10 @@ use App\Models\Shipment;
 use App\Models\ShipmentEvent;
 use App\Models\StockLocation;
 use App\Models\User;
+use App\Notifications\MissionResponse;
 use App\Notifications\ShipmentAlert;
 use App\Services\Accounts\TeamNotifier;
+use App\Services\Couriers\CourierDays;
 use App\Services\Couriers\CourierMissions;
 use App\Services\Orders\Expeditions;
 use App\Services\Orders\OrderDesk;
@@ -78,11 +80,7 @@ class ShipmentDesk
                 $quote['error'] = $placeId === null || ! $hasZones ? null : 'Quartier non couvert (ou sans correspondance de zone).';
             } elseif ($connection->isApi()) {
                 try {
-                    $quote['fee'] = $this->connections->driver($connection)->quote($connection, [
-                        'zone_id' => $zone->remote_id,
-                        'is_fragile' => $fragile,
-                        'weight_kg' => $weightKg,
-                    ]) ?? $zone->fee;
+                    $quote['fee'] = $this->remoteQuote($connection, $zone->remote_id, $fragile, $weightKg) ?? $zone->fee;
                 } catch (CarrierException $e) {
                     $quote['error'] = $quote['fee'] === null ? $e->getMessage() : null;
                 }
@@ -94,6 +92,34 @@ class ShipmentDesk
         }
 
         return $quotes;
+    }
+
+    /** Durée de vie d'un devis transporteur : le formulaire de commande en redemande un à chaque ouverture */
+    private const QUOTE_CACHE_MINUTES = 10;
+
+    /**
+     * Prix demandé à l'entreprise de livraison, gardé quelques minutes par zone, fragilité et poids : chaque ouverture
+     * du formulaire n'attend plus un appel par transporteur. Les erreurs ne sont pas gardées (nouvel essai au
+     * prochain affichage). Le prix facturé reste celui de la course créée.
+     */
+    private function remoteQuote(CarrierConnection $connection, int|string|null $zoneId, bool $fragile, ?float $weightKg): ?int
+    {
+        $key = 'carrier-quote:'.$connection->id.':'.md5(json_encode([$zoneId, $fragile, $weightKg]));
+        $cached = Cache::get($key);
+        if (is_int($cached)) {
+            return $cached;
+        }
+
+        $fee = $this->connections->driver($connection)->quote($connection, [
+            'zone_id' => $zoneId,
+            'is_fragile' => $fragile,
+            'weight_kg' => $weightKg,
+        ]);
+        if (is_int($fee)) {
+            Cache::put($key, $fee, now()->addMinutes(self::QUOTE_CACHE_MINUTES));
+        }
+
+        return $fee;
     }
 
     /**
@@ -291,7 +317,12 @@ class ShipmentDesk
     public function cancel(Shipment $shipment, ?string $reason, ?User $actor, ?string $reasonCode = null): Shipment
     {
         if (! $shipment->status->isCancellable()) {
-            throw new BusinessRuleException('Le colis est déjà parti : la livraison ne peut plus être annulée.');
+            throw new BusinessRuleException(match ($shipment->status) {
+                ShipmentStatus::Cancelled => 'Cette livraison est déjà annulée.',
+                ShipmentStatus::Rejected => 'Cette livraison a été refusée par l\'entreprise de livraison : rien à annuler.',
+                ShipmentStatus::Delivered => 'Cette livraison est déjà faite : elle ne peut plus être annulée.',
+                default => 'Le colis est déjà parti : la livraison ne peut plus être annulée.',
+            });
         }
 
         $connection = $shipment->connection;
@@ -366,6 +397,19 @@ class ShipmentDesk
      */
     public function decideAtCarrier(Shipment $shipment, string $decision, ?string $date, ?string $note, ?User $actor): Shipment
     {
+        $fresh = $shipment->isOwnCourier()
+            ? $this->decideForCourier($shipment, $decision, $date, $note, $actor)
+            : $this->decideWithCarrier($shipment, $decision, $date, $note, $actor);
+        // Relivraison : la commande prend la nouvelle date (elle apparaît ce jour-là dans les commandes du jour)
+        if ($decision === 'redeliver' && $date !== null) {
+            $fresh->order?->forceFill(['scheduled_date' => Carbon::parse($date)->toDateString()])->save();
+        }
+
+        return $fresh;
+    }
+
+    private function decideWithCarrier(Shipment $shipment, string $decision, ?string $date, ?string $note, ?User $actor): Shipment
+    {
         [$connection, $driver] = $this->carrierLink($shipment);
         if (! $shipment->needs_decision) {
             throw new BusinessRuleException('Aucune décision n\'est attendue pour cette livraison.');
@@ -384,6 +428,9 @@ class ShipmentDesk
      */
     public function rescheduleAtCarrier(Shipment $shipment, string $date, ?User $actor): Shipment
     {
+        if ($shipment->isOwnCourier()) {
+            return $this->rescheduleForCourier($shipment, $date, $actor);
+        }
         [$connection, $driver] = $this->carrierLink($shipment);
         if ($shipment->carrier_reschedule === null) {
             throw new BusinessRuleException('Aucune nouvelle date n\'est demandée pour cette livraison.');
@@ -395,6 +442,88 @@ class ShipmentDesk
         $this->eventIfUnchanged($shipment, $remote, $label, null, $actor);
 
         return $shipment->fresh();
+    }
+
+    /**
+     * Livreur de la boutique, échec sans nouvelle date : la boutique décide. Relivrer à une date (la course revient
+     * dans son application ce jour-là, colis en main) ou faire revenir le colis (onglet « À retourner »).
+     */
+    private function decideForCourier(Shipment $shipment, string $decision, ?string $date, ?string $note, ?User $actor): Shipment
+    {
+        if ($shipment->status !== ShipmentStatus::Failed) {
+            throw new BusinessRuleException('Aucune décision n\'est attendue pour cette livraison.');
+        }
+        $redeliver = $decision === 'redeliver';
+        $label = $redeliver ? 'Relivraison le '.Carbon::parse($date)->format('d/m/Y') : 'Retour du colis à la boutique demandé';
+        $this->apply($shipment, new RemoteShipment(
+            trackingCode: '',
+            status: $redeliver ? ShipmentStatus::Rescheduled : ShipmentStatus::Returning,
+            rawStatus: $redeliver ? 'rescheduled' : 'returning',
+            rescheduledTo: $redeliver ? $date : null,
+            needsDecision: false,
+        ), 'user', trim($label.($note ? ' : '.$note : '')), $actor);
+
+        $fresh = $shipment->fresh(['order', 'courier.user']);
+        $this->tellCourier($fresh, $redeliver ? 'Course à relivrer '.self::courierDay($date) : 'Colis à rapporter à la boutique', $note);
+
+        return $fresh;
+    }
+
+    /**
+     * Livreur de la boutique, date de livraison passée sans livraison : la boutique choisit une nouvelle date. La course
+     * revient dans l'application du livreur ce jour-là, et il est prévenu.
+     */
+    private function rescheduleForCourier(Shipment $shipment, string $date, ?User $actor): Shipment
+    {
+        $shipment->loadMissing('order');
+        if (! CourierDays::isOverdue($shipment)) {
+            throw new BusinessRuleException('La date de cette livraison n\'est pas passée : modifiez-la depuis la commande.');
+        }
+
+        return $this->newCourierDate($shipment, $date, $actor);
+    }
+
+    /**
+     * Nouvelle date de livraison d'une course confiée à un livreur de la boutique : date de la commande, ou date de
+     * report quand la course était déjà reportée. Le livreur est prévenu (« faire signe au livreur »).
+     */
+    public function newCourierDate(Shipment $shipment, string $date, ?User $actor): Shipment
+    {
+        $shipment->loadMissing('order');
+        $day = Carbon::parse($date)->startOfDay();
+        if ($day->lt(today())) {
+            throw new BusinessRuleException('Choisissez aujourd\'hui ou plus tard.', 'date');
+        }
+        DB::transaction(function () use ($shipment, $day, $actor) {
+            if ($shipment->rescheduled_to !== null) {
+                $shipment->forceFill(['rescheduled_to' => $day->toDateString()])->save();
+            }
+            $shipment->order->forceFill(['scheduled_date' => $day->toDateString()])->save();
+            $this->event($shipment, $shipment->status, $shipment->carrier_status, 'user', 'Nouvelle date de livraison : '.$day->format('d/m/Y'), $actor);
+        });
+
+        $fresh = $shipment->fresh(['order', 'courier.user']);
+        $this->tellCourier($fresh, 'Course reportée '.self::courierDay($day->toDateString()), null);
+
+        return $fresh;
+    }
+
+    /** Alerte dans l'application du livreur de la boutique */
+    private function tellCourier(Shipment $shipment, string $title, ?string $note): void
+    {
+        $shipment->courier?->user?->notify(new MissionResponse($shipment, $title, $note, '/livreur/missions/'.$shipment->id));
+    }
+
+    /** « à aujourd'hui », « à demain », « au 20/11 » */
+    private static function courierDay(string $date): string
+    {
+        $day = Carbon::parse($date);
+
+        return match (true) {
+            $day->isToday() => 'à aujourd\'hui',
+            $day->isTomorrow() => 'à demain',
+            default => 'au '.$day->format('d/m'),
+        };
     }
 
     public function requestReturnAtCarrier(Shipment $shipment, ?string $note, ?User $actor): Shipment
@@ -533,6 +662,7 @@ class ShipmentDesk
                 'scheduled_date' => $stale ? null : $remote->scheduledDate,
                 'needs_decision' => $stale ? null : $remote->needsDecision,
                 'return_requested' => $stale ? null : $remote->returnRequested,
+                'return_cause' => $stale ? null : $remote->returnCause,
                 'carrier_ratings' => $remote->ratings,
                 'carrier_cancellation' => $remote->cancellation,
             ], fn ($v) => $v !== null))
@@ -591,6 +721,10 @@ class ShipmentDesk
             ShipmentStatus::Delivered => $this->delivered($shipment, $order, $actor, $remote),
             ShipmentStatus::Returned => $order->status->canTransitionTo(OrderStatus::Returned)
                 ? $this->orders->transition($order, OrderStatus::Returned, $actor, ['note' => $label.' : colis retourné', 'restock' => true]) : null,
+            // Colis parti avec une autre course (même article) : pour le stock, comme un retour (la nouvelle commande
+            // sort l'article à son tour) ; la note dit où il est parti
+            ShipmentStatus::Reassigned => $order->status->canTransitionTo(OrderStatus::Returned)
+                ? $this->orders->transition($order, OrderStatus::Returned, $actor, ['note' => $label.' : colis réaffecté à '.($remote->reassignedTo ?? 'une autre course').' (parti chez un autre client du même article)', 'restock' => true]) : null,
             // Course refusée ou annulée avant le ramassage : la commande revient à « Confirmée »
             ShipmentStatus::Cancelled, ShipmentStatus::Rejected => $order->status === OrderStatus::Processing
                 ? $this->orders->transition($order, OrderStatus::Confirmed, $actor, ['note' => $label.' : '.$to->label()]) : null,
@@ -605,6 +739,7 @@ class ShipmentDesk
             ShipmentStatus::Rescheduled => 'Livraison reportée',
             ShipmentStatus::Lost => 'Colis perdu',
             ShipmentStatus::Returned => 'Colis retourné',
+            ShipmentStatus::Reassigned => 'Colis réaffecté',
             default => null,
         };
         // Alerte quand l'information vient du terrain (transporteur ou livreur), pas d'une saisie dans la gestion
@@ -612,6 +747,7 @@ class ShipmentDesk
             $detail = match (true) {
                 $to === ShipmentStatus::Rescheduled && $shipment->rescheduled_to !== null => trim(($shipment->failure_reason ? $shipment->failure_reason.', ' : '').'nouvelle date le '.$shipment->rescheduled_to->format('d/m/Y')),
                 in_array($to, [ShipmentStatus::Cancelled, ShipmentStatus::Rejected], true) && $remote->cancellation !== null => RemoteShipment::cancellationText($remote->cancellation, $shipment->connection?->name ?? 'l\'entreprise'),
+                $to === ShipmentStatus::Reassigned => 'parti chez un autre client qui avait commandé le même article'.($remote->reassignedTo ? " ({$remote->reassignedTo})" : ''),
                 default => $shipment->failure_reason,
             };
             $this->notifier->notify($shipment->store, Permission::OrdersView->value, new ShipmentAlert($shipment, $alert, $detail));
