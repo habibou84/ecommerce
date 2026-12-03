@@ -29,17 +29,26 @@ class OrderListing
     public const NEEDS_DATE = ['pending_confirmation', 'confirmed', 'processing', 'shipped'];
 
     /**
+     * Expressions du tri par défaut (byDeliveryDay). L'index orders_store_delivery_day_sort_index est construit sur
+     * ces mêmes textes : PostgreSQL ne s'en sert que si la requête les reprend à l'identique. Changer l'une d'elles
+     * (ou NEEDS_DATE) demande une migration qui recrée l'index.
+     */
+    public const NEEDS_DATE_SQL = "scheduled_date IS NULL AND delivery_method = 'delivery' AND status IN ('pending_confirmation', 'confirmed', 'processing', 'shipped')";
+
+    public const DELIVERY_DAY_SQL = 'COALESCE(scheduled_date, CAST(created_at AS DATE))';
+
+    /**
      * @return array<string, mixed>
      */
     public static function rules(): array
     {
         return [
-            'status' => ['nullable', Rule::in([...OrderStatus::values(), 'to_ship', 'at_courier', 'late'])],
+            'status' => ['nullable', Rule::in([...OrderStatus::values(), 'to_ship', 'at_courier', 'late', 'in_progress', 'failed'])],
             'search' => ['nullable', 'string', 'max:100'],
             'source' => ['nullable', Rule::enum(OrderSource::class)],
             'customer_id' => ['nullable', 'integer'],
             'callback_due' => ['nullable', 'boolean'],
-            'period' => ['nullable', Rule::in(['today', 'yesterday', 'tomorrow', '7d', 'month', 'custom'])],
+            'period' => ['nullable', Rule::in(['today', 'yesterday', 'tomorrow', '7d', 'month', 'custom', 'all'])],
             'date_field' => ['nullable', Rule::in(['created', 'scheduled'])],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
@@ -120,11 +129,9 @@ class OrderListing
      */
     private function byDeliveryDay(Builder $query): Builder
     {
-        $open = "'".implode("','", self::NEEDS_DATE)."'";
-
         return $query
-            ->orderByRaw("(scheduled_date IS NULL AND delivery_method = 'delivery' AND status IN ({$open})) DESC")
-            ->orderByRaw('COALESCE(scheduled_date, CAST(created_at AS DATE)) DESC')
+            ->orderByRaw('('.self::NEEDS_DATE_SQL.') DESC')
+            ->orderByRaw('('.self::DELIVERY_DAY_SQL.') DESC')
             ->latest('id');
     }
 
@@ -180,17 +187,45 @@ class OrderListing
     {
         return match ($status) {
             null, '' => $query,
-            // À faire livrer : confirmées sans course en cours ; Chez le livreur : course demandée, pas encore partie
-            'to_ship' => $query->whereIn('status', [OrderStatus::Confirmed->value, OrderStatus::Processing->value])->whereDoesntHave('shipments', $this->activeShipment(...)),
-            'at_courier' => $query->whereIn('status', [OrderStatus::Confirmed->value, OrderStatus::Processing->value])->whereHas('shipments', $this->activeShipment(...)),
+            // À faire livrer : confirmées sans course en cours ; À ramasser : course demandée, colis pas encore ramassé
+            'to_ship' => self::toShip($query),
+            'at_courier' => $query->whereIn('status', [OrderStatus::Confirmed->value, OrderStatus::Processing->value])->whereHas('shipments', self::activeShipment(...)),
             'late' => $this->late($query),
+            // Onglets de la liste : en cours (pas encore livrée ni en échec), échec (livraison ratée, annulée, retournée)
+            'in_progress' => $query->whereIn('status', self::NEEDS_DATE)->whereNot(fn (Builder $q) => self::deliveryFailed($q)),
+            'failed' => self::failed($query),
             default => $query->where('status', $status),
         };
     }
 
-    private function activeShipment(Builder $q): void
+    /**
+     * À faire livrer : confirmées ou en préparation, sans course en cours. Même calcul pour l'onglet de la liste,
+     * l'accueil et le point du jour, pour que les chiffres se correspondent.
+     */
+    public static function toShip(Builder $query): Builder
+    {
+        return $query->whereIn('status', [OrderStatus::Confirmed->value, OrderStatus::Processing->value])->whereDoesntHave('shipments', self::activeShipment(...));
+    }
+
+    private static function activeShipment(Builder $q): void
     {
         $q->whereNotIn('status', array_map(fn (ShipmentStatus $s) => $s->value, array_filter(ShipmentStatus::cases(), fn (ShipmentStatus $s) => $s->isFinal())));
+    }
+
+    /**
+     * Échec : livraison ratée, reportée ou en retour (course pas encore close), ou commande annulée ou retournée.
+     */
+    public static function failed(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q) => $q->whereIn('status', [OrderStatus::Cancelled->value, OrderStatus::Returned->value])
+            ->orWhere(fn (Builder $q) => self::deliveryFailed($q->whereIn('status', self::NEEDS_DATE))));
+    }
+
+    /** Course en cours dont la livraison a raté, a été reportée, revient, ou attend une décision */
+    private static function deliveryFailed(Builder $query): Builder
+    {
+        return $query->whereHas('shipments', fn (Builder $s) => $s->whereNotIn('status', array_map(fn (ShipmentStatus $x) => $x->value, array_filter(ShipmentStatus::cases(), fn (ShipmentStatus $x) => $x->isFinal())))
+            ->where(fn (Builder $q) => $q->whereIn('status', [ShipmentStatus::Failed->value, ShipmentStatus::Rescheduled->value, ShipmentStatus::Returning->value])->orWhere('needs_decision', true)));
     }
 
     public function late(Builder $query): Builder
@@ -211,6 +246,8 @@ class OrderListing
             ->put('to_ship', $this->withStatus($this->filtered($request), 'to_ship')->count())
             ->put('at_courier', $this->withStatus($this->filtered($request), 'at_courier')->count())
             ->put('late', $this->late($this->filtered($request))->count())
+            ->put('in_progress', $this->withStatus($this->filtered($request), 'in_progress')->count())
+            ->put('failed', self::failed($this->filtered($request))->count())
             ->all();
     }
 
@@ -230,6 +267,32 @@ class OrderListing
             'amount' => (int) $row->amount,
             'to_collect' => (int) $row->due,
             'due_today' => Order::where('scheduled_date', today()->toDateString())->whereIn('status', array_map(fn ($s) => $s->value, self::OPEN))->count(),
+        ];
+    }
+
+    /**
+     * Avancement des commandes affichées (tous onglets) : montant total, montant livré, en route, en échec.
+     * Les commandes annulées ou retournées ne comptent pas dans le total.
+     *
+     * @return array<string, int>
+     */
+    public function progress(Request $request): array
+    {
+        $sum = fn (Builder $q) => $q->toBase()->selectRaw('COUNT(*) AS n, COALESCE(SUM(total), 0) AS amount')->first();
+        $all = $sum($this->filtered($request)->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Returned->value]));
+        $delivered = $sum($this->filtered($request)->where('status', OrderStatus::Completed->value));
+        $failed = $sum(self::deliveryFailed($this->filtered($request)->whereIn('status', self::NEEDS_DATE)));
+        $onTheWay = $sum($this->withStatus($this->filtered($request), 'in_progress')->where('status', OrderStatus::Shipped->value));
+
+        return [
+            'count' => (int) $all->n,
+            'amount' => (int) $all->amount,
+            'delivered_count' => (int) $delivered->n,
+            'delivered_amount' => (int) $delivered->amount,
+            'on_the_way_count' => (int) $onTheWay->n,
+            'on_the_way_amount' => (int) $onTheWay->amount,
+            'failed_count' => (int) $failed->n,
+            'failed_amount' => (int) $failed->amount,
         ];
     }
 
@@ -254,12 +317,30 @@ class OrderListing
             // « Modifier » le livreur depuis la liste : choix pas encore envoyé, ou course de mon livreur pas encore partie
             'deliverer_key' => $this->delivererKey($order, $shipment),
             'shipment_id' => $shipment && ! $shipment->status->isFinal() ? $shipment->id : null,
+            // Course en cours : son état et le numéro de suivi, visibles dans la liste (onglets À ramasser, En route)
+            'shipment_status' => $shipment && ! $shipment->status->isFinal() ? $shipment->status->value : null,
+            'shipment_status_label' => $shipment && ! $shipment->status->isFinal() ? $shipment->status->label() : null,
+            'delivery_failed' => $shipment !== null && ! $shipment->status->isFinal() && ($shipment->needs_decision || in_array($shipment->status, [ShipmentStatus::Failed, ShipmentStatus::Rescheduled, ShipmentStatus::Returning], true)),
+            // Livraison ratée, reportée ou colis qui revient : ce qui s'est passé et ce qu'on peut faire (carte de l'accueil)
+            'failure' => $shipment !== null && ! $shipment->status->isFinal() && ($shipment->needs_decision || in_array($shipment->status, [ShipmentStatus::Failed, ShipmentStatus::Rescheduled, ShipmentStatus::Returning], true)) ? [
+                'status' => $shipment->status->value,
+                'reason' => $shipment->failure_reason,
+                'at' => $shipment->status_changed_at?->toIso8601String(),
+                'attempts' => (int) $shipment->attempts_count,
+                'needs_decision' => $shipment->isOwnCourier() ? $shipment->status === ShipmentStatus::Failed : (bool) $shipment->needs_decision,
+                'own_courier' => $shipment->isOwnCourier(),
+                'manual' => ! $shipment->isOwnCourier() && ! ($shipment->connection?->isApi() ?? false),
+                'rescheduled_to' => $shipment->rescheduled_to?->toDateString(),
+            ] : null,
+            'tracking_code' => $shipment && ! $shipment->status->isFinal() ? $shipment->carrier_tracking_code : null,
             'deliverer_editable' => $deliverer !== null && $order->delivery_method === 'delivery' && (
                 ($shipment === null && in_array($order->status, [OrderStatus::PendingConfirmation, OrderStatus::Confirmed, OrderStatus::Processing], true))
                 || ($shipment !== null && $shipment->isOwnCourier() && ! $shipment->status->isFinal()
                     && ! in_array($shipment->status, [ShipmentStatus::InTransit, ShipmentStatus::OutForDelivery, ShipmentStatus::Returning], true))),
             // Expédition payée d'avance pas encore réglée : le lien de paiement d'abord, pas de course possible
             'prepay_due' => Expeditions::blockingDue($order),
+            // Ce qui est attendu avant le livreur : l'acompte, ou l'expédition payée d'avance (libellés de la liste)
+            'prepay_kind' => Expeditions::blockingDue($order) > 0 ? ($order->isExpedition() && $order->expedition_prepay ? 'expedition' : 'deposit') : null,
             'whatsapp_url' => $order->customer_phone ? 'https://wa.me/'.ltrim($order->customer_phone, '+') : null,
         ];
     }
@@ -302,7 +383,7 @@ class OrderListing
     private function deliverer(Builder $query, string $who): void
     {
         if ($who === 'none') {
-            $query->whereNull('planned_courier_id')->whereNull('planned_carrier_connection_id')->whereDoesntHave('shipments');
+            $query->whereNull('planned_courier_id')->whereNull('planned_carrier_connection_id')->whereNull('planned_carrier_request_id')->whereDoesntHave('shipments');
 
             return;
         }

@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Enums\ShipmentStatus;
 use App\Models\CarrierConnection;
 use App\Models\CarrierPayout;
+use App\Models\CarrierReturnHandover;
 use App\Models\CarrierZone;
 use App\Models\Order;
 use App\Models\Place;
@@ -331,6 +332,9 @@ class ShippingTest extends TestCase
 
         $this->stub([self::API.'/orders/LV-7K2M-QX9P/cancel' => Http::response(['data' => $this->remoteOrder('cancelled')])]);
         $this->storeApi($this->store, 'POST', "shipments/{$shipment->id}/cancel", ['reason' => 'Client absent'])->assertOk()->assertJsonPath('data.status', 'cancelled');
+        // Deuxième clic : la livraison est déjà annulée (et non « le colis est déjà parti »)
+        $this->storeApi($this->store, 'POST', "shipments/{$shipment->id}/cancel", ['reason' => 'Client absent'])
+            ->assertStatus(422)->assertJsonPath('message', 'Cette livraison est déjà annulée.');
         $this->assertSame(OrderStatus::Confirmed, $order->fresh()->status);
         $this->assertSame([5, 2], $this->stock());
 
@@ -355,6 +359,27 @@ class ShippingTest extends TestCase
         $this->webhook($connection, 'order.status_changed', ['order' => $this->remoteOrder('returned', ['tracking_code' => 'LV-3'])], 'evt-ret')->assertOk();
         $this->assertSame(OrderStatus::Returned, $order->fresh()->status);
         $this->assertSame([5, 0], $this->stock());
+    }
+
+    public function test_a_reassigned_parcel_leaves_the_order_like_a_return_with_where_it_went(): void
+    {
+        $connection = $this->connect();
+        $order = $this->confirmedOrder();
+        $shipment = $this->ship($order, $connection);
+        $this->webhook($connection, 'order.incident', ['order' => $this->remoteOrder('delivery_failed', ['last_incident' => 'Colis refusé par le client', 'attempts_count' => 1])], 'evt-f')->assertOk();
+        $before = $this->stock();
+
+        // Contrat 1.15 : le colis part avec une autre course du même article ; pour le stock, comme un retour
+        $this->webhook($connection, 'order.status_changed', ['order' => $this->remoteOrder('reassigned', ['reassigned_to' => 'LV-4HRW-91KD'])], 'evt-ra')->assertOk();
+        $this->assertSame('reassigned', $shipment->fresh()->status->value);
+        $this->assertTrue($shipment->fresh()->status->isFinal());
+        $this->assertSame(OrderStatus::Returned, $order->fresh()->status);
+        $this->assertSame($before[0] + 2, $this->stock()[0]);
+        $this->assertStringContainsString('LV-4HRW-91KD', json_encode($order->fresh()->events()->latest('id')->value('data'), JSON_UNESCAPED_UNICODE));
+        $this->assertContains('Colis réaffecté', DatabaseNotification::all()->pluck('data.title')->map(fn ($t) => explode(' · ', (string) $t)[0])->all());
+
+        $read = RemoteShipment::fromDeliveryApp(Contract::example('order-reassigned')['data']);
+        $this->assertSame([ShipmentStatus::Reassigned, 'LV-4HRW-91KD'], [$read->status, $read->reassignedTo]);
     }
 
     public function test_cancellations_say_who_and_why(): void
@@ -579,6 +604,11 @@ class ShippingTest extends TestCase
         $this->assertSame([ShipmentStatus::Failed, true, 'Client absent', 1], [$failed->status, $failed->needsDecision, $failed->incident, $failed->attempts]);
         $this->assertSame([ShipmentStatus::Rescheduled, $in2, $in2], [$read('order-rescheduled')->status, $read('order-rescheduled')->rescheduledTo, $read('order-rescheduled')->scheduledDate]);
         $this->assertSame([true, false], [$read('order-return-requested')->returnRequested, $read('order-return-requested')->needsDecision]);
+        // Contrat 1.11 : pourquoi le colis revient ; « demandé » seulement quand c'est la boutique
+        $this->assertSame(['merchant', 'refused', null], [$read('order-return-requested')->returnCause, $read('order-refused')->returnCause, $pending->returnCause]);
+        $this->assertSame('Refusé par le client : le colis vous sera retourné', RemoteShipment::returnText('refused'));
+        $this->assertSame('Le colis vous sera retourné', RemoteShipment::returnText('lost'));
+        $this->assertSame('Le colis vous sera retourné', RemoteShipment::returnText(null));
         $delivered = $read('order-delivered');
         $this->assertSame([ShipmentStatus::Delivered, 31500], [$delivered->status, $delivered->collected]);
         $this->assertStringStartsWith('https://', (string) $delivered->proofPhotoUrl);
@@ -661,10 +691,12 @@ class ShippingTest extends TestCase
         // Décision attendue, puis retour demandé : affichés sur la fiche
         $this->webhook($connection, 'order.updated', ['order' => $this->remoteOrder('rescheduled', ['delivery' => ['scheduled_date' => $in3], 'needs_decision' => true])], 'evt-3')->assertOk();
         $this->assertTrue($shipment->fresh()->needs_decision);
-        $this->webhook($connection, 'order.updated', ['order' => $this->remoteOrder('rescheduled', ['delivery' => ['scheduled_date' => $in3], 'needs_decision' => false, 'return_requested' => true])], 'evt-4')->assertOk();
+        $this->webhook($connection, 'order.updated', ['order' => $this->remoteOrder('rescheduled', ['delivery' => ['scheduled_date' => $in3], 'needs_decision' => false, 'return_requested' => true, 'return_cause' => 'refused'])], 'evt-4')->assertOk();
         $this->storeApi($this->store, 'GET', "orders/{$shipment->order_id}")->assertOk()
             ->assertJsonPath('data.shipments.0.needs_decision', false)
             ->assertJsonPath('data.shipments.0.return_requested', true)
+            ->assertJsonPath('data.shipments.0.return_cause', 'refused')
+            ->assertJsonPath('data.shipments.0.return_text', 'Refusé par le client : le colis vous sera retourné')
             ->assertJsonPath('data.shipments.0.scheduled_date', $in3);
         $this->assertSame(1, DatabaseNotification::all()->filter(fn ($n) => str_starts_with($n->data['title'], 'Date de livraison changée'))->count());
     }
@@ -683,6 +715,21 @@ class ShippingTest extends TestCase
         $this->assertCount(2, $created); // connexion, puis une seule recréation
         $this->assertContains('order.updated', $created->last()[0]['events']);
         $this->assertSame(['store', CarrierConnections::WEBHOOK_EVENTS], [$connection->fresh()->setting('fee_payer'), $connection->fresh()->setting('webhook_events')]);
+    }
+
+    public function test_quotes_are_kept_a_few_minutes(): void
+    {
+        $this->connect();
+        $order = $this->confirmedOrder();
+        $asked = fn () => collect(Http::recorded())->filter(fn ($pair) => $pair[0]->url() === self::API.'/quotes')->count();
+
+        $this->storeApi($this->store, 'GET', "orders/{$order->id}/shipping-quotes")->assertOk()->assertJsonPath('data.0.fee', 1200);
+        $this->storeApi($this->store, 'GET', "orders/{$order->id}/shipping-quotes")->assertOk()->assertJsonPath('data.0.fee', 1200);
+        $this->assertSame(1, $asked());
+
+        $this->travel(11)->minutes();
+        $this->storeApi($this->store, 'GET', "orders/{$order->id}/shipping-quotes")->assertOk();
+        $this->assertSame(2, $asked());
     }
 
     public function test_quotes_say_when_the_carrier_can_deliver(): void
@@ -911,5 +958,62 @@ class ShippingTest extends TestCase
         $this->storeApi($this->store, 'POST', "orders/{$order->id}/shipments", ['carrier_connection_id' => $connection->id, 'origin_location_id' => $locationId])->assertCreated();
         Http::assertSent(fn (HttpRequest $r) => $r->url() === self::API.'/orders' && $r->method() === 'POST'
             && $r['pickup_hub_id'] === 4 && $r['items'][0]['product_id'] === 55 && ! isset($r['pickup_address']));
+    }
+
+    public function test_the_store_confirms_the_parcels_brought_back_by_the_courier(): void
+    {
+        $connection = $this->connect();
+        $this->assertContains('return_handover.updated', CarrierConnections::WEBHOOK_EVENTS);
+        $order = $this->confirmedOrder();
+        $shipment = $this->ship($order, $connection);
+        $this->webhook($connection, 'order.status_changed', ['order' => $this->remoteOrder('returning')], 'evt-r1')->assertOk();
+        $stockBefore = $this->stock();
+
+        // Le livreur arrive : remise du contrat, équipe prévenue
+        $this->contractWebhook($connection, 'webhook-return-handover')->assertOk();
+        $handover = CarrierReturnHandover::sole();
+        $this->assertSame(['R-4821', 'pending', 'Moussa Koné', 2], [$handover->reference, $handover->status, $handover->courier_name, count($handover->parcels)]);
+        $this->assertSame('Moussa Koné vous rapporte 2 colis', DatabaseNotification::all()->firstWhere('data.kind', 'return_handover')->data['title']);
+
+        // Bandeau : la remise relue chez l'entreprise, le colis de la boutique relié à sa commande
+        $this->stub([self::API.'/return-handovers' => Http::response(Contract::example('return-handover-list'))]);
+        $list = $this->storeApi($this->store, 'GET', 'return-handovers')->assertOk()->json('data');
+        $this->assertCount(1, $list);
+        $this->assertSame($order->id, $list[0]['parcels'][0]['order_id']);
+        $this->assertSame($order->fresh()->reference(), $list[0]['parcels'][0]['order_reference']);
+        $this->assertNull($list[0]['parcels'][1]['order_id']); // course créée ailleurs
+        $this->assertSame(1, DatabaseNotification::all()->where('data.kind', 'return_handover')->count()); // pas de doublon
+
+        // « Tout reçu » : envoyé à l'entreprise ; le stock ne revient qu'avec le statut « Retournée » de la course
+        $this->stub(['POST '.self::API.'/return-handovers/R-4821/confirm' => Http::response(Contract::example('return-handover-confirmed'))]);
+        $this->storeApi($this->store, 'POST', "return-handovers/{$handover->id}/confirm")->assertOk()->assertJsonPath('data.status', 'confirmed');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/return-handovers/R-4821/confirm');
+        $this->assertSame($stockBefore, $this->stock());
+        $this->webhook($connection, 'order.status_changed', ['order' => $this->remoteOrder('returned')], 'evt-r2')->assertOk();
+        $this->assertSame('returned', $shipment->fresh()->status->value);
+        $this->assertSame($stockBefore[0] + 2, $this->stock()[0]);
+
+        // Plus listée chez l'entreprise : plus proposée
+        $handover->refresh()->forceFill(['status' => 'pending'])->save();
+        $this->stub([self::API.'/return-handovers' => Http::response(['data' => []])]);
+        $this->assertSame([], $this->storeApi($this->store, 'GET', 'return-handovers')->assertOk()->json('data'));
+        $this->assertSame('closed', $handover->fresh()->status);
+    }
+
+    public function test_parcels_missing_from_the_handover_are_reported_to_the_carrier(): void
+    {
+        $connection = $this->connect();
+        $this->contractWebhook($connection, 'webhook-return-handover')->assertOk();
+        $handover = CarrierReturnHandover::sole();
+
+        $disputed = Contract::example('return-handover-confirmed');
+        $disputed['data'] = ['status' => 'disputed', 'confirmed_at' => null, 'confirmed_via' => null, 'disputed_at' => now()->toIso8601String()] + $disputed['data'];
+        $this->stub(['POST '.self::API.'/return-handovers/R-4821/dispute' => Http::response($disputed)]);
+        $this->storeApi($this->store, 'POST', "return-handovers/{$handover->id}/dispute")->assertOk()->assertJsonPath('data.status', 'disputed');
+        $this->assertSame('disputed', $handover->fresh()->status);
+
+        // Entreprise plus ancienne, sans remise des retours : rien à afficher, pas d'erreur
+        $this->stub([self::API.'/return-handovers' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->assertSame([], $this->storeApi($this->store, 'GET', 'return-handovers')->assertOk()->json('data'));
     }
 }

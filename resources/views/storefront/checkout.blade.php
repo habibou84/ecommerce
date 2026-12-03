@@ -101,7 +101,7 @@
                 <dl class="mt-3 space-y-2 border-t border-slate-200 pt-3 text-sm">
                     <div class="flex justify-between"><dt>Sous-total</dt><dd>@money($summary['subtotal'])</dd></div>
                     @if ($summary['discount']['amount'] ?? 0)
-                        <div class="flex justify-between text-brand"><dt>Remise ({{ $summary['discount']['code'] }})</dt><dd>− @money($summary['discount']['amount'])</dd></div>
+                        <div class="flex justify-between text-brand-text"><dt>Remise ({{ $summary['discount']['code'] }})</dt><dd>− @money($summary['discount']['amount'])</dd></div>
                     @endif
                     <div class="flex justify-between gap-4"><dt>Livraison</dt><dd data-fee class="text-right text-slate-500">Choisissez votre quartier</dd></div>
                     <p data-eta class="text-xs text-slate-500" hidden></p>
@@ -130,6 +130,11 @@
                             @include('storefront.partials.pay-methods', ['methods' => $payment['methods']])
                         </div>
                     </fieldset>
+                @endif
+                @if ($turnstileKey ?? null)
+                    {{-- Anti-robot Cloudflare : le plus souvent invisible, une case à cocher seulement en cas de doute --}}
+                    <div class="cf-turnstile mt-4" data-sitekey="{{ $turnstileKey }}" data-language="fr" data-appearance="interaction-only" data-action="commande"></div>
+                    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
                 @endif
                 <p data-error="form" class="mt-3 text-sm text-red-700" hidden></p>
                 <button type="submit" class="btn-store mt-4 w-full">Confirmer la commande</button>
