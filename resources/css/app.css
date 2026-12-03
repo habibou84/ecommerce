@@ -360,6 +360,14 @@ select.input-lg {
   display: none !important;
 }
 
+/* Barre d'actions fixée en bas, au-dessus de la barre de navigation du téléphone. Dans la fenêtre du glissement
+   (GestionLayout, .sheet-body) il n'y a pas de barre de navigation : la barre descend tout en bas de la fenêtre,
+   sinon elle flotte au milieu de l'écran et cache le formulaire. */
+.sheet-body .phone-action-bar {
+  bottom: 0;
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+}
+
 /* Onglets qui débordent : fondu du côté où il en reste (voir lib/tabStrip.js) */
 .tab-strip {
   scrollbar-width: none;
