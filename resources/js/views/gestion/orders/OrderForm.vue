@@ -1453,7 +1453,7 @@ async function save() {
     </div>
 
     <!-- Téléphone : le total en direct et la validation, toujours en bas -->
-    <div class="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 space-y-2 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-[0_-6px_18px_rgba(15,23,42,0.06)] backdrop-blur lg:hidden">
+    <div class="phone-action-bar fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 space-y-2 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-[0_-6px_18px_rgba(15,23,42,0.06)] backdrop-blur lg:hidden">
       <label v-if="!editing" class="flex cursor-pointer items-center gap-2.5">
         <input v-model="form.confirmed" type="checkbox" class="peer sr-only" />
         <span class="h-5 w-9 shrink-0 rounded-full bg-slate-300 p-0.5 transition peer-checked:bg-emerald-600"><span class="block h-4 w-4 rounded-full bg-white shadow transition" :class="{ 'translate-x-4': form.confirmed }" /></span>

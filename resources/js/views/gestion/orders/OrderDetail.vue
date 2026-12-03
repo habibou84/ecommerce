@@ -213,7 +213,7 @@ async function addNote() {
     <div v-if="moreOpen" class="fixed inset-0 z-10 hidden sm:block" @click="moreOpen = false" />
 
     <!-- Téléphone : l'action principale reste sous le pouce, au-dessus de la barre de navigation -->
-    <div v-if="actions.primary || actions.secondary.length || actions.more.length" class="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex gap-2 border-t border-slate-200 bg-white/95 px-4 py-2 backdrop-blur sm:hidden">
+    <div v-if="actions.primary || actions.secondary.length || actions.more.length" class="phone-action-bar fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex gap-2 border-t border-slate-200 bg-white/95 px-4 py-2 backdrop-blur sm:hidden">
       <component :is="actions.primary.to ? 'RouterLink' : 'button'" v-if="actions.primary" :to="actions.primary.to" class="btn-brand flex-1 py-3" :disabled="busy" @click="actions.primary.run?.()">
         <Icon v-if="actions.primary.icon" :name="actions.primary.icon" :size="18" />{{ actions.primary.label }}
       </component>
