@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\Partners\ConnectionController;
 use App\Http\Controllers\Api\Partners\PremiumCardController;
 use App\Http\Controllers\Api\V1\AccessKeyController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BagController;
 use App\Http\Controllers\Api\V1\Billing\BillingController;
 use App\Http\Controllers\Api\V1\Billing\CreditsController;
 use App\Http\Controllers\Api\V1\Catalog\BundleController;
@@ -16,6 +17,7 @@ use App\Http\Controllers\Api\V1\Catalog\ProductImageController;
 use App\Http\Controllers\Api\V1\Catalog\TagController;
 use App\Http\Controllers\Api\V1\Console\ConsoleAccessKeyController;
 use App\Http\Controllers\Api\V1\Console\ConsoleAuthController;
+use App\Http\Controllers\Api\V1\Console\ConsoleBagController;
 use App\Http\Controllers\Api\V1\Console\ConsoleController;
 use App\Http\Controllers\Api\V1\Console\ConsoleCreditsController;
 use App\Http\Controllers\Api\V1\Console\ConsoleFeaturesController;
@@ -237,6 +239,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('materiel/products/{product}/image', [ConsoleMaterielController::class, 'image'])->whereNumber('product')->name('materiel.products.image');
             Route::post('materiel/orders/{order}/status', [ConsoleMaterielController::class, 'advance'])->whereNumber('order')->name('materiel.orders.status');
             Route::post('materiel/orders/{order}/paid', [ConsoleMaterielController::class, 'paid'])->whereNumber('order')->name('materiel.orders.paid');
+            Route::get('sachets', [ConsoleBagController::class, 'index'])->name('sachets');
+            Route::put('sachets/settings', [ConsoleBagController::class, 'settings'])->name('sachets.settings');
+            Route::post('sachets/orders/{order}/status', [ConsoleBagController::class, 'advance'])->whereNumber('order')->name('sachets.orders.status');
+            Route::post('sachets/orders/{order}/paid', [ConsoleBagController::class, 'paid'])->whereNumber('order')->name('sachets.orders.paid');
             // Centre d'aide : fiches, images, vidéo, recherches sans réponse
             Route::get('help', [ConsoleHelpController::class, 'index'])->name('help');
             Route::post('help', [ConsoleHelpController::class, 'store'])->name('help.store');
@@ -383,6 +389,15 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('orders', [MaterielController::class, 'store'])->middleware('throttle:10,1')->name('orders.store');
                 Route::post('orders/{order}/paid', [MaterielController::class, 'claim'])->whereNumber('order')->middleware('throttle:10,1')->name('orders.paid');
                 Route::post('orders/{order}/cancel', [MaterielController::class, 'cancel'])->whereNumber('order')->name('orders.cancel');
+            });
+            // ── Sachets personnalisés (logo et nom de l'entreprise), commandés à la plateforme ──
+            Route::middleware('permission:'.Permission::BillingManage->value)->prefix('sachets')->name('sachets.')->group(function () {
+                Route::get('/', [BagController::class, 'index'])->name('index');
+                Route::post('logo', [BagController::class, 'logo'])->middleware('throttle:20,1')->name('logo');
+                Route::post('quote', [BagController::class, 'quote'])->middleware('throttle:60,1')->name('quote');
+                Route::post('orders', [BagController::class, 'store'])->middleware('throttle:10,1')->name('orders.store');
+                Route::post('orders/{order}/paid', [BagController::class, 'claim'])->whereNumber('order')->middleware('throttle:10,1')->name('orders.paid');
+                Route::post('orders/{order}/cancel', [BagController::class, 'cancel'])->whereNumber('order')->name('orders.cancel');
             });
             Route::get('stats', [StatsController::class, 'show'])->middleware('permission:'.Permission::FinanceView->value)->name('stats');
             Route::post('stats/ask', [StatsController::class, 'ask'])->middleware(['permission:'.Permission::FinanceView->value, 'throttle:30,1'])->name('stats.ask');
