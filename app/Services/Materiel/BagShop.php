@@ -227,7 +227,7 @@ class BagShop
                     'logo_path' => $logo,
                 ],
                 'lines' => $quote['lines'], 'quantity' => $quote['quantity'], 'total' => $quote['total'], 'deposit' => $quote['deposit'],
-                'balance_status' => $quote['deposit'] >= $quote['total'] ? 'paid' : 'unpaid',
+                'deposit_status' => 'unpaid', 'balance_status' => $quote['deposit'] >= $quote['total'] ? 'paid' : 'unpaid',
                 'payer_phone' => $payer, 'approved_at' => now(),
             ]);
             $order->forceFill(['number' => 'SAC-'.now()->format('Y').'-'.str_pad((string) $order->id, 6, '0', STR_PAD_LEFT)])->save();
