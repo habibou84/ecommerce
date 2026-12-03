@@ -34,6 +34,36 @@ function scan(screenWidth) {
   return outer.sort((a, b) => b.right - a.right).slice(0, 8)
 }
 
+function short(el) {
+  const cls = String(el.className?.baseVal ?? el.className ?? '').trim().split(/\s+/).slice(0, 4).join('.')
+  return `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${cls ? '.' + cls : ''}`
+}
+
+// Sans filtre : tout ce dont le bord droit atteint la largeur du contenu (même vide, fixé ou dans un parent qui coupe)
+function reachingContent(contentWidth) {
+  const found = []
+  for (const el of document.body.querySelectorAll('*')) {
+    if (el.closest('[data-width-debug]')) continue
+    const r = el.getBoundingClientRect()
+    if (r.right < contentWidth - 8) continue
+    let flag = ''
+    for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
+      const st = getComputedStyle(a)
+      if (st.position === 'fixed') { flag = `fixé (${a === el ? 'lui-même' : short(a)})`; break }
+      if (a !== el && st.overflowX !== 'visible') { flag = `coupé par ${short(a)} [${st.overflowX}]`; break }
+    }
+    found.push({ el, right: Math.round(r.right), left: Math.round(r.left), width: Math.round(r.width), flag: flag || 'NON COUPÉ' })
+  }
+  return found.filter((f) => !found.some((g) => g !== f && g.el.contains(f.el))).slice(0, 6)
+}
+
+// Chaîne des parents d'un élément, pour le situer dans la page
+function parents(el) {
+  const chain = []
+  for (let a = el.parentElement; a && a !== document.body && chain.length < 4; a = a.parentElement) chain.push(short(a))
+  return chain.join(' < ')
+}
+
 export function startWidthDebug() {
   const box = document.createElement('div')
   box.setAttribute('data-width-debug', '')
@@ -72,6 +102,13 @@ export function startWidthDebug() {
     else {
       lines.push('Dépasse à droite :')
       for (const c of culprits) lines.push(`• jusqu'à ${c.right} px (l=${c.width}) ${describe(c.el)}`)
+    }
+    const contentWidth = document.documentElement.scrollWidth
+    if (contentWidth > screenWidth + 1) {
+      lines.push(`Atteint ${contentWidth} px (body ${document.body.scrollWidth} px) :`)
+      const reach = reachingContent(contentWidth)
+      if (!reach.length) lines.push('  aucun élément trouvé')
+      for (const c of reach) lines.push(`• ${c.left}→${c.right} (l=${c.width}) ${c.flag}\n  ${describe(c.el)}\n  dans ${parents(c.el)}`)
     }
     out.textContent = lines.join('\n')
   }
