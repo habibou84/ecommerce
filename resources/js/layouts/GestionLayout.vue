@@ -98,6 +98,7 @@ const groups = [
     { to: '/gestion/alertes', label: 'Alertes' },
     { to: '/gestion/paiements', label: 'Paiement en ligne' },
     { to: '/gestion/acompte', label: 'Acompte' },
+    { to: '/gestion/sachets', label: 'Mes sachets à mon logo' },
     { to: '/gestion/mes-boutiques', label: 'Ajouter une boutique', single: true },
   ] },
 ]
