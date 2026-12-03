@@ -127,7 +127,7 @@ const TONE = { awaiting_deposit: 'bg-amber-100 text-amber-900', in_production: '
   <div v-if="data" class="space-y-5">
     <div>
       <h2 class="text-xl font-extrabold">Mes sachets à mon logo</h2>
-      <p class="text-sm text-slate-600">Des sachets d'expédition sobres, avec votre logo et votre nom. Chaque sachet porte un petit QR unique pour suivre le colis et ramener vos clients vers votre boutique.</p>
+      <p class="text-sm text-slate-600"><b class="block">Des sachets d'expédition sobres, avec votre logo et votre nom.</b>Chaque sachet porte un petit QR unique : il suit le colis et ramène vos clients vers votre boutique.</p>
     </div>
     <Alert v-if="error">{{ error }}</Alert>
     <Alert v-if="notice" tone="success">{{ notice }}</Alert>
@@ -137,7 +137,7 @@ const TONE = { awaiting_deposit: 'bg-amber-100 text-amber-900', in_production: '
       <!-- 1. Le sachet -->
       <section class="card grid gap-5 p-4 lg:grid-cols-[1fr_auto]">
         <div class="space-y-4">
-          <h3 class="text-[17px] font-extrabold">1. Votre sachet</h3>
+          <h3 class="text-lg font-extrabold">1. Votre sachet</h3>
           <div>
             <p class="label">Logo</p>
             <div class="flex flex-wrap items-center gap-3">
@@ -177,13 +177,13 @@ const TONE = { awaiting_deposit: 'bg-amber-100 text-amber-900', in_production: '
           <div class="grid h-[420px] w-[340px] max-w-full place-items-center rounded-2xl bg-slate-100">
             <BagPreview :design="preview" :format="view.format" :side="view.side" :scale="view.format === 'L' ? 7 : 8" />
           </div>
-          <p class="text-xs text-slate-500">Aperçu à l'échelle. Le QR et son code sont différents sur chaque sachet.</p>
+          <p class="text-sm text-slate-600">Aperçu à l'échelle. Chaque sachet a son propre QR.</p>
         </div>
       </section>
 
       <!-- 2. Formats et quantités -->
       <section class="card space-y-3 p-4">
-        <h3 class="text-[17px] font-extrabold">2. Formats et quantités</h3>
+        <h3 class="text-lg font-extrabold">2. Formats et quantités</h3>
         <p class="text-sm text-slate-600">Par {{ data.step }} sachets, au moins {{ data.min_quantity }} au total. Le prix baisse avec la quantité totale.</p>
         <Alert v-if="errors.lines">{{ errors.lines }}</Alert>
         <div v-for="f in data.formats" :key="f.code" class="flex flex-wrap items-center gap-3 rounded-xl p-3 ring-1 ring-slate-200">
@@ -209,7 +209,7 @@ const TONE = { awaiting_deposit: 'bg-amber-100 text-amber-900', in_production: '
 
       <!-- 3. Bon à tirer et acompte -->
       <section class="card space-y-3 p-4 text-sm">
-        <h3 class="text-[17px] font-extrabold">3. Bon à tirer et acompte</h3>
+        <h3 class="text-lg font-extrabold">3. Bon à tirer et acompte</h3>
         <label class="flex items-start gap-3"><input v-model="form.approved" type="checkbox" class="mt-1 accent-emerald-700" /><span>J'ai vérifié la maquette (logo, nom, textes, couleurs) : elle part <b>telle quelle</b> à l'impression.</span></label>
         <p v-if="errors.approved" class="text-red-600">{{ errors.approved }}</p>
         <label class="flex items-start gap-3"><input v-model="form.rights" type="checkbox" class="mt-1 accent-emerald-700" /><span>J'ai le droit d'utiliser ce logo et ce nom.</span></label>
@@ -220,7 +220,7 @@ const TONE = { awaiting_deposit: 'bg-amber-100 text-amber-900', in_production: '
     </form>
 
     <section v-if="data.orders.length" class="space-y-2">
-      <h3 class="text-[17px] font-extrabold">Mes commandes de sachets</h3>
+      <h3 class="text-lg font-extrabold">Mes commandes de sachets</h3>
       <article v-for="o in data.orders" :key="o.id" class="card flex flex-wrap gap-4 p-4 text-sm">
         <BagPreview :design="o.design" :format="o.lines[0]?.format ?? 'M'" :scale="2.4" />
         <div class="min-w-0 flex-1 space-y-2">
