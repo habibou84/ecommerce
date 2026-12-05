@@ -63,6 +63,7 @@ class Shipment extends Model
             'carrier_ratings' => 'array',
             'carrier_cancellation' => 'array',
             'carrier_reschedule' => 'array',
+            'carrier_pending_change' => 'array',
             'requested_at' => 'datetime',
             'picked_up_at' => 'datetime',
             'delivered_at' => 'datetime',

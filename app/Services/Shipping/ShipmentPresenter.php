@@ -96,6 +96,11 @@ class ShipmentPresenter
             'carrier_reschedule' => $s->isOwnCourier()
                 ? (CourierDays::isOverdue($s) ? ['missed_day' => CourierDays::dueDay($s)->toDateString(), 'max_date' => null, 'in_hand' => $s->status->hasLeft()] : null)
                 : ($s->carrier_reschedule && ! $s->status->isFinal() ? $s->carrier_reschedule : null),
+            // Création envoyée sans réponse claire : retrouvée chez l'entreprise ou close d'ici quelques minutes
+            'creation_unconfirmed' => $s->carrier_status === ShipmentDesk::UNCONFIRMED && $s->carrier_tracking_code === null && ! $s->status->isFinal(),
+            // Modification envoyée à l'entreprise, en attente de la validation de son agence
+            'carrier_pending_change' => is_array($s->carrier_pending_change) && ! $s->status->isFinal()
+                ? ['labels' => $s->carrier_pending_change['labels'] ?? null, 'requested_at' => $s->carrier_pending_change['requested_at'] ?? null] : null,
             // Course chez une entreprise par API : annuler demande un motif de la liste
             'connection_is_api' => (bool) ($s->connection?->isApi() && $s->carrier_tracking_code),
             'cancellation_text' => RemoteShipment::cancellationText($s->carrier_cancellation, $s->connection?->name ?? 'l\'entreprise'),

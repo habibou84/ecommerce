@@ -174,13 +174,42 @@ class ShipmentDesk
 
         try {
             $remote = $this->connections->driver($connection)->create($connection, $shipment, $this->payload($shipment, $order, $connection, $origin, $feePayer, $due));
+        } catch (CarrierException $e) {
+            if (! $e->uncertain || ! $connection->isApi()) {
+                $shipment->delete();
+
+                throw $e;
+            }
+            // Pas de réponse claire : la course est peut-être créée chez l'entreprise. La livraison est gardée « à
+            // confirmer » (sinon un nouvel envoi ferait une deuxième course) et retrouvée par sa référence.
+            $shipment->forceFill(['carrier_status' => self::UNCONFIRMED])->save();
+            $this->event($shipment, ShipmentStatus::Requested, null, 'user', $connection->name.' n\'a pas confirmé la création de la course : vérification automatique dans quelques minutes', $actor);
+
+            return $shipment->fresh(['order', 'connection']);
         } catch (Throwable $e) {
             $shipment->delete();
 
             throw $e instanceof BusinessRuleException ? $e : CarrierException::unreachable($connection->name);
         }
 
-        DB::transaction(function () use ($shipment, $order, $remote, $actor, $connection) {
+        $this->created($shipment, $order, $remote, $actor, $connection, 'Course créée chez '.$connection->name);
+
+        return $shipment->fresh(['order', 'connection']);
+    }
+
+    /** Création envoyée sans réponse claire (carrier_status) : à retrouver chez l'entreprise par sa référence */
+    public const UNCONFIRMED = 'unconfirmed';
+
+    /** Après ce délai sans course retrouvée chez l'entreprise, la création est considérée comme manquée */
+    public const UNCONFIRMED_GIVE_UP_MINUTES = 10;
+
+    /**
+     * Course créée chez l'entreprise (réponse à la création, ou retrouvée après une création sans réponse) : code de
+     * suivi, historique, commande « en préparation », statut déjà pris chez l'entreprise.
+     */
+    private function created(Shipment $shipment, Order $order, RemoteShipment $remote, ?User $actor, CarrierConnection $connection, string $note): void
+    {
+        DB::transaction(function () use ($shipment, $order, $remote, $actor, $connection, $note) {
             $shipment->forceFill([
                 'carrier_tracking_code' => $remote->trackingCode !== '' ? $remote->trackingCode : null,
                 'carrier_tracking_url' => $remote->trackingUrl,
@@ -189,8 +218,9 @@ class ShipmentDesk
                 'carrier_fee' => $remote->fee,
                 'delivery_code' => $remote->deliveryCode,
             ])->save();
-            $this->event($shipment, ShipmentStatus::Requested, $remote->rawStatus, 'user', $connection->isApi() ? 'Course créée chez '.$connection->name : 'À demander à '.$connection->name, $actor);
+            $this->event($shipment, ShipmentStatus::Requested, $remote->rawStatus, 'user', $connection->isApi() ? $note : 'À demander à '.$connection->name, $actor);
 
+            $order = $order->fresh();
             if ($order->status === OrderStatus::Confirmed) {
                 $this->orders->transition($order, OrderStatus::Processing, $actor, ['note' => 'Livraison '.$shipment->reference()]);
             }
@@ -201,8 +231,48 @@ class ShipmentDesk
         if ($remote->status !== null && $remote->status !== ShipmentStatus::Requested) {
             $this->apply($shipment, $remote, 'carrier_sync');
         }
+    }
 
-        return $shipment->fresh(['order', 'connection']);
+    /**
+     * Création restée sans réponse : la course est retrouvée chez l'entreprise par sa référence (rattachée), ou, passé
+     * le délai, considérée comme pas créée (livraison annulée, la boutique peut la renvoyer). $found : course déjà
+     * reçue (webhook, synchronisation) avec cette référence.
+     *
+     * @return bool la livraison est réglée (rattachée ou close)
+     */
+    public function confirmUnconfirmed(Shipment $shipment, ?RemoteShipment $found = null): bool
+    {
+        $shipment->loadMissing(['order', 'connection']);
+        $connection = $shipment->connection;
+        if ($shipment->carrier_status !== self::UNCONFIRMED || $shipment->carrier_tracking_code !== null || $connection === null) {
+            return false;
+        }
+
+        $driver = $this->connections->driver($connection);
+        try {
+            $found ??= $driver instanceof DeliveryAppDriver ? $driver->findByReference($connection, $shipment->reference()) : null;
+        } catch (CarrierException) {
+            return false; // entreprise injoignable : nouvel essai à la prochaine synchronisation
+        }
+
+        $taken = $found && Shipment::forStore($shipment->store_id)->where('carrier_connection_id', $connection->id)
+            ->where('carrier_tracking_code', $found->trackingCode)->exists();
+        if ($found !== null && ! $taken) {
+            $this->created($shipment, $shipment->order, $found, null, $connection, 'Course retrouvée chez '.$connection->name.' (création confirmée après coup)');
+
+            return true;
+        }
+
+        if ($shipment->requested_at === null || $shipment->requested_at->gt(now()->subMinutes(self::UNCONFIRMED_GIVE_UP_MINUTES))) {
+            return false;
+        }
+
+        $shipment->forceFill(['status' => ShipmentStatus::Cancelled, 'cancelled_at' => now(), 'carrier_status' => null])->save();
+        $text = 'course pas créée chez '.$connection->name.' (pas de réponse) : renvoyez la livraison';
+        $this->event($shipment, ShipmentStatus::Cancelled, null, 'carrier_sync', ucfirst($text), null);
+        $this->notifier->notify($shipment->store, Permission::OrdersView->value, new ShipmentAlert($shipment, 'Livraison à renvoyer', $text));
+
+        return true;
     }
 
     /**
@@ -370,13 +440,63 @@ class ShipmentDesk
         $remote = $driver->update($connection, $shipment, $fields);
         $changed = implode(', ', array_map(fn (string $k) => self::CARRIER_FIELDS[$k], array_keys($fields)));
         $this->apply($shipment, $remote, 'user', null, $actor);
-        // Nouveau montant : ce que le livreur encaisse (articles, plus son tarif si le client le paie)
-        if (array_key_exists('items_amount', $fields)) {
-            $shipment->refresh()->forceFill(['cod_amount' => (int) $fields['items_amount'] + ($shipment->fee_payer === 'customer' ? (int) $shipment->carrier_fee : 0)])->save();
+
+        // L'entreprise peut faire valider la modification par son agence (réglage « prix » par défaut) : elle répond
+        // alors avec la course inchangée. Rien n'est changé ici tant qu'elle n'est pas acceptée.
+        if (! $remote->reflects($fields)) {
+            $shipment->refresh()->forceFill(['carrier_pending_change' => [
+                'fields' => $fields, 'labels' => $changed, 'requested_at' => now()->toIso8601String(),
+            ]])->save();
+            $this->event($shipment, $shipment->status, $remote->rawStatus, 'user', 'Modification envoyée à '.$connection->name.', en attente de validation par l\'entreprise : '.$changed, $actor);
+
+            return $shipment->fresh();
         }
+
+        $this->changeApplied($shipment->refresh(), $remote, $fields);
         $this->event($shipment->fresh(), $shipment->fresh()->status, $remote->rawStatus, 'user', 'Course modifiée chez '.$connection->name.' : '.$changed, $actor);
 
         return $shipment->fresh();
+    }
+
+    /**
+     * Modification appliquée chez l'entreprise : plus rien en attente, et le montant à encaisser est le sien
+     * (articles, plus son tarif si le client le paie).
+     *
+     * @param  array<string, mixed>  $fields
+     */
+    private function changeApplied(Shipment $shipment, RemoteShipment $remote, array $fields): void
+    {
+        $shipment->forceFill(['carrier_pending_change' => null]);
+        if (array_key_exists('items_amount', $fields)) {
+            $shipment->cod_amount = $remote->codAmount
+                ?? (int) $fields['items_amount'] + ($shipment->fee_payer === 'customer' ? (int) $shipment->carrier_fee : 0);
+        }
+        $shipment->save();
+    }
+
+    /**
+     * Modification en attente tranchée par l'entreprise : acceptée (la course reprend les valeurs demandées) ou refusée
+     * (webhook order.updated avec « change_request » : la course reste comme avant). La boutique est prévenue.
+     */
+    private function settlePendingChange(Shipment $shipment, RemoteShipment $remote, bool $refused, ?string $note, Carbon $at): void
+    {
+        $pending = $shipment->carrier_pending_change;
+        if (! is_array($pending)) {
+            return;
+        }
+        $carrier = $shipment->connection?->name ?? 'L\'entreprise de livraison';
+        if ($refused) {
+            $shipment->forceFill(['carrier_pending_change' => null])->save();
+            $text = 'Modification refusée par '.$carrier.' ('.$pending['labels'].')'.($note ? ' : '.$note : '');
+        } elseif ($remote->reflects($pending['fields'] ?? [])) {
+            $this->changeApplied($shipment, $remote, $pending['fields'] ?? []);
+            $text = 'Modification acceptée par '.$carrier.' : '.$pending['labels'];
+        } else {
+            return;
+        }
+
+        $this->event($shipment, $shipment->status, $remote->rawStatus, 'carrier_webhook', $text, null, $at);
+        $this->notifier->notify($shipment->store, Permission::OrdersView->value, new ShipmentAlert($shipment, $refused ? 'Modification refusée' : 'Modification acceptée', lcfirst($text)));
     }
 
     /**
@@ -634,9 +754,9 @@ class ShipmentDesk
      * Applique l'état donné par le transporteur (webhook, synchronisation, saisie). Sans effet si rien ne change ;
      * un statut plus ancien que le dernier connu (webhook en retard) ne revient pas en arrière.
      */
-    public function apply(Shipment $shipment, RemoteShipment $remote, string $source, ?string $note = null, ?User $actor = null): void
+    public function apply(Shipment $shipment, RemoteShipment $remote, string $source, ?string $note = null, ?User $actor = null, bool $changeRefused = false): void
     {
-        DB::transaction(function () use ($shipment, $remote, $source, $note, $actor) {
+        DB::transaction(function () use ($shipment, $remote, $source, $note, $actor, $changeRefused) {
             $shipment = Shipment::forStore($shipment->store_id)->lockForUpdate()->with(['order', 'connection'])->findOrFail($shipment->id);
             $occurredAt = $remote->occurredAt ? Carbon::parse($remote->occurredAt) : now();
             // Heure du transporteur comparée aux seules heures du transporteur : l'horloge de son serveur peut différer
@@ -674,6 +794,10 @@ class ShipmentDesk
                     'pas ramassé à sa date : choisissez une nouvelle date'));
             }
             $shipment->forceFill(['last_synced_at' => $source === 'user' ? $shipment->last_synced_at : now()]);
+            // Modification en attente de validation : acceptée ou refusée par l'entreprise
+            if (! $stale && $source !== 'user' && $shipment->carrier_pending_change) {
+                $this->settlePendingChange($shipment, $remote, $changeRefused, $note, $occurredAt);
+            }
             $newDate = $shipment->scheduled_date?->toDateString();
 
             $to = $remote->status;

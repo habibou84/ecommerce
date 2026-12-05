@@ -274,6 +274,9 @@ async function whatsapp(s) {
         <template v-if="s.collected_amount !== null"> · encaissé {{ money(s.collected_amount) }}</template>
       </p>
       <p v-if="s.scheduled_date && !s.is_final" class="text-slate-600">Livraison prévue <strong>{{ dayLabel(s.scheduled_date) }}</strong></p>
+      <p v-if="s.creation_unconfirmed" class="rounded bg-amber-50 p-2 text-amber-900">⏳ {{ s.carrier?.name || 'L\'entreprise de livraison' }} n'a pas confirmé la création de la course. Nous vérifions dans quelques minutes : ne la renvoyez pas, elle est peut-être déjà créée.</p>
+      <!-- Modification envoyée, en attente de la validation de l'agence de l'entreprise -->
+      <p v-if="s.carrier_pending_change" class="rounded bg-amber-50 p-2 text-amber-900">⏳ Modification envoyée à {{ s.carrier?.name || 'l\'entreprise de livraison' }}, en attente de validation par son agence : {{ s.carrier_pending_change.labels }}. La course reste comme avant tant qu'elle n'est pas acceptée.</p>
       <!-- Pas ramassé à sa date (contrat 1.10) : l'entreprise attend une nouvelle date ou l'annulation -->
       <div v-if="s.carrier_reschedule" class="rounded bg-amber-50 p-2 text-amber-900">
         <p v-if="s.carrier?.driver === 'own_courier'" class="font-medium">📅 Pas livrée à sa date ({{ dayLabel(s.carrier_reschedule.missed_day) }}){{ s.carrier_reschedule.in_hand ? ', colis chez ' + s.carrier.name : '' }}. Choisissez une nouvelle date : {{ s.carrier.name }} la retrouvera dans son application et sera prévenu.</p>
