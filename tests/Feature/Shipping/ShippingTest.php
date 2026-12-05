@@ -21,11 +21,14 @@ use App\Services\Orders\OrderDesk;
 use App\Services\Places\Places;
 use App\Services\Reports\DailyReport;
 use App\Services\Shipping\CarrierConnections;
+use App\Services\Shipping\CarrierEvents;
 use App\Services\Shipping\Drivers\RemoteShipment;
+use App\Services\Shipping\ShipmentDesk;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Jibiat\Socle\Contract\Contract;
@@ -53,7 +56,7 @@ class ShippingTest extends TestCase
             foreach ($this->remote as $pattern => $response) {
                 [$method, $url] = str_contains($pattern, ' ') ? explode(' ', $pattern, 2) : [null, $pattern];
                 if (($method === null || $method === $request->method()) && Str::is($url, $request->url())) {
-                    return $response();
+                    return $response($request);
                 }
             }
 
@@ -78,13 +81,31 @@ class ShippingTest extends TestCase
     }
 
     /**
+     * Course après un PATCH appliqué par Jibiat : les champs envoyés repris dans la course renvoyée.
+     */
+    private function edited(HttpRequest $request, string $status = 'pending', array $extra = []): array
+    {
+        $f = $request->data();
+        $map = [
+            'recipient_name' => ['recipient' => ['name' => $f['recipient_name'] ?? null]],
+            'delivery_address' => ['delivery' => ['address' => $f['delivery_address'] ?? null]],
+            'delivery_landmark' => ['delivery' => ['landmark' => $f['delivery_landmark'] ?? null]],
+            'delivery_scheduled_date' => ['delivery' => ['scheduled_date' => $f['delivery_scheduled_date'] ?? null]],
+            'items_amount' => ['amounts' => ['items_amount' => $f['items_amount'] ?? null, 'cod_amount' => $f['items_amount'] ?? null]],
+        ];
+        $changes = array_replace_recursive([], ...array_values(array_intersect_key($map, $f)));
+
+        return $this->remoteOrder($status, array_replace_recursive($changes, $extra));
+    }
+
+    /**
      * @param  array<string, mixed>  $routes  « [MÉTHODE ]url » => réponse
      */
     private function stub(array $routes): void
     {
         foreach (array_reverse($routes, true) as $pattern => $response) {
             unset($this->remote[$pattern]);
-            $this->remote = [$pattern => fn () => $response instanceof \Closure ? $response() : $response] + $this->remote;
+            $this->remote = [$pattern => fn (HttpRequest $request) => $response instanceof \Closure ? $response($request) : $response] + $this->remote;
         }
     }
 
@@ -794,6 +815,107 @@ class ShippingTest extends TestCase
         $this->assertSame([true, false], [$zones['Plateau'], $zones['Yopougon']]);
     }
 
+    public function test_a_change_waiting_for_the_agency_is_applied_only_once_accepted(): void
+    {
+        $connection = $this->connect();
+        $shipment = $this->ship($this->confirmedOrder(), $connection);
+        $cod = $shipment->fresh()->cod_amount;
+        $code = self::API.'/orders/LV-7K2M-QX9P';
+        // L'entreprise fait valider les changements de prix : elle répond avec la course inchangée
+        $this->stub(["PATCH {$code}" => fn () => Http::response(['data' => $this->remoteOrder('pending')])]);
+
+        $this->storeApi($this->store, 'PATCH', "shipments/{$shipment->id}/carrier", ['items_amount' => 30000])->assertOk();
+        $this->assertSame($cod, $shipment->fresh()->cod_amount);
+        $this->assertStringContainsString('en attente de validation par l\'entreprise : montant à encaisser', $shipment->events()->reorder('id', 'desc')->first()->note);
+        $this->storeApi($this->store, 'GET', "orders/{$shipment->order_id}")
+            ->assertJsonPath('data.shipments.0.carrier_pending_change.labels', 'montant à encaisser');
+
+        // Refusée par l'agence (webhook order.updated, « change_request ») : rien ne change, la boutique le sait
+        $this->travel(1)->minutes();
+        $this->webhook($connection, 'order.updated', ['order' => $this->remoteOrder('pending'), 'change' => [
+            'type' => 'note', 'from_status' => null, 'to_status' => null, 'note' => 'Modification refusée par l\'agence : Appelez-nous', 'fields' => ['change_request'],
+        ]], 'evt-refus')->assertOk();
+        $this->assertNull($shipment->fresh()->carrier_pending_change);
+        $this->assertSame($cod, $shipment->fresh()->cod_amount);
+        $this->assertStringContainsString('Modification refusée par Rapide Express (montant à encaisser)', $shipment->events()->reorder('id', 'desc')->first()->note);
+        $this->storeApi($this->store, 'GET', "orders/{$shipment->order_id}")->assertJsonPath('data.shipments.0.carrier_pending_change', null);
+
+        // Nouvelle demande, acceptée : la course reprend le montant, celui de l'entreprise fait foi
+        $this->storeApi($this->store, 'PATCH', "shipments/{$shipment->id}/carrier", ['items_amount' => 30000])->assertOk();
+        $this->assertNotNull($shipment->fresh()->carrier_pending_change);
+        $this->travel(1)->minutes();
+        $this->webhook($connection, 'order.updated', ['order' => $this->remoteOrder('pending', ['amounts' => ['items_amount' => 30000, 'cod_amount' => 30000]]), 'change' => [
+            'type' => 'edited', 'from_status' => null, 'to_status' => null, 'note' => null, 'fields' => ['items_amount', 'cod_amount'],
+        ]], 'evt-ok')->assertOk();
+        $this->assertNull($shipment->fresh()->carrier_pending_change);
+        $this->assertSame(30000, $shipment->fresh()->cod_amount);
+        $this->assertStringContainsString('Modification acceptée par Rapide Express : montant à encaisser', $shipment->events()->reorder('id', 'desc')->first()->note);
+    }
+
+    public function test_a_creation_without_clear_answer_is_sent_again_with_the_same_key(): void
+    {
+        Sleep::fake();
+        $connection = $this->connect();
+        $calls = 0;
+        $this->stub(['POST '.self::API.'/orders' => function () use (&$calls) {
+            return ++$calls === 1 ? Http::response(['message' => 'Erreur'], 502) : Http::response(['data' => $this->remoteOrder('pending')], 201);
+        }]);
+
+        $shipment = $this->ship($this->confirmedOrder(), $connection);
+        $this->assertSame([2, 'LV-7K2M-QX9P'], [$calls, $shipment->carrier_tracking_code]);
+        $keys = collect(Http::recorded())->map(fn ($pair) => $pair[0])->filter(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/orders')
+            ->map(fn (HttpRequest $r) => $r->header('Idempotency-Key')[0] ?? null)->unique()->values()->all();
+        $this->assertSame([$shipment->idempotency_key], $keys);
+    }
+
+    public function test_a_creation_still_unanswered_is_kept_then_found_or_closed(): void
+    {
+        Sleep::fake();
+        $connection = $this->connect();
+        $found = [];
+        $this->stub([
+            'POST '.self::API.'/orders' => Http::response(['message' => 'Erreur'], 504),
+            // Liste des courses : par référence (création sans réponse), sinon rien de modifié
+            'GET '.self::API.'/orders*' => function (HttpRequest $r) use (&$found) {
+                $ref = $r->data()['merchant_reference'] ?? null;
+
+                return Http::response(['data' => $ref !== null && isset($found[$ref]) ? [$found[$ref]] : [], 'meta' => ['last_page' => 1]]);
+            },
+        ]);
+
+        StockLevel::where('variant_id', $this->robe->variants[0]->id)->update(['on_hand' => 50]);
+
+        // Pas de réponse après trois essais : la livraison reste « à confirmer », sans deuxième envoi possible
+        $order = $this->confirmedOrder();
+        $shipment = $this->ship($order, $connection);
+        $this->assertSame([ShipmentDesk::UNCONFIRMED, null, ShipmentStatus::Requested], [$shipment->carrier_status, $shipment->carrier_tracking_code, $shipment->status]);
+        $this->storeApi($this->store, 'GET', "orders/{$order->id}")->assertJsonPath('data.shipments.0.creation_unconfirmed', true);
+        $this->storeApi($this->store, 'POST', "orders/{$order->id}/shipments", ['carrier_connection_id' => $connection->id])->assertStatus(422);
+        $this->assertSame(OrderStatus::Confirmed, $order->fresh()->status);
+
+        // La course existait bien chez l'entreprise : retrouvée par sa référence à la synchronisation
+        $found[$shipment->reference()] = $this->remoteOrder('confirmed', ['tracking_code' => 'LV-AAAA-0001', 'merchant_reference' => $shipment->reference()]);
+        app(CarrierEvents::class)->sync($connection->fresh());
+        $this->assertSame(['LV-AAAA-0001', ShipmentStatus::Accepted], [$shipment->fresh()->carrier_tracking_code, $shipment->fresh()->status]);
+        $this->assertSame(OrderStatus::Processing, $order->fresh()->status);
+        $this->assertStringContainsString('Course retrouvée chez Rapide Express', $shipment->events()->where('note', 'like', 'Course retrouvée%')->sole()->note);
+
+        // Retrouvée par un webhook qui porte sa référence
+        $second = $this->ship($this->confirmedOrder(), $connection);
+        $this->webhook($connection, 'order.status_changed', ['order' => $this->remoteOrder('pickup_assigned', ['tracking_code' => 'LV-BBBB-0002', 'merchant_reference' => $second->reference()])], 'evt-b')->assertOk();
+        $this->assertSame(['LV-BBBB-0002', ShipmentStatus::AwaitingPickup], [$second->fresh()->carrier_tracking_code, $second->fresh()->status]);
+
+        // Jamais créée : gardée pendant le délai, puis close, et la boutique peut la renvoyer
+        $third = $this->ship($lost = $this->confirmedOrder(), $connection);
+        app(CarrierEvents::class)->sync($connection->fresh());
+        $this->assertSame(ShipmentStatus::Requested, $third->fresh()->status);
+        $this->travel(ShipmentDesk::UNCONFIRMED_GIVE_UP_MINUTES + 1)->minutes();
+        app(CarrierEvents::class)->sync($connection->fresh());
+        $this->assertSame([ShipmentStatus::Cancelled, null], [$third->fresh()->status, $third->fresh()->carrier_tracking_code]);
+        $this->stub(['POST '.self::API.'/orders' => Http::response(['data' => $this->remoteOrder('pending', ['tracking_code' => 'LV-CCCC-0003'])], 201)]);
+        $this->assertSame('LV-CCCC-0003', $this->ship($lost->fresh(), $connection)->carrier_tracking_code);
+    }
+
     public function test_the_store_acts_on_the_course_at_the_carrier(): void
     {
         $connection = $this->connect();
@@ -801,7 +923,7 @@ class ShippingTest extends TestCase
         $shipment = $this->ship($order, $connection);
         $code = self::API.'/orders/LV-7K2M-QX9P';
         $this->stub([
-            "PATCH {$code}" => fn () => Http::response(['data' => $this->remoteOrder('pending', ['delivery' => ['scheduled_date' => now()->addDay()->toDateString()]])]),
+            "PATCH {$code}" => fn (HttpRequest $r) => Http::response(['data' => $this->edited($r, 'pending', ['delivery' => ['scheduled_date' => now()->addDay()->toDateString()]])]),
             "POST {$code}/notes" => Http::response(['data' => ['tracking_code' => 'LV-7K2M-QX9P']], 201),
         ]);
         $this->storeApi($this->store, 'GET', "orders/{$order->id}")->assertJsonPath('data.shipments.0.carrier_actions', ['edit' => 'all', 'decide' => false, 'return' => false, 'note' => true]);
