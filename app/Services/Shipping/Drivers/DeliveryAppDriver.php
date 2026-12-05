@@ -9,6 +9,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 
 /**
  * Entreprise de livraison qui utilise Delivery App : API publique /api/public/v1 avec la clé du marchand.
@@ -85,13 +86,39 @@ class DeliveryAppDriver implements CarrierDriver
         return $response->json('data.total');
     }
 
+    /** Essais de la création avec la même clé quand la réponse ne dit pas si la course est créée */
+    public const CREATE_ATTEMPTS = 3;
+
     public function create(CarrierConnection $connection, Shipment $shipment, array $payload): RemoteShipment
     {
-        $response = $this->send($connection, fn (PendingRequest $http) => $http
-            ->withHeaders(['Idempotency-Key' => $shipment->idempotency_key])
-            ->post('orders', $payload));
+        // Même clé d'idempotence et même contenu à chaque essai : Jibiat renvoie la course déjà créée, jamais une
+        // deuxième (une clé reprise avec un autre contenu serait refusée)
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                $response = $this->send($connection, fn (PendingRequest $http) => $http
+                    ->withHeaders(['Idempotency-Key' => $shipment->idempotency_key])
+                    ->post('orders', $payload));
 
-        return RemoteShipment::fromDeliveryApp($response->json('data'));
+                return RemoteShipment::fromDeliveryApp($response->json('data'));
+            } catch (CarrierException $e) {
+                if (! $e->uncertain || $attempt >= self::CREATE_ATTEMPTS) {
+                    throw $e;
+                }
+                Sleep::sleep(2 * $attempt);
+            }
+        }
+    }
+
+    /**
+     * Course créée pour cette référence (la plus récente), ou null : retrouve une course dont la création n'a pas eu
+     * de réponse.
+     */
+    public function findByReference(CarrierConnection $connection, string $reference): ?RemoteShipment
+    {
+        $order = $this->send($connection, fn (PendingRequest $http) => $http->get('orders', ['merchant_reference' => $reference, 'per_page' => 5]))
+            ->json('data.0');
+
+        return is_array($order) && isset($order['tracking_code']) ? RemoteShipment::fromDeliveryApp($order) : null;
     }
 
     public function cancel(CarrierConnection $connection, Shipment $shipment, ?string $reason, ?string $reasonCode = null): RemoteShipment
@@ -321,6 +348,13 @@ class DeliveryAppDriver implements CarrierDriver
 
         if ($response->successful() || ($allowMissing && $response->status() === 404)) {
             return $response;
+        }
+
+        // Erreur du serveur ou requête identique encore en cours : on ne sait pas si l'action est faite
+        if ($response->serverError() || $response->status() === 409) {
+            throw CarrierException::uncertain($response->status() === 409
+                ? $connection->name.' traite encore cette demande. Réessayez dans un instant.'
+                : CarrierException::unreachable($connection->name)->getMessage());
         }
 
         $message = match ($response->status()) {

@@ -4,6 +4,7 @@ namespace App\Services\Shipping\Drivers;
 
 use App\Enums\ShipmentStatus;
 use Jibiat\Socle\Contract\Contract;
+use Jibiat\Socle\PhoneNumber;
 
 /**
  * Course telle que la décrit le transporteur, ramenée à la forme commune.
@@ -45,6 +46,15 @@ final class RemoteShipment
         /** Colis réaffecté (contrat 1.15) : code de la nouvelle course qui l'emporte, ou de la course d'origine */
         public readonly ?string $reassignedTo = null,
         public readonly ?string $reassignedFrom = null,
+        /** Ce que le livreur encaisse (articles, plus son tarif si le client le paie), selon l'entreprise */
+        public readonly ?int $codAmount = null,
+        /**
+         * Champs modifiables de la course tels que l'entreprise les a (mêmes noms que PATCH orders/{code}) : dit si une
+         * modification envoyée est appliquée ou attend la validation de l'agence.
+         *
+         * @var array<string, mixed>
+         */
+        public readonly array $editable = [],
     ) {}
 
     /**
@@ -85,7 +95,44 @@ final class RemoteShipment
             returnCause: is_string($order['return_cause'] ?? null) ? $order['return_cause'] : null,
             reassignedTo: is_string($order['reassigned_to'] ?? null) ? $order['reassigned_to'] : null,
             reassignedFrom: is_string($order['reassigned_from'] ?? null) ? $order['reassigned_from'] : null,
+            codAmount: isset($order['amounts']['cod_amount']) ? (int) $order['amounts']['cod_amount'] : null,
+            editable: array_filter([
+                'recipient_name' => $order['recipient']['name'] ?? null,
+                'recipient_phone' => $order['recipient']['phone'] ?? null,
+                'recipient_phone2' => $order['recipient']['phone2'] ?? null,
+                'delivery_zone_id' => $order['delivery']['zone_id'] ?? null,
+                'delivery_address' => $order['delivery']['address'] ?? null,
+                'delivery_landmark' => $order['delivery']['landmark'] ?? null,
+                'delivery_scheduled_date' => $scheduled,
+                'items_amount' => $order['amounts']['items_amount'] ?? null,
+            ], fn ($v) => $v !== null),
         );
+    }
+
+    /**
+     * Les valeurs demandées sont-elles celles de la course chez l'entreprise ? Seuls les champs qu'elle renvoie
+     * comptent (téléphones comparés une fois normalisés, textes sans les espaces autour).
+     *
+     * @param  array<string, mixed>  $requested
+     */
+    public function reflects(array $requested): bool
+    {
+        foreach ($requested as $field => $value) {
+            if (! array_key_exists($field, $this->editable) || $value === null || $value === '') {
+                continue;
+            }
+            $remote = $this->editable[$field];
+            $same = match (true) {
+                str_contains($field, 'phone') => PhoneNumber::normalize((string) $value) === PhoneNumber::normalize((string) $remote),
+                in_array($field, ['delivery_zone_id', 'items_amount'], true) => (int) $value === (int) $remote,
+                default => trim((string) $value) === trim((string) $remote),
+            };
+            if (! $same) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
