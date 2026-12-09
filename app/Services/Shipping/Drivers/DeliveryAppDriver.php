@@ -19,7 +19,7 @@ class DeliveryAppDriver implements CarrierDriver
     public const CLIENT_APP = 'jibiat-marchand';
 
     /** Portées demandées à la clé du marchand */
-    public const SCOPES = ['orders:read', 'orders:write', 'webhooks:write', 'payouts:read', 'stock:read'];
+    public const SCOPES = ['orders:read', 'orders:write', 'webhooks:write', 'payouts:read', 'payouts:write', 'stock:read'];
 
     public function account(CarrierConnection $connection): array
     {
@@ -261,6 +261,55 @@ class DeliveryAppDriver implements CarrierDriver
         $action = $allReceived ? 'confirm' : 'dispute';
 
         return (array) $this->send($connection, fn (PendingRequest $http) => $http->post('return-handovers/'.rawurlencode($reference).'/'.$action))->json('data');
+    }
+
+    /**
+     * Ce que l'entreprise doit au marchand d'après son propre relevé (contrat 1.16) : solde, mouvements pas encore
+     * reversés et moyens de paiement. Une entreprise plus ancienne, sans ces adresses, répond 404 : null.
+     *
+     * @return array{balance: array<string, mixed>, entries: list<array<string, mixed>>, methods: list<array<string, mixed>>, max: int}|null
+     */
+    public function money(CarrierConnection $connection): ?array
+    {
+        $balance = $this->send($connection, fn (PendingRequest $http) => $http->get('balance'), allowMissing: true);
+        if ($balance->status() === 404) {
+            return null;
+        }
+        $entries = $this->send($connection, fn (PendingRequest $http) => $http->get('balance/entries', ['unpaid' => 1, 'per_page' => 100]), allowMissing: true);
+        $methods = $this->send($connection, fn (PendingRequest $http) => $http->get('payment-methods'), allowMissing: true);
+
+        return [
+            'balance' => (array) $balance->json('data'),
+            'entries' => array_values((array) $entries->json('data', [])),
+            'methods' => array_values((array) $methods->json('data', [])),
+            'max' => (int) $methods->json('meta.max', 6),
+        ];
+    }
+
+    /**
+     * Ajoute (sans identifiant) ou modifie un moyen de paiement chez l'entreprise.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function savePaymentMethod(CarrierConnection $connection, ?int $id, array $data): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $id === null
+            ? $http->post('payment-methods', $data)
+            : $http->patch("payment-methods/{$id}", $data))->json('data');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function preferPaymentMethod(CarrierConnection $connection, int $id): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $http->post("payment-methods/{$id}/preferred"))->json('data');
+    }
+
+    public function removePaymentMethod(CarrierConnection $connection, int $id): void
+    {
+        $this->send($connection, fn (PendingRequest $http) => $http->delete("payment-methods/{$id}"));
     }
 
     public function paidPayouts(CarrierConnection $connection, ?\DateTimeInterface $since = null): array
