@@ -167,12 +167,32 @@ function openEdit(s) {
     delivery_scheduled_date: s.scheduled_date || '',
     items_amount: s.cod_amount,
   })
+  preview.value = null
   openModal('edit', s)
 }
-function saveEdit() {
+// Aperçu de la modification chez l'entreprise : montré avant d'enregistrer quand le prix ou le montant change,
+// ou quand son agence devra valider
+const preview = ref(null)
+function editFields() {
   const fields = { ...edit }
   if (current.value.carrier_actions.edit !== 'all' || current.value.fee_payer !== 'store') delete fields.items_amount
   if (!fields.delivery_scheduled_date) delete fields.delivery_scheduled_date
+  return fields
+}
+async function saveEdit() {
+  const fields = editFields()
+  if (!preview.value) {
+    try {
+      const p = (await http.post(`/shipments/${current.value.id}/carrier-preview`, fields)).data.data
+      if (p.supported && (p.needs_approval || p.fees.from !== p.fees.to || p.cod.from !== p.cod.to)) {
+        preview.value = p
+        return
+      }
+    } catch {
+      // Aperçu indisponible : l'enregistrement dira ce qui ne va pas
+    }
+  }
+  preview.value = null
   return run(() => http.patch(`/shipments/${current.value.id}/carrier`, fields))
 }
 const decide = (decision) => run(() => http.post(`/shipments/${current.value.id}/decision`, { decision, date: decision === 'redeliver' ? form.date : null, note: form.note || null }))
@@ -277,6 +297,7 @@ async function whatsapp(s) {
       <p v-if="s.creation_unconfirmed" class="rounded bg-amber-50 p-2 text-amber-900">⏳ {{ s.carrier?.name || 'L\'entreprise de livraison' }} n'a pas confirmé la création de la course. Nous vérifions dans quelques minutes : ne la renvoyez pas, elle est peut-être déjà créée.</p>
       <!-- Modification envoyée, en attente de la validation de l'agence de l'entreprise -->
       <p v-if="s.carrier_pending_change" class="rounded bg-amber-50 p-2 text-amber-900">⏳ Modification envoyée à {{ s.carrier?.name || 'l\'entreprise de livraison' }}, en attente de validation par son agence : {{ s.carrier_pending_change.labels }}. La course reste comme avant tant qu'elle n'est pas acceptée.</p>
+      <p v-if="s.carrier_pending_change?.fees && s.carrier_pending_change.fees.from !== s.carrier_pending_change.fees.to" class="rounded bg-amber-50 p-2 text-amber-900">Si elle est acceptée, la livraison passera de {{ money(s.carrier_pending_change.fees.from) }} à {{ money(s.carrier_pending_change.fees.to) }}.</p>
       <!-- Pas ramassé à sa date (contrat 1.10) : l'entreprise attend une nouvelle date ou l'annulation -->
       <div v-if="s.carrier_reschedule" class="rounded bg-amber-50 p-2 text-amber-900">
         <p v-if="s.carrier?.driver === 'own_courier'" class="font-medium">📅 Pas livrée à sa date ({{ dayLabel(s.carrier_reschedule.missed_day) }}){{ s.carrier_reschedule.in_hand ? ', colis chez ' + s.carrier.name : '' }}. Choisissez une nouvelle date : {{ s.carrier.name }} la retrouvera dans son application et sera prévenu.</p>
@@ -449,7 +470,15 @@ async function whatsapp(s) {
         <Field v-if="current.carrier_actions.edit === 'all' && current.fee_payer === 'store'" id="ce-amount" label="Montant à encaisser (F)">
           <input id="ce-amount" v-model.number="edit.items_amount" class="input" type="number" min="0" />
         </Field>
-        <button class="btn-brand w-full" :disabled="busy">Enregistrer chez {{ current.carrier?.name }}</button>
+        <div v-if="preview" class="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <p class="font-semibold">Ce que cette modification change chez {{ current.carrier?.name }}</p>
+          <p v-for="c in preview.changes" :key="c.field">{{ c.label }} : {{ c.from ?? '—' }} → {{ c.to ?? '—' }}</p>
+          <p v-if="preview.fees.from !== preview.fees.to">Prix de la livraison : {{ money(preview.fees.from) }} → <strong>{{ money(preview.fees.to) }}</strong></p>
+          <p v-if="preview.cod.from !== preview.cod.to">À encaisser par le livreur : {{ money(preview.cod.from) }} → <strong>{{ money(preview.cod.to) }}</strong></p>
+          <p v-if="preview.needs_approval">⏳ {{ current.carrier?.name }} devra valider cette modification : la course reste comme avant en attendant.</p>
+        </div>
+        <button class="btn-brand w-full" :disabled="busy">{{ preview ? 'Confirmer la modification' : `Enregistrer chez ${current.carrier?.name}` }}</button>
+        <button v-if="preview" type="button" class="btn-secondary w-full" @click="preview = null">Revoir ma saisie</button>
       </form>
     </Modal>
 

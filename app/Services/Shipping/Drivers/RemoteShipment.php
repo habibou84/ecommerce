@@ -64,6 +64,11 @@ final class RemoteShipment
         public readonly ?array $shipping = null,
         /** Frais du transporteur payés à la gare (contrat : amounts.shipping_fee) */
         public readonly ?int $shippingFee = null,
+        /**
+         * Modification en attente de la validation de l'entreprise (contrat 1.18) : changes, fees, cod, requested_at ;
+         * false quand elle dit qu'il n'y en a pas, null quand elle ne l'envoie pas (version plus ancienne)
+         */
+        public readonly array|false|null $pendingChange = null,
     ) {}
 
     /**
@@ -117,6 +122,7 @@ final class RemoteShipment
             ], fn ($v) => $v !== null),
             shipping: is_array($order['delivery']['shipping'] ?? null) ? $order['delivery']['shipping'] : null,
             shippingFee: isset($order['amounts']['shipping_fee']) ? (int) $order['amounts']['shipping_fee'] : null,
+            pendingChange: array_key_exists('pending_change', $order) ? (is_array($order['pending_change']) ? $order['pending_change'] : false) : null,
         );
     }
 
