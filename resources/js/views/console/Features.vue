@@ -58,7 +58,7 @@ async function setState(feature, state) {
       <div class="mt-1">
         <p class="explain">Trois états pour chaque fonction.</p>
         <p class="explain-detail"><b>Masquée</b> : invisible, le serveur refuse. <b>Test</b> : seulement les boutiques à qui elle est offerte. <b>Active</b> : pour tous, selon l'offre.</p>
-        <ExplainMore>Le mode Test sert par exemple à la vérification de Meta : passez la fonction en Test, puis offrez-la à la boutique du vérificateur. Masquer ne supprime rien : les connexions sont mises en pause. Chaque changement est noté dans le Journal. Pour offrir ou couper une fonction à une seule boutique : fiche de la boutique, bloc « Fonctions ».</ExplainMore>
+        <ExplainMore>Le mode Test sert par exemple à la vérification de Meta : passez la fonction en Test, puis offrez-la à la boutique du vérificateur. Masquer ne supprime rien : les connexions sont mises en pause. Chaque changement est noté dans le Journal. Pour offrir ou couper une fonction à une seule boutique : fiche de la boutique, onglet « Fonctions » ; à plusieurs : cochez-les dans Espaces marchands.</ExplainMore>
       </div>
     </div>
     <Alert v-if="error">{{ error }}</Alert>
@@ -73,12 +73,12 @@ async function setState(feature, state) {
               <p class="font-medium">{{ f.label }}</p>
               <p class="text-sm text-slate-500">{{ f.description }}</p>
               <p class="mt-0.5 flex flex-wrap gap-1.5 text-xs">
-                <span v-if="f.tier === 'plan'" class="rounded bg-sky-100 px-1.5 py-0.5 text-sky-900">Offres : {{ f.plans.length ? f.plans.join(', ') : 'aucune' }}</span>
+                <span v-if="f.tier === 'plan'" class="rounded bg-sky-100 px-1.5 py-0.5 text-sky-900">Offres : {{ f.plans.length ? f.plans.join(', ') : 'aucune' }} · {{ f.plan_stores }} boutique{{ f.plan_stores > 1 ? 's' : '' }} abonnée{{ f.plan_stores > 1 ? 's' : '' }}</span>
                 <span v-else-if="f.tier === 'grant'" class="rounded bg-violet-100 px-1.5 py-0.5 text-violet-900">Sur autorisation</span>
                 <span v-else class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">Ouverte à toutes</span>
                 <span v-if="f.removed_from?.length" class="rounded bg-sky-100 px-1.5 py-0.5 text-sky-900">Sauf offre{{ f.removed_from.length > 1 ? 's' : '' }} : {{ f.removed_from.join(', ') }}</span>
-                <span v-if="f.offered" class="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-900">Offerte à {{ f.offered }} boutique{{ f.offered > 1 ? 's' : '' }}</span>
-                <span v-if="f.cut" class="rounded bg-red-100 px-1.5 py-0.5 text-red-900">Coupée pour {{ f.cut }} boutique{{ f.cut > 1 ? 's' : '' }}</span>
+                <RouterLink v-if="f.offered" :to="`/console/boutiques?fonction=${f.key}&acces=offered`" class="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-900 hover:underline">Offerte à {{ f.offered }} boutique{{ f.offered > 1 ? 's' : '' }}</RouterLink>
+                <RouterLink v-if="f.cut" :to="`/console/boutiques?fonction=${f.key}&acces=cut`" class="rounded bg-red-100 px-1.5 py-0.5 text-red-900 hover:underline">Coupée pour {{ f.cut }} boutique{{ f.cut > 1 ? 's' : '' }}</RouterLink>
               </p>
               <p v-if="f.stores && (f.state === 'test' || f.stores.length)" class="mt-1 text-xs text-slate-600">
                 {{ f.state === 'test' ? 'En test pour' : 'Autorisée pour' }} :
