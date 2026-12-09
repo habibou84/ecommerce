@@ -9,11 +9,12 @@ use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Notifications\FeatureOfferEnding;
 use App\Services\Platform\Features;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 /**
- * Console › Fonctions : masquée (invisible, le serveur refuse), test (boutiques choisies) ou active.
+ * Console › Fonctions : masquée (invisible, le serveur refuse), test (boutiques à qui elle est offerte) ou active.
  */
 class FeaturesTest extends TestCase
 {
@@ -41,7 +42,10 @@ class FeaturesTest extends TestCase
         $this->signInConsole('07 01 02 03 04');
         $console('PUT', 'features/meta_messages', ['state' => 'hidden'])->assertOk()->assertJsonFragment(['key' => 'meta_messages', 'state' => 'hidden']);
         $this->assertSame(['from' => 'on', 'to' => 'hidden'], AdminAction::where('action', 'feature.meta_messages')->sole()->data);
-        $console('PUT', 'features/test-stores', ['store_ids' => [$store->id]])->assertOk()->assertJsonPath('data.test_stores.0.slug', 'awa');
+        // En test : le catalogue nomme les boutiques à qui la fonction est offerte
+        $features->decide($store, 'meta_messages', 'on', 'Vérification de Meta');
+        $tested = collect($console('PUT', 'features/meta_messages', ['state' => 'test'])->assertOk()->json('data.features'))->firstWhere('key', 'meta_messages');
+        $this->assertSame([['id' => $store->id, 'name' => $store->name]], $tested['stores']);
         $console('PUT', 'features/inconnue', ['state' => 'on'])->assertNotFound();
         $console('PUT', 'features/live', ['state' => 'bientot'])->assertStatus(422);
     }
@@ -51,7 +55,7 @@ class FeaturesTest extends TestCase
         $store = $this->createStore(['slug' => 'awa']);
         $other = $this->createStore(['slug' => 'kids']);
         $features = app(Features::class);
-        $features->setTestStores([$store->id]);
+        $features->decide($store, 'meta_messages', 'on', 'Vérification de Meta');
 
         // Masquée : rien dans le profil, appels refusés, conversations Messenger cachées
         $features->set('social_meta', 'hidden');
@@ -69,7 +73,7 @@ class FeaturesTest extends TestCase
         $features->set('social_tiktok', 'hidden');
         $this->storeApi($store, 'GET', 'social')->assertForbidden()->assertJsonPath('code', 'feature_off');
 
-        // Test : seulement pour la boutique choisie
+        // Test : seulement pour la boutique à qui la fonction est offerte
         $features->set('meta_messages', 'test');
         $this->storeApi($store, 'GET', 'conversations')->assertJsonCount(2, 'data');
         $this->storeApi($store, 'GET', 'auth/me')->assertJsonPath('data.features.meta_messages', true);
@@ -201,5 +205,39 @@ class FeaturesTest extends TestCase
         $back = $console('PUT', "stores/{$store->id}/features/live", ['state' => null])->assertOk();
         $this->assertSame('base', $row($back, 'live')['source']);
         $this->assertSame(1, AdminAction::where('action', 'feature_reset')->count());
+    }
+
+    public function test_scattered_switches_join_the_catalogue_without_changing_anything(): void
+    {
+        $qr = $this->createStore(['slug' => 'awa']);
+        $tester = $this->createStore(['slug' => 'kids']);
+        $other = $this->createStore(['slug' => 'mode']);
+        FeatureOverride::query()->delete();
+        DB::table('stores')->where('id', $qr->id)->update(['whatsapp_qr_enabled' => true]);
+        PlatformSetting::put('features.test_stores', json_encode([$tester->id, 999999]));
+        PlatformSetting::put('feature.meta_messages', 'test');
+        PlatformSetting::put('feature.social_meta', 'hidden');
+        $migration = require database_path('migrations/2027_03_03_000001_scattered_switches_join_the_feature_catalogue.php');
+        $migration->up();
+        $migration->up();
+        $features = new Features;
+
+        // WhatsApp par QR code : sur autorisation, repris pour les boutiques déjà autorisées
+        $this->assertSame('offered', $features->stateFor($qr, 'whatsapp_qr')['source']);
+        $this->assertSame(['on' => false, 'source' => 'grant'], array_slice($features->stateFor($other, 'whatsapp_qr'), 0, 2));
+        $this->assertTrue($features->enabled('whatsapp_qr', $other));
+
+        // Boutiques de test : chaque fonction en test offerte à chacune, et à elles seules
+        $this->assertTrue($features->enabled('meta_messages', $tester));
+        $this->assertFalse($features->enabled('meta_messages', $other));
+        $this->assertFalse($features->enabled('social_meta', $tester));
+        $this->assertSame(2, FeatureOverride::count());
+        $this->assertNull(PlatformSetting::find('features.test_stores'));
+
+        // Retour arrière : case et liste retrouvées
+        $migration->down();
+        $this->assertTrue((bool) DB::table('stores')->where('id', $qr->id)->value('whatsapp_qr_enabled'));
+        $this->assertSame([$tester->id], json_decode(PlatformSetting::find('features.test_stores')->value, true));
+        $this->assertSame(0, FeatureOverride::count());
     }
 }

@@ -21,7 +21,8 @@ const form = reactive({ reason: '', until: '' })
 
 const SOURCES = {
   switch: 'Masquée pour toute la plateforme',
-  test: 'En test',
+  test: 'En test (boutiques choisies)',
+  grant: 'Sur autorisation',
   offered: 'Offerte à cette boutique',
   cut: 'Coupée pour cette boutique',
   plan: 'Selon son offre',
@@ -63,7 +64,11 @@ async function decide(feature, payload) {
     busy.value = false
   }
 }
-const reset = (feature) => decide(feature, { state: null })
+function reset(feature) {
+  // WhatsApp par QR code retiré : la liaison en cours de la boutique est déconnectée
+  if (feature.key === 'whatsapp_qr' && !window.confirm('Retirer le WhatsApp par QR code ? Le téléphone relié de cette boutique sera déconnecté.')) return
+  decide(feature, { state: null })
+}
 </script>
 
 <template>
@@ -84,9 +89,9 @@ const reset = (feature) => decide(feature, { state: null })
             </p>
           </div>
           <template v-if="f.source !== 'switch'">
-            <button v-if="f.source === 'offered' || f.source === 'cut'" type="button" class="btn-ghost" :disabled="busy" @click="reset(f)">Revenir à la règle générale</button>
-            <button v-if="f.source !== 'offered'" type="button" class="btn-ghost text-emerald-700" :disabled="busy" @click="open(f, 'on')">Offrir</button>
-            <button v-if="f.source !== 'cut'" type="button" class="btn-ghost text-red-600" :disabled="busy" @click="open(f, 'off')">Couper</button>
+            <button v-if="f.source === 'offered' || f.source === 'cut'" type="button" class="btn-ghost" :disabled="busy" @click="reset(f)">{{ f.tier === 'grant' ? 'Retirer l\'autorisation' : 'Revenir à la règle générale' }}</button>
+            <button v-if="f.source !== 'offered'" type="button" class="btn-ghost text-emerald-700" :disabled="busy" @click="open(f, 'on')">{{ f.tier === 'grant' ? 'Autoriser' : 'Offrir' }}</button>
+            <button v-if="f.source !== 'cut' && f.tier !== 'grant'" type="button" class="btn-ghost text-red-600" :disabled="busy" @click="open(f, 'off')">Couper</button>
           </template>
         </li>
       </ul>

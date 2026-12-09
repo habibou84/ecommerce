@@ -14,7 +14,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 /**
- * Console › Fonctions : chaque fonction masquée, en test (boutiques choisies) ou active, et les exceptions par boutique
+ * Console › Fonctions : chaque fonction masquée, en test (boutiques à qui elle est offerte) ou active, et les exceptions par boutique
  * (offerte ou coupée, avec motif et date de fin) ; chaque changement est noté dans le journal.
  */
 class ConsoleFeaturesController extends Controller
@@ -23,11 +23,12 @@ class ConsoleFeaturesController extends Controller
 
     public function index(): JsonResponse
     {
-        $tests = $this->features->testStores();
         // Exceptions en cours, par fonction : boutiques à qui elle est offerte, boutiques pour qui elle est coupée
         $overrides = FeatureOverride::query()->current()->selectRaw('feature, state, count(*) as total')->groupBy('feature', 'state')->get()->groupBy('feature');
         $count = fn (string $key, string $state) => (int) ($overrides->get($key)?->firstWhere('state', $state)?->total ?? 0);
         $plans = Plan::orderBy('sort')->get();
+        // Fonction en test ou sur autorisation : les boutiques qui l'ont (elles seules)
+        $chosen = FeatureOverride::query()->with('store:id,name')->current()->where('state', FeatureOverride::ON)->get()->groupBy('feature');
 
         return response()->json(['data' => [
             'features' => collect(Features::FEATURES)->map(fn ($f, $key) => [
@@ -36,8 +37,10 @@ class ConsoleFeaturesController extends Controller
                 // Fonction d'offre : les offres qui la comprennent
                 'plans' => Features::tier($key) === Features::PLAN ? $plans->filter(fn (Plan $p) => $p->hasFeature($key))->pluck('name')->values() : null,
                 'offered' => $count($key, FeatureOverride::ON), 'cut' => $count($key, FeatureOverride::OFF),
+                'stores' => $this->features->state($key) === 'test' || Features::tier($key) === Features::GRANT
+                    ? ($chosen->get($key)?->filter(fn (FeatureOverride $o) => $o->store !== null)->take(30)->map(fn (FeatureOverride $o) => ['id' => $o->store_id, 'name' => $o->store->name])->values() ?? [])
+                    : null,
             ])->values(),
-            'test_stores' => Store::whereIn('id', $tests)->orderBy('name')->get(['id', 'name', 'slug'])->map(fn (Store $s) => ['id' => $s->id, 'name' => $s->name, 'slug' => $s->slug]),
         ]]);
     }
 
@@ -48,15 +51,6 @@ class ConsoleFeaturesController extends Controller
         $before = $this->features->state($key);
         $this->features->set($key, $state);
         $this->log($request, 'feature.'.$key, ['from' => $before, 'to' => $state]);
-
-        return $this->index();
-    }
-
-    public function testStores(Request $request): JsonResponse
-    {
-        $ids = $request->validate(['store_ids' => ['present', 'array', 'max:50'], 'store_ids.*' => ['integer']])['store_ids'];
-        $this->features->setTestStores($ids);
-        $this->log($request, 'feature.test_stores', ['stores' => $this->features->testStores()]);
 
         return $this->index();
     }
