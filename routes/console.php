@@ -30,6 +30,7 @@ use App\Services\Orders\OrderDesk;
 use App\Services\Partners\PartnerReferrals;
 use App\Services\Places\PlaceLocator;
 use App\Services\Platform\BackupStatus;
+use App\Services\Platform\Features;
 use App\Services\Reports\DailyReport;
 use App\Services\Shipping\CarrierConnections;
 use App\Services\Shipping\CarrierDirectConnect;
@@ -277,6 +278,12 @@ Artisan::command('support:expire', function (SupportSessions $sessions) {
 })->purpose('Fin des sessions de support arrivées à échéance');
 
 Schedule::command('support:expire')->everyFiveMinutes();
+
+Artisan::command('features:expire', function (Features $features) {
+    $this->line($features->expireDue().' exception(s) terminée(s), '.$features->remindEnding().' fin(s) d\'offre annoncée(s) à l\'équipe');
+})->purpose('Fin des fonctions offertes ou coupées arrivées à leur date, et rappel avant la fin d\'une fonction offerte');
+
+Schedule::command('features:expire')->dailyAt('06:20')->withoutOverlapping();
 
 Artisan::command('platform:admin {phone} {--revoke}', function (string $phone) {
     $user = User::where('phone', PhoneNumber::normalize($phone))->first();

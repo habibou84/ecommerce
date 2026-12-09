@@ -15,6 +15,7 @@ use App\Services\Ai\AiClient;
 use App\Services\Catalog\CatalogWriter;
 use App\Services\Messaging\AutoReplier;
 use App\Services\Places\Places;
+use App\Services\Platform\Features;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -60,7 +61,7 @@ class WhatsAppSalesTest extends TestCase
 
         $this->store = $this->createStore(['slug' => 'awa', 'name' => 'Awa Mode']);
         // WhatsApp par QR code autorisé pour la boutique (console)
-        $this->store->forceFill(['whatsapp_qr_enabled' => true])->save();
+        app(Features::class)->decide($this->store, 'whatsapp_qr', 'on', 'Autorisée pour le test');
 
         // L'assistant IA n'est compris dans aucune offre : actions rechargées
 

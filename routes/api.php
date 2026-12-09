@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\V1\Console\ConsolePlaceReportController;
 use App\Http\Controllers\Api\V1\Console\ConsoleReferralController;
 use App\Http\Controllers\Api\V1\Console\ConsoleSupportAgentController;
 use App\Http\Controllers\Api\V1\Console\ConsoleTeamController;
+use App\Http\Controllers\Api\V1\Console\ConsoleTodoController;
 use App\Http\Controllers\Api\V1\Console\ConsoleWhatsAppController;
 use App\Http\Controllers\Api\V1\Couriers\CashController;
 use App\Http\Controllers\Api\V1\Couriers\CourierAppController;
@@ -189,10 +190,15 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('account/test-email', [ConsoleAuthController::class, 'testEmail'])->middleware('throttle:verification-start')->name('account.test-email');
             Route::get('stats', [ConsoleController::class, 'stats'])->name('stats');
             Route::get('journal', [ConsoleController::class, 'journal'])->name('journal');
-            // Fonctions de la plateforme : masquées, en test (boutiques choisies) ou actives
+            // À traiter : tout ce qui attend une action de l'équipe (et les pastilles du menu)
+            Route::get('todo', [ConsoleTodoController::class, 'index'])->name('todo');
+            // Fonctions de la plateforme : masquées, en test (boutiques à qui elles sont offertes) ou actives
             Route::get('features', [ConsoleFeaturesController::class, 'index'])->name('features');
-            Route::put('features/test-stores', [ConsoleFeaturesController::class, 'testStores'])->name('features.test-stores');
             Route::put('features/{key}', [ConsoleFeaturesController::class, 'update'])->where('key', '[a-z_]+')->name('features.update');
+            Route::post('features/{key}/stores', [ConsoleFeaturesController::class, 'bulk'])->where('key', '[a-z_]+')->middleware('throttle:30,1')->name('features.bulk');
+            // Exceptions par boutique : une fonction offerte ou coupée, avec motif et date de fin
+            Route::get('stores/{store}/features', [ConsoleFeaturesController::class, 'store'])->whereNumber('store')->name('stores.features');
+            Route::put('stores/{store}/features/{key}', [ConsoleFeaturesController::class, 'decide'])->whereNumber('store')->where('key', '[a-z_]+')->name('stores.features.decide');
             // Équipe de la console, mes sessions, recherche d'utilisateurs, santé de la plateforme
             Route::get('team', [ConsoleTeamController::class, 'index'])->name('team');
             Route::post('team', [ConsoleTeamController::class, 'store'])->middleware('throttle:login')->name('team.store');
@@ -214,7 +220,6 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('stores/{store}/trial', [ConsoleController::class, 'extendTrial'])->whereNumber('store')->name('stores.trial');
             Route::post('stores/{store}/offer', [ConsoleController::class, 'offer'])->whereNumber('store')->name('stores.offer');
             Route::post('stores/{store}/support', [ConsoleController::class, 'support'])->whereNumber('store')->name('stores.support');
-            Route::put('stores/{store}/whatsapp-qr', [ConsoleController::class, 'whatsappQr'])->whereNumber('store')->name('stores.whatsapp-qr');
             Route::post('support-sessions/{session}/end', [ConsoleController::class, 'endSupport'])->whereNumber('session')->name('support.end');
             Route::post('stores/{store}/free', [ConsoleController::class, 'storeFree'])->whereNumber('store')->name('stores.free');
             Route::get('free', [ConsoleController::class, 'free'])->name('free');
