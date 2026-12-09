@@ -280,6 +280,9 @@ class ConsoleController extends Controller
             'data' => Plan::orderBy('sort')->get(),
             'limits' => PlanLimits::LABELS,
             'features' => PlanLimits::FEATURES,
+            // Fonctions « ouvertes à toutes » du catalogue : chaque offre les comprend, sauf celles qu'on lui retire
+            'catalogue' => collect(Features::FEATURES)->filter(fn ($f, $key) => Features::tier($key) === Features::BASE && Features::perStore($key))
+                ->map(fn ($f, $key) => ['key' => $key, 'label' => $f['label'], 'group' => $f['group']])->values(),
         ]);
     }
 
@@ -295,6 +298,8 @@ class ConsoleController extends Controller
             'limits.*' => ['nullable', 'integer', 'min:0'],
             'features' => ['sometimes', 'array'],
             'features.*' => ['boolean'],
+            'features_off' => ['sometimes', 'array'],
+            'features_off.*' => ['string'],
             'is_public' => ['sometimes', 'boolean'],
         ]);
         if (isset($data['limits'])) {
@@ -302,6 +307,9 @@ class ConsoleController extends Controller
         }
         if (isset($data['features'])) {
             $data['features'] = array_filter(array_intersect_key($data['features'], PlanLimits::FEATURES));
+        }
+        if (isset($data['features_off'])) {
+            $data['features_off'] = array_values(array_filter(array_unique($data['features_off']), fn ($key) => Features::tier($key) === Features::BASE && Features::perStore($key)));
         }
         $before = $model->only(array_keys($data));
         $model->update($data);
