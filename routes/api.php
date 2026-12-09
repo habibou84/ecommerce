@@ -195,6 +195,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             // Fonctions de la plateforme : masquées, en test (boutiques à qui elles sont offertes) ou actives
             Route::get('features', [ConsoleFeaturesController::class, 'index'])->name('features');
             Route::put('features/{key}', [ConsoleFeaturesController::class, 'update'])->where('key', '[a-z_]+')->name('features.update');
+            Route::post('features/{key}/stores', [ConsoleFeaturesController::class, 'bulk'])->where('key', '[a-z_]+')->middleware('throttle:30,1')->name('features.bulk');
             // Exceptions par boutique : une fonction offerte ou coupée, avec motif et date de fin
             Route::get('stores/{store}/features', [ConsoleFeaturesController::class, 'store'])->whereNumber('store')->name('stores.features');
             Route::put('stores/{store}/features/{key}', [ConsoleFeaturesController::class, 'decide'])->whereNumber('store')->where('key', '[a-z_]+')->name('stores.features.decide');

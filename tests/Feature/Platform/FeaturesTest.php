@@ -279,4 +279,45 @@ class FeaturesTest extends TestCase
         $this->assertSame('offered', $features->stateFor($free, 'loyalty')['source']);
         $this->assertTrue($features->enabled('loyalty', $free));
     }
+
+    public function test_one_decision_for_several_stores_and_the_list_filters_by_feature(): void
+    {
+        $awa = $this->createStore(['slug' => 'awa']);
+        $kids = $this->createStore(['slug' => 'kids']);
+        $mode = $this->createStore(['slug' => 'mode'], plan: null);
+        $admin = User::factory()->create(['phone' => '+2250701020304', 'password' => 'motdepasse']);
+        $admin->forceFill(['is_super_admin' => true])->save();
+        $console = fn (string $method, string $path, array $data = []) => $this->apiOn(self::CONSOLE, $method, 'console/'.$path, $data);
+        $this->signInConsole('07 01 02 03 04');
+        $features = app(Features::class);
+
+        // Même décision pour les boutiques cochées : motif obligatoire, une ligne au journal de chaque boutique
+        $console('POST', 'features/meta_messages/stores', ['store_ids' => [$awa->id, $kids->id], 'state' => 'on'])->assertStatus(422);
+        $console('POST', 'features/signup/stores', ['store_ids' => [$awa->id], 'state' => 'on', 'reason' => 'Essai'])->assertNotFound();
+        $until = now()->addDays(30)->toDateString();
+        $console('POST', 'features/meta_messages/stores', ['store_ids' => [$awa->id, $kids->id, 999999], 'state' => 'on', 'reason' => 'Bêta Messenger', 'until' => $until])
+            ->assertOk()->assertJsonPath('data.done', 2);
+        $features->forget();
+        $this->assertSame(['on' => true, 'source' => 'offered', 'until' => $until, 'reason' => 'Bêta Messenger'], $features->stateFor($kids, 'meta_messages') ?: null);
+        $this->assertSame([$awa->id, $kids->id], AdminAction::where('action', 'feature_offered')->orderBy('store_id')->pluck('store_id')->all());
+
+        // Liste des boutiques : celles à qui la fonction est offerte, celles pour qui elle est coupée
+        $console('POST', 'features/live/stores', ['store_ids' => [$mode->id], 'state' => 'off', 'reason' => 'Abus'])->assertOk();
+        $slugs = fn (array $query) => collect($console('GET', 'stores?'.http_build_query($query))->assertOk()->json('data'))->pluck('slug')->sort()->values()->all();
+        $this->assertSame(['awa', 'kids'], $slugs(['feature' => 'meta_messages']));
+        $this->assertSame([], $slugs(['feature' => 'meta_messages', 'access' => 'cut']));
+        $this->assertSame(['mode'], $slugs(['feature' => 'live', 'access' => 'cut']));
+        $this->assertSame(['awa', 'kids', 'mode'], $slugs([]));
+        $console('GET', 'stores?feature=inconnue')->assertStatus(422);
+
+        // Catalogue : adoption par abonnement des fonctions d'offre
+        $catalogue = collect($console('GET', 'features')->json('data.features'))->keyBy('key');
+        $this->assertSame(2, $catalogue['advanced_stats']['plan_stores']);
+        $this->assertNull($catalogue['live']['plan_stores']);
+        $this->assertFalse($catalogue['signup']['per_store']);
+
+        // Retour à la règle générale pour toutes
+        $console('POST', 'features/meta_messages/stores', ['store_ids' => [$awa->id, $kids->id], 'state' => null])->assertOk()->assertJsonPath('data.done', 2);
+        $this->assertSame([], $slugs(['feature' => 'meta_messages']));
+    }
 }

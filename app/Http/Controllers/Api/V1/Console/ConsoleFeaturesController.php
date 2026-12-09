@@ -7,6 +7,7 @@ use App\Models\AdminAction;
 use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Models\Store;
+use App\Models\Subscription;
 use App\Services\Platform\Features;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,13 +28,17 @@ class ConsoleFeaturesController extends Controller
         $overrides = FeatureOverride::query()->current()->selectRaw('feature, state, count(*) as total')->groupBy('feature', 'state')->get()->groupBy('feature');
         $count = fn (string $key, string $state) => (int) ($overrides->get($key)?->firstWhere('state', $state)?->total ?? 0);
         $plans = Plan::orderBy('sort')->get();
+        // Adoption : boutiques abonnées (essai compris) à chaque offre
+        $subscribed = Subscription::whereIn('status', ['trialing', 'active', 'past_due'])->groupBy('plan_id')->selectRaw('plan_id, count(distinct store_id) as total')->pluck('total', 'plan_id');
         // Fonction en test ou sur autorisation : les boutiques qui l'ont (elles seules)
         $chosen = FeatureOverride::query()->with('store:id,name')->current()->where('state', FeatureOverride::ON)->get()->groupBy('feature');
 
         return response()->json(['data' => [
             'features' => collect(Features::FEATURES)->map(fn ($f, $key) => [
                 'key' => $key, 'group' => $f['group'], 'label' => $f['label'], 'description' => $f['description'], 'state' => $this->features->state($key),
-                'tier' => Features::tier($key),
+                'tier' => Features::tier($key), 'per_store' => Features::perStore($key),
+                // Fonction d'offre : boutiques qui l'ont par leur abonnement
+                'plan_stores' => Features::tier($key) === Features::PLAN ? (int) $plans->filter(fn (Plan $p) => $p->hasFeature($key))->sum(fn (Plan $p) => $subscribed[$p->id] ?? 0) : null,
                 // Fonction d'offre : les offres qui la comprennent
                 'plans' => Features::tier($key) === Features::PLAN ? $plans->filter(fn (Plan $p) => $p->hasFeature($key))->pluck('name')->values() : null,
                 // Fonction ouverte à toutes : les offres qui ne la comprennent pas
@@ -84,6 +89,29 @@ class ConsoleFeaturesController extends Controller
         }, ['feature' => $key, 'label' => Features::FEATURES[$key]['label'], 'reason' => $data['reason'] ?? null, 'until' => $until?->toDateString()], $model);
 
         return $this->store($model->id);
+    }
+
+    /** Même décision pour plusieurs boutiques cochées dans la liste : offrir, couper ou revenir à la règle générale */
+    public function bulk(Request $request, string $key): JsonResponse
+    {
+        abort_unless(Features::perStore($key), 404);
+        $data = $request->validate([
+            'store_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'store_ids.*' => ['integer'],
+            'state' => ['present', 'nullable', Rule::in([FeatureOverride::ON, FeatureOverride::OFF])],
+            'reason' => ['required_with:state', 'nullable', 'string', 'min:3', 'max:200'],
+            'until' => ['nullable', 'date', 'after_or_equal:today'],
+        ], [], ['store_ids' => 'boutiques', 'state' => 'décision', 'reason' => 'motif', 'until' => 'date de fin']);
+        $until = $data['state'] !== null && ! empty($data['until']) ? Carbon::parse($data['until']) : null;
+        $stores = Store::whereIn('id', $data['store_ids'])->get();
+        foreach ($stores as $store) {
+            $this->features->decide($store, $key, $data['state'], $data['reason'] ?? null, $until, $request->user());
+            $this->log($request, match ($data['state']) {
+                FeatureOverride::ON => 'feature_offered', FeatureOverride::OFF => 'feature_cut', default => 'feature_reset',
+            }, ['feature' => $key, 'label' => Features::FEATURES[$key]['label'], 'reason' => $data['reason'] ?? null, 'until' => $until?->toDateString(), 'bulk' => $stores->count()], $store);
+        }
+
+        return response()->json(['data' => ['done' => $stores->count()]]);
     }
 
     private function log(Request $request, string $action, array $data, ?Store $store = null): void

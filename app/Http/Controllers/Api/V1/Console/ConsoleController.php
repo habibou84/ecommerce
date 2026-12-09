@@ -6,6 +6,7 @@ use App\Enums\StoreStatus;
 use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AdminAction;
+use App\Models\FeatureOverride;
 use App\Models\Order;
 use App\Models\Plan;
 use App\Models\Store;
@@ -68,7 +69,11 @@ class ConsoleController extends Controller
 
     public function stores(Request $request): JsonResponse
     {
-        $request->validate(['search' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', 'string'], 'plan' => ['nullable', 'string']]);
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', 'string'], 'plan' => ['nullable', 'string'],
+            // Boutiques à qui cette fonction est offerte (offered) ou pour qui elle est coupée (cut)
+            'feature' => ['nullable', 'string', Rule::in(array_keys(Features::FEATURES))], 'access' => ['nullable', 'in:offered,cut'],
+        ]);
         $search = trim((string) $request->query('search'));
         $digits = preg_replace('/\D/', '', $search);
 
@@ -80,6 +85,8 @@ class ConsoleController extends Controller
             ->when($request->query('plan'), fn ($q, $plan) => $plan === 'free'
                 ? $q->whereDoesntHave('currentSubscription')
                 : $q->whereHas('currentSubscription.plan', fn ($p) => $p->where('code', $plan)))
+            ->when($request->query('feature'), fn ($q, $feature) => $q->whereIn('id', FeatureOverride::query()->current()->where('feature', $feature)
+                ->where('state', $request->query('access') === 'cut' ? FeatureOverride::OFF : FeatureOverride::ON)->select('store_id')))
             ->latest('id')->paginate(25);
 
         return response()->json([
