@@ -3,8 +3,9 @@ import { onMounted, reactive, ref } from 'vue'
 import Alert from '../../components/Alert.vue'
 import Field from '../../components/Field.vue'
 import Modal from '../../components/Modal.vue'
+import StoreFeatures from '../../components/console/StoreFeatures.vue'
 import http, { errorMessage } from '../../lib/http'
-import { formatDateTime, money } from '../../lib/format'
+import { formatDate, formatDateTime, money } from '../../lib/format'
 
 const props = defineProps({ id: { type: String, required: true } })
 const store = ref(null)
@@ -13,7 +14,7 @@ const modal = ref(null) // suspend | trial | offer | support
 const form = reactive({ reason: '', days: 14, plan: 'pro', months: 1, minutes: 30, creditOrders: 100, creditAi: 100 })
 const PLAN_NAMES = { starter: 'Starter', pro: 'Pro', business: 'Business' }
 const busy = ref(false)
-const ACTIONS = { suspend: 'Suspension', reactivate: 'Réactivation', extend_trial: 'Essai prolongé', offer: 'Mois offerts', support_session: 'Session de support', free_forever: 'Gratuit à vie', free_forever_removed: 'Gratuit à vie retiré', whatsapp_qr_on: 'WhatsApp par QR code autorisé', whatsapp_qr_off: 'WhatsApp par QR code coupé' }
+const ACTIONS = { suspend: 'Suspension', reactivate: 'Réactivation', extend_trial: 'Essai prolongé', offer: 'Mois offerts', support_session: 'Session de support', free_forever: 'Gratuit à vie', free_forever_removed: 'Gratuit à vie retiré', whatsapp_qr_on: 'WhatsApp par QR code autorisé', whatsapp_qr_off: 'WhatsApp par QR code coupé', feature_offered: 'Fonction offerte', feature_cut: 'Fonction coupée', feature_reset: 'Fonction revenue à la règle générale' }
 const QR_STATUS = { none: 'pas relié', pending: 'en attente du téléphone', connected: 'relié', disconnected: 'déconnecté' }
 
 // Liaison WhatsApp par QR code (non officielle) : autorisée boutique par boutique ; coupée, la liaison en cours est déconnectée
@@ -179,10 +180,12 @@ async function endSession(id) {
       </section>
     </div>
 
+    <StoreFeatures :store-id="id" @changed="load" />
+
     <section class="card p-4 text-sm">
       <h3 class="mb-2 font-semibold">Journal de la console</h3>
       <ul class="divide-y divide-slate-100">
-        <li v-for="(a, i) in store.actions" :key="i" class="py-1.5">{{ ACTIONS[a.action] ?? a.action }} par {{ a.admin }} · {{ formatDateTime(a.created_at) }}<span v-if="a.data?.reason" class="text-slate-500"> — {{ a.data.reason }}</span></li>
+        <li v-for="(a, i) in store.actions" :key="i" class="py-1.5">{{ ACTIONS[a.action] ?? a.action }}<template v-if="a.data?.label"> « {{ a.data.label }} »</template> par {{ a.admin }} · {{ formatDateTime(a.created_at) }}<span v-if="a.data?.reason" class="text-slate-500"> — {{ a.data.reason }}</span><span v-if="a.data?.until" class="text-slate-500"> (jusqu'au {{ formatDate(a.data.until) }})</span></li>
         <li v-if="!store.actions.length" class="py-2 text-slate-500">Aucune action.</li>
       </ul>
     </section>

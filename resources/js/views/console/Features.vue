@@ -5,8 +5,9 @@ import Alert from '../../components/Alert.vue'
 import http, { errorMessage } from '../../lib/http'
 
 /**
- * Fonctions de la plateforme : masquée (invisible pour les marchands), test (boutiques choisies, par exemple pour la
- * vérification de Meta) ou active (tout le monde, dans la limite de l'offre). Masquer ne supprime rien.
+ * Catalogue des fonctions : masquée (invisible pour les marchands), test (boutiques choisies, par exemple pour la
+ * vérification de Meta) ou active (tout le monde, dans la limite de l'offre). Masquer ne supprime rien. Une fonction
+ * s'offre ou se coupe pour une seule boutique depuis sa fiche.
  */
 const data = ref(null)
 const error = ref('')
@@ -86,7 +87,7 @@ const removeTest = (store) => saveTests(data.value.test_stores.filter((s) => s.i
       <div class="mt-1">
         <p class="explain">Trois états pour chaque fonction.</p>
         <p class="explain-detail"><b>Masquée</b> : invisible, le serveur refuse. <b>Test</b> : boutiques de test ci-dessous. <b>Active</b> : pour tous, selon l'offre.</p>
-        <ExplainMore>Le mode Test sert par exemple à la vérification de Meta. Masquer ne supprime rien : les connexions sont mises en pause. Chaque changement est noté dans le Journal.</ExplainMore>
+        <ExplainMore>Le mode Test sert par exemple à la vérification de Meta. Masquer ne supprime rien : les connexions sont mises en pause. Chaque changement est noté dans le Journal. Pour offrir ou couper une fonction à une seule boutique : fiche de la boutique, bloc « Fonctions ».</ExplainMore>
       </div>
     </div>
     <Alert v-if="error">{{ error }}</Alert>
@@ -117,6 +118,12 @@ const removeTest = (store) => saveTests(data.value.test_stores.filter((s) => s.i
             <div class="min-w-0 flex-1">
               <p class="font-medium">{{ f.label }}</p>
               <p class="text-sm text-slate-500">{{ f.description }}</p>
+              <p class="mt-0.5 flex flex-wrap gap-1.5 text-xs">
+                <span v-if="f.tier === 'plan'" class="rounded bg-sky-100 px-1.5 py-0.5 text-sky-900">Offres : {{ f.plans.length ? f.plans.join(', ') : 'aucune' }}</span>
+                <span v-else class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">Ouverte à toutes</span>
+                <span v-if="f.offered" class="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-900">Offerte à {{ f.offered }} boutique{{ f.offered > 1 ? 's' : '' }}</span>
+                <span v-if="f.cut" class="rounded bg-red-100 px-1.5 py-0.5 text-red-900">Coupée pour {{ f.cut }} boutique{{ f.cut > 1 ? 's' : '' }}</span>
+              </p>
             </div>
             <div class="inline-flex shrink-0 rounded-lg bg-slate-100 p-1 text-sm" role="radiogroup" :aria-label="f.label">
               <button v-for="[value, label, active] in STATES" :key="value" type="button" role="radio" :aria-checked="f.state === value" :disabled="busy === f.key"

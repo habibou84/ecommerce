@@ -193,6 +193,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('features', [ConsoleFeaturesController::class, 'index'])->name('features');
             Route::put('features/test-stores', [ConsoleFeaturesController::class, 'testStores'])->name('features.test-stores');
             Route::put('features/{key}', [ConsoleFeaturesController::class, 'update'])->where('key', '[a-z_]+')->name('features.update');
+            // Exceptions par boutique : une fonction offerte ou coupée, avec motif et date de fin
+            Route::get('stores/{store}/features', [ConsoleFeaturesController::class, 'store'])->whereNumber('store')->name('stores.features');
+            Route::put('stores/{store}/features/{key}', [ConsoleFeaturesController::class, 'decide'])->whereNumber('store')->where('key', '[a-z_]+')->name('stores.features.decide');
             // Équipe de la console, mes sessions, recherche d'utilisateurs, santé de la plateforme
             Route::get('team', [ConsoleTeamController::class, 'index'])->name('team');
             Route::post('team', [ConsoleTeamController::class, 'store'])->middleware('throttle:login')->name('team.store');

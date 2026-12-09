@@ -171,6 +171,10 @@ async function cancel(value) {
         <span v-else-if="sub?.status === 'past_due'" class="rounded bg-amber-100 px-2 py-0.5 text-sm text-amber-900">À renouveler avant le {{ formatDateTime(sub.grace_ends_at) }}</span>
         <span v-else-if="sub" class="text-sm text-slate-600">{{ sub.cancel_at_period_end ? 'Se termine' : 'Renouvellement' }} le {{ formatDateTime(sub.current_period_end) }} · {{ CYCLE_LABEL[sub.billing_cycle] ?? 'mensuel' }}</span>
       </div>
+      <p v-if="data.offered?.length" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+        🎁 Offert par Jibiat Marchand, en plus de votre offre :
+        <template v-for="(o, i) in data.offered" :key="o.label">{{ i ? ', ' : ' ' }}<b>{{ o.label }}</b>{{ o.until ? ` (jusqu'au ${formatDate(o.until)})` : '' }}</template>.
+      </p>
       <div v-if="data.free">
         <p class="explain">Rien à payer{{ data.free.forever ? '' : ' pendant cette période' }} : l'offre {{ data.free.plan }} vous est offerte.</p>
         <p class="explain-detail">Ses limites s'appliquent.</p>
