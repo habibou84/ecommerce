@@ -17,9 +17,10 @@ use Throwable;
 
 /**
  * Registre des fonctions : dit si une boutique a une fonction, et pourquoi. Le premier niveau qui tranche gagne :
- * l'interrupteur général de la console (masquée : invisible, le serveur refuse ; test : boutiques choisies ; active),
- * l'exception de la console pour la boutique (offerte ou coupée), puis l'offre de la boutique pour les fonctions
- * d'offre. Masquer ne supprime rien : les connexions des boutiques sont mises en pause.
+ * l'interrupteur général de la console (masquée : invisible, le serveur refuse ; test : seulement les boutiques à qui
+ * elle est offerte ; active), l'exception de la console pour la boutique (offerte ou coupée), puis l'offre de la
+ * boutique pour les fonctions d'offre. Une fonction « sur autorisation » reste fermée tant qu'elle n'est pas offerte
+ * à la boutique. Masquer ne supprime rien : les connexions des boutiques sont mises en pause.
  */
 class Features
 {
@@ -30,6 +31,9 @@ class Features
 
     /** Fonction comprise ou non selon l'offre de la boutique (plans.features) */
     public const PLAN = 'plan';
+
+    /** Sur autorisation : fermée, sauf pour les boutiques à qui la console l'offre */
+    public const GRANT = 'grant';
 
     public const BY_SWITCH = 'switch';
 
@@ -42,6 +46,8 @@ class Features
     public const BY_PLAN = 'plan';
 
     public const BY_BASE = 'base';
+
+    public const BY_GRANT = 'grant';
 
     /** L'équipe de la console est prévenue ce nombre de jours avant la fin d'une fonction offerte */
     public const REMIND_DAYS = 3;
@@ -59,7 +65,7 @@ class Features
         'social_tiktok' => ['group' => 'Meta et réseaux sociaux', 'label' => 'TikTok', 'description' => 'Connexion du compte TikTok et publication des produits.', 'default' => 'hidden'],
         // WhatsApp
         'whatsapp_embedded' => ['group' => 'WhatsApp', 'label' => 'Numéro officiel en un clic', 'description' => 'Connexion du numéro WhatsApp officiel de la boutique par Meta.', 'default' => 'on'],
-        'whatsapp_qr' => ['group' => 'WhatsApp', 'label' => 'WhatsApp par QR code', 'description' => 'Relier le WhatsApp de la boutique comme WhatsApp Web, pour les boutiques autorisées une à une (fiche de la boutique).', 'default' => 'on', 'per_store' => false],
+        'whatsapp_qr' => ['group' => 'WhatsApp', 'label' => 'WhatsApp par QR code', 'description' => 'Relier le WhatsApp de la boutique comme WhatsApp Web, pour les boutiques autorisées une à une (fiche de la boutique › Fonctions).', 'default' => 'on', 'tier' => self::GRANT],
         'whatsapp_codes' => ['group' => 'WhatsApp', 'label' => 'Commandes avec codes sans live', 'description' => 'Les clients envoient le code d\'un article (A1, A2…) sur WhatsApp, sans live (WhatsApp › Assistant des ventes). Des commandes déjà ouvertes continuent jusqu\'à leur fermeture.', 'default' => 'hidden'],
         'whatsapp_campaigns' => ['group' => 'WhatsApp', 'label' => 'Campagnes WhatsApp', 'description' => 'Relance des anciens clients.', 'default' => 'on'],
         'whatsapp_api' => ['group' => 'WhatsApp', 'label' => 'WhatsApp automatique', 'description' => 'Messages automatiques aux clients depuis le numéro officiel de la boutique (selon l\'offre).', 'default' => 'on', 'tier' => self::PLAN],
@@ -88,9 +94,6 @@ class Features
     /** @var array<string, string>|null */
     private ?array $states = null;
 
-    /** @var list<int>|null */
-    private ?array $testStores = null;
-
     /** @var array<int, array<string, FeatureOverride>> Exceptions en cours, par boutique */
     private array $overrides = [];
 
@@ -118,18 +121,9 @@ class Features
     }
 
     /**
-     * Boutiques qui voient les fonctions en test.
-     *
-     * @return list<int>
-     */
-    public function testStores(): array
-    {
-        return $this->testStores ??= array_values(array_map('intval', json_decode((string) PlatformSetting::find('features.test_stores')?->value, true) ?: []));
-    }
-
-    /**
-     * La boutique voit-elle la fonction ? (interrupteur général, puis exception de la boutique). Pour une fonction
-     * d'offre, l'offre décide ensuite : voir allows().
+     * La boutique voit-elle la fonction ? (interrupteur général, puis exception de la boutique). En test : seulement
+     * les boutiques à qui elle est offerte. Pour une fonction d'offre ou sur autorisation, allows() dit ensuite si la
+     * boutique y a droit.
      */
     public function enabled(string $key, ?Store $store = null): bool
     {
@@ -137,11 +131,13 @@ class Features
         if ($state === 'hidden') {
             return false;
         }
-        if ($store !== null && ($override = $this->override($store, $key))) {
-            return $override->state === FeatureOverride::ON;
+        $override = $store !== null ? $this->override($store, $key) : null;
+        // Sur autorisation : l'écran reste visible et dit à la boutique qu'elle n'est pas autorisée
+        if (self::tier($key) === self::GRANT) {
+            return $state === 'on' || $override?->state === FeatureOverride::ON;
         }
 
-        return $state === 'on' || ($store !== null && in_array($store->id, $this->testStores(), true));
+        return $override !== null ? $override->state === FeatureOverride::ON : $state === 'on';
     }
 
     /** La boutique a-t-elle droit à la fonction ? (interrupteur, exception, puis offre) */
@@ -167,14 +163,17 @@ class Features
         if ($override = $this->override($store, $key)) {
             return $answer($override->state === FeatureOverride::ON, $override->state === FeatureOverride::ON ? self::BY_OFFER : self::BY_CUT, $override);
         }
-        if ($state === 'test' && ! in_array($store->id, $this->testStores(), true)) {
+        if ($state === 'test') {
             return $answer(false, self::BY_TEST);
+        }
+        if (self::tier($key) === self::GRANT) {
+            return $answer(false, self::BY_GRANT);
         }
         if (self::tier($key) === self::PLAN) {
             return $answer(app(PlanLimits::class)->plan($store)?->hasFeature($key) ?? false, self::BY_PLAN);
         }
 
-        return $answer(true, $state === 'test' ? self::BY_TEST : self::BY_BASE);
+        return $answer(true, self::BY_BASE);
     }
 
     /** Exception en cours de la console pour cette boutique et cette fonction */
@@ -194,11 +193,16 @@ class Features
         if (! self::perStore($key) || ! in_array($state, [FeatureOverride::ON, FeatureOverride::OFF, null], true)) {
             throw new BusinessRuleException('Fonction ou décision inconnue.');
         }
+        // Sur autorisation : fermée d'office, « couper » revient à retirer l'autorisation
+        if ($state === FeatureOverride::OFF && self::tier($key) === self::GRANT) {
+            $state = null;
+        }
         FeatureOverride::query()->where('store_id', $store->id)->where('feature', $key)->whereNull('ended_at')->update(['ended_at' => now()]);
         $override = $state === null ? null : FeatureOverride::create([
             'store_id' => $store->id, 'feature' => $key, 'state' => $state, 'reason' => $reason, 'until' => $until?->toDateString(), 'admin_id' => $admin?->id,
         ]);
         $this->forget($store);
+        app(FeatureEffects::class)->changed($store, $key, $this->allows($store, $key));
 
         return $override;
     }
@@ -206,9 +210,16 @@ class Features
     /** Termine les exceptions arrivées à leur date de fin : la boutique revient à la règle générale */
     public function expireDue(): int
     {
+        $due = FeatureOverride::query()->with('store')->whereNull('ended_at')->whereNotNull('until')->where('until', '<', now()->toDateString())->get();
+        FeatureOverride::whereKey($due->modelKeys())->update(['ended_at' => now()]);
         $this->forget();
+        foreach ($due as $override) {
+            if ($override->store !== null) {
+                app(FeatureEffects::class)->changed($override->store, $override->feature, $this->allows($override->store, $override->feature));
+            }
+        }
 
-        return FeatureOverride::query()->whereNull('ended_at')->whereNotNull('until')->where('until', '<', now()->toDateString())->update(['ended_at' => now()]);
+        return $due->count();
     }
 
     /** Prévient l'équipe de la console des fonctions offertes qui se terminent bientôt (une fois par offre) */
@@ -287,15 +298,5 @@ class Features
         }
         PlatformSetting::put("feature.{$key}", $state);
         $this->states = null;
-    }
-
-    /**
-     * @param  list<int>  $ids
-     */
-    public function setTestStores(array $ids): void
-    {
-        $ids = Store::whereIn('id', $ids)->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
-        PlatformSetting::put('features.test_stores', json_encode($ids));
-        $this->testStores = null;
     }
 }

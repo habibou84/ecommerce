@@ -65,7 +65,6 @@ class Store extends Model
             'mission_timeout_minutes' => 'integer',
             'allow_backorder' => 'boolean',
             'storefront_enabled' => 'boolean',
-            'whatsapp_qr_enabled' => 'boolean',
             'whatsapp_models' => 'boolean',
             'whatsapp_recap' => 'boolean',
             'whatsapp_cart_flow' => 'boolean',

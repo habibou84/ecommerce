@@ -228,7 +228,7 @@ class AuthController extends Controller
             // Assistant IA : activé sur la plateforme, actions utilisées et quota de l'offre ce mois-ci
             'ai' => app(Assistant::class)->status($store),
             // Liaison WhatsApp par QR code autorisée pour la boutique (console) : sinon pas de « Relier mon WhatsApp »
-            'whatsapp_qr' => $store->whatsapp_qr_enabled && app(Features::class)->enabled('whatsapp_qr', $store),
+            'whatsapp_qr' => app(Features::class)->allows($store, 'whatsapp_qr'),
             // « Comment ça marche » du live déjà vu (en entier aux 2 premières visites)
             'live_intro_views' => (int) $user->live_intro_views,
             // Meta refuse les messages automatiques faute de carte : bandeau avec le lien vers les cartes du compte Business

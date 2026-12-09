@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Messaging;
 
 use App\Http\Controllers\Controller;
 use App\Models\WhatsappLink;
+use App\Services\Platform\Features;
 use App\Services\WhatsApp\WhatsAppBridge;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -103,7 +104,7 @@ class WhatsAppLinkController extends Controller
     /** Liaison par QR code non officielle : seulement pour les boutiques autorisées dans la console */
     private function ensureEnabled(): void
     {
-        if (! $this->currentStore()->whatsapp_qr_enabled) {
+        if (! app(Features::class)->allows($this->currentStore(), 'whatsapp_qr')) {
             throw ValidationException::withMessages(['link' => 'La liaison par QR code n\'est pas activée pour votre boutique : utilisez « Connecter WhatsApp avec Facebook ».']);
         }
     }
@@ -130,8 +131,8 @@ class WhatsAppLinkController extends Controller
     {
         return [
             // Autorisée pour cette boutique (console) ; sinon l'écran ne la propose pas
-            'enabled' => (bool) $this->currentStore()->whatsapp_qr_enabled,
-            'available' => WhatsAppBridge::configured() && $this->currentStore()->whatsapp_qr_enabled,
+            'enabled' => $allowed = app(Features::class)->allows($this->currentStore(), 'whatsapp_qr'),
+            'available' => WhatsAppBridge::configured() && $allowed,
             // none : pas relié ; pending : QR code à scanner ; connected : relié ; disconnected : à relier de nouveau
             'status' => $link?->status ?? 'none',
             'qr' => $link?->isConnected() ? null : ($live['qr'] ?? null),

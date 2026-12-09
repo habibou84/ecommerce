@@ -192,9 +192,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('journal', [ConsoleController::class, 'journal'])->name('journal');
             // À traiter : tout ce qui attend une action de l'équipe (et les pastilles du menu)
             Route::get('todo', [ConsoleTodoController::class, 'index'])->name('todo');
-            // Fonctions de la plateforme : masquées, en test (boutiques choisies) ou actives
+            // Fonctions de la plateforme : masquées, en test (boutiques à qui elles sont offertes) ou actives
             Route::get('features', [ConsoleFeaturesController::class, 'index'])->name('features');
-            Route::put('features/test-stores', [ConsoleFeaturesController::class, 'testStores'])->name('features.test-stores');
             Route::put('features/{key}', [ConsoleFeaturesController::class, 'update'])->where('key', '[a-z_]+')->name('features.update');
             // Exceptions par boutique : une fonction offerte ou coupée, avec motif et date de fin
             Route::get('stores/{store}/features', [ConsoleFeaturesController::class, 'store'])->whereNumber('store')->name('stores.features');
@@ -220,7 +219,6 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('stores/{store}/trial', [ConsoleController::class, 'extendTrial'])->whereNumber('store')->name('stores.trial');
             Route::post('stores/{store}/offer', [ConsoleController::class, 'offer'])->whereNumber('store')->name('stores.offer');
             Route::post('stores/{store}/support', [ConsoleController::class, 'support'])->whereNumber('store')->name('stores.support');
-            Route::put('stores/{store}/whatsapp-qr', [ConsoleController::class, 'whatsappQr'])->whereNumber('store')->name('stores.whatsapp-qr');
             Route::post('support-sessions/{session}/end', [ConsoleController::class, 'endSupport'])->whereNumber('session')->name('support.end');
             Route::post('stores/{store}/free', [ConsoleController::class, 'storeFree'])->whereNumber('store')->name('stores.free');
             Route::get('free', [ConsoleController::class, 'free'])->name('free');
