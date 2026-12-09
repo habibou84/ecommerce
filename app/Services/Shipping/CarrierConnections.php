@@ -12,6 +12,7 @@ use App\Models\Store;
 use App\Services\Billing\PlanLimits;
 use App\Services\Catalog\DeliveryAppImporter;
 use App\Services\Partners\PartnerReferrals;
+use App\Services\Places\DeliveryRates;
 use App\Services\Places\PlaceMatcher;
 use App\Services\Places\Places;
 use App\Services\Shipping\Drivers\CarrierDriver;
@@ -261,6 +262,11 @@ class CarrierConnections
             if ($mapping && $mapping->matched_by === 'manual') {
                 return null; // marqué « non couvert » par le marchand
             }
+        }
+
+        // Autre ville, que l'entreprise ne dessert pas elle-même : sa zone « Expédition » (course jusqu'à la gare)
+        if ($place !== null && $connection->isApi() && $connection->store !== null && app(DeliveryRates::class)->isExpedition($connection->store, $place)) {
+            return CarrierZone::where('connection_id', $connection->id)->where('is_shipping', true)->where('is_active', true)->orderBy('id')->first();
         }
 
         return null;
