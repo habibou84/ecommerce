@@ -7,7 +7,9 @@ use App\Models\Conversation;
 use App\Models\FeatureOverride;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Notifications\FeatureOfferEnding;
 use App\Services\Platform\Features;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 /**
@@ -139,5 +141,65 @@ class FeaturesTest extends TestCase
         FeatureOverride::where('store_id', $pro->id)->update(['ended_at' => now()]);
         $features->forget();
         $this->assertTrue($features->allows($pro, 'advanced_stats'));
+    }
+
+    public function test_console_offers_or_cuts_a_feature_for_one_store(): void
+    {
+        $store = $this->createStore(['slug' => 'kids'], plan: null);
+        $admin = User::factory()->create(['phone' => '+2250701020304', 'password' => 'motdepasse', 'email' => 'equipe@jibiat.test']);
+        $admin->forceFill(['is_super_admin' => true])->save();
+        $console = fn (string $method, string $path, array $data = []) => $this->apiOn(self::CONSOLE, $method, 'console/'.$path, $data);
+        $this->signInConsole('07 01 02 03 04');
+        $row = fn ($response, string $key) => collect($response->json('data'))->firstWhere('key', $key);
+
+        // Fiche boutique : chaque fonction, ouverte ou non, et pourquoi
+        $list = $console('GET', "stores/{$store->id}/features")->assertOk();
+        $this->assertSame(['on' => false, 'source' => 'plan'], array_intersect_key($row($list, 'advanced_stats'), ['on' => 1, 'source' => 1]));
+        $this->assertSame('base', $row($list, 'live')['source']);
+
+        // Offrir : motif obligatoire, date de fin au choix, noté dans le journal de la boutique
+        $console('PUT', "stores/{$store->id}/features/advanced_stats", ['state' => 'on'])->assertStatus(422);
+        $console('PUT', "stores/{$store->id}/features/advanced_stats", ['state' => 'on', 'reason' => 'Essai', 'until' => now()->subDay()->toDateString()])->assertStatus(422);
+        $until = now()->addDays(2)->toDateString();
+        $offered = $console('PUT', "stores/{$store->id}/features/advanced_stats", ['state' => 'on', 'reason' => 'Essai avant achat', 'until' => $until])->assertOk();
+        $this->assertSame(['on' => true, 'source' => 'offered', 'until' => $until, 'reason' => 'Essai avant achat'], array_intersect_key($row($offered, 'advanced_stats'), ['on' => 1, 'source' => 1, 'until' => 1, 'reason' => 1]));
+        $action = AdminAction::where('action', 'feature_offered')->sole();
+        $this->assertSame($store->id, $action->store_id);
+        $this->assertSame('Statistiques avancées', $action->data['label']);
+        $console('PUT', "stores/{$store->id}/features/inconnue", ['state' => 'on', 'reason' => 'Essai'])->assertNotFound();
+        // Un réglage de toute la plateforme ne s'offre pas boutique par boutique
+        $console('PUT', "stores/{$store->id}/features/signup", ['state' => 'off', 'reason' => 'Essai'])->assertNotFound();
+        $this->assertNull($row($list, 'signup'));
+
+        // Catalogue : offres qui comprennent la fonction, boutiques à qui elle est offerte ou coupée
+        $console('PUT', "stores/{$store->id}/features/live", ['state' => 'off', 'reason' => 'Abus signalé'])->assertOk();
+        $catalogue = collect($console('GET', 'features')->json('data.features'))->keyBy('key');
+        $this->assertSame(['tier' => 'plan', 'offered' => 1, 'cut' => 0], array_intersect_key($catalogue['advanced_stats'], ['tier' => 1, 'offered' => 1, 'cut' => 1]));
+        $this->assertContains('Pro', $catalogue['advanced_stats']['plans']);
+        $this->assertSame(['tier' => 'base', 'plans' => null, 'offered' => 0, 'cut' => 1], array_intersect_key($catalogue['live'], ['tier' => 1, 'plans' => 1, 'offered' => 1, 'cut' => 1]));
+
+        // Le marchand voit ce qui lui est offert, et la fonction coupée disparaît
+        $this->logout();
+        $this->actingAs($store->owner);
+        $this->storeApi($store, 'GET', 'billing')->assertOk()->assertJsonPath('data.offered', [['label' => 'Statistiques avancées', 'until' => $until]]);
+        $this->storeApi($store, 'GET', 'auth/me')->assertJsonPath('data.features.live', false)->assertJsonPath('data.features.advanced_stats', true);
+
+        // Trois jours avant la fin : l'équipe est prévenue une seule fois ; à la date, la boutique revient à son offre
+        Notification::fake();
+        $this->artisan('features:expire')->assertSuccessful();
+        $this->artisan('features:expire')->assertSuccessful();
+        Notification::assertSentToTimes($admin, FeatureOfferEnding::class, 1);
+        $this->assertTrue(app(Features::class)->allows($store, 'advanced_stats'));
+        $this->travelTo(now()->addDays(3));
+        $this->artisan('features:expire')->assertSuccessful();
+        $this->assertFalse(app(Features::class)->allows($store, 'advanced_stats'));
+        $this->assertNotNull(FeatureOverride::where('feature', 'advanced_stats')->sole()->ended_at);
+
+        // Revenir à la règle générale : la fonction coupée revient
+        $this->logout();
+        $this->signInConsole('07 01 02 03 04');
+        $back = $console('PUT', "stores/{$store->id}/features/live", ['state' => null])->assertOk();
+        $this->assertSame('base', $row($back, 'live')['source']);
+        $this->assertSame(1, AdminAction::where('action', 'feature_reset')->count());
     }
 }

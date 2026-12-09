@@ -6,7 +6,14 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\FeatureOverride;
 use App\Models\PlatformSetting;
 use App\Models\Store;
+use App\Models\User;
+use App\Notifications\FeatureOfferEnding;
+use App\Services\Billing\BillingSettings;
 use App\Services\Billing\PlanLimits;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
+use Throwable;
 
 /**
  * Registre des fonctions : dit si une boutique a une fonction, et pourquoi. Le premier niveau qui tranche gagne :
@@ -36,7 +43,10 @@ class Features
 
     public const BY_BASE = 'base';
 
-    /** @var array<string, array{group: string, label: string, description: string, default: string, tier?: string}> */
+    /** L'équipe de la console est prévenue ce nombre de jours avant la fin d'une fonction offerte */
+    public const REMIND_DAYS = 3;
+
+    /** @var array<string, array{group: string, label: string, description: string, default: string, tier?: string, per_store?: bool}> */
     public const FEATURES = [
         // Meta et réseaux sociaux : masqués tant que Meta (ou TikTok) n'a pas validé l'application
         'social_meta' => ['group' => 'Meta et réseaux sociaux', 'label' => 'Facebook et Instagram', 'description' => 'Connexion de la page, publication des produits, mesures par publication.', 'default' => 'hidden'],
@@ -49,7 +59,7 @@ class Features
         'social_tiktok' => ['group' => 'Meta et réseaux sociaux', 'label' => 'TikTok', 'description' => 'Connexion du compte TikTok et publication des produits.', 'default' => 'hidden'],
         // WhatsApp
         'whatsapp_embedded' => ['group' => 'WhatsApp', 'label' => 'Numéro officiel en un clic', 'description' => 'Connexion du numéro WhatsApp officiel de la boutique par Meta.', 'default' => 'on'],
-        'whatsapp_qr' => ['group' => 'WhatsApp', 'label' => 'WhatsApp par QR code', 'description' => 'Relier le WhatsApp de la boutique comme WhatsApp Web, pour les boutiques autorisées une à une (fiche de la boutique).', 'default' => 'on'],
+        'whatsapp_qr' => ['group' => 'WhatsApp', 'label' => 'WhatsApp par QR code', 'description' => 'Relier le WhatsApp de la boutique comme WhatsApp Web, pour les boutiques autorisées une à une (fiche de la boutique).', 'default' => 'on', 'per_store' => false],
         'whatsapp_codes' => ['group' => 'WhatsApp', 'label' => 'Commandes avec codes sans live', 'description' => 'Les clients envoient le code d\'un article (A1, A2…) sur WhatsApp, sans live (WhatsApp › Assistant des ventes). Des commandes déjà ouvertes continuent jusqu\'à leur fermeture.', 'default' => 'hidden'],
         'whatsapp_campaigns' => ['group' => 'WhatsApp', 'label' => 'Campagnes WhatsApp', 'description' => 'Relance des anciens clients.', 'default' => 'on'],
         'whatsapp_api' => ['group' => 'WhatsApp', 'label' => 'WhatsApp automatique', 'description' => 'Messages automatiques aux clients depuis le numéro officiel de la boutique (selon l\'offre).', 'default' => 'on', 'tier' => self::PLAN],
@@ -72,7 +82,7 @@ class Features
         // hors production pour l'essayer en préproduction
         'swipe_nav' => ['group' => 'Interface', 'label' => 'Navigation par glissement', 'description' => 'Sur téléphone, l\'accueil devient des pages à glisser : Live, Commandes, Caisse, Boutique, Articles, Plus.', 'default' => 'hidden', 'default_preprod' => 'on'],
         // Plateforme
-        'signup' => ['group' => 'Plateforme', 'label' => 'Inscription de nouvelles boutiques', 'description' => 'Création d\'un espace marchand depuis le site.', 'default' => 'on'],
+        'signup' => ['group' => 'Plateforme', 'label' => 'Inscription de nouvelles boutiques', 'description' => 'Création d\'un espace marchand depuis le site.', 'default' => 'on', 'per_store' => false],
     ];
 
     /** @var array<string, string>|null */
@@ -83,6 +93,12 @@ class Features
 
     /** @var array<int, array<string, FeatureOverride>> Exceptions en cours, par boutique */
     private array $overrides = [];
+
+    /** Peut-on l'offrir ou la couper boutique par boutique ? (non pour un réglage de toute la plateforme) */
+    public static function perStore(string $key): bool
+    {
+        return isset(self::FEATURES[$key]) && (self::FEATURES[$key]['per_store'] ?? true);
+    }
 
     public static function tier(string $key): string
     {
@@ -167,6 +183,74 @@ class Features
         $this->overrides[$store->id] ??= FeatureOverride::query()->where('store_id', $store->id)->current()->get()->keyBy('feature')->all();
 
         return $this->overrides[$store->id][$key] ?? null;
+    }
+
+    /**
+     * Décision de la console pour une boutique : offrir (on), couper (off) ou revenir à la règle générale (null).
+     * L'exception en cours est terminée et gardée pour l'historique.
+     */
+    public function decide(Store $store, string $key, ?string $state, ?string $reason = null, ?CarbonInterface $until = null, ?User $admin = null): ?FeatureOverride
+    {
+        if (! self::perStore($key) || ! in_array($state, [FeatureOverride::ON, FeatureOverride::OFF, null], true)) {
+            throw new BusinessRuleException('Fonction ou décision inconnue.');
+        }
+        FeatureOverride::query()->where('store_id', $store->id)->where('feature', $key)->whereNull('ended_at')->update(['ended_at' => now()]);
+        $override = $state === null ? null : FeatureOverride::create([
+            'store_id' => $store->id, 'feature' => $key, 'state' => $state, 'reason' => $reason, 'until' => $until?->toDateString(), 'admin_id' => $admin?->id,
+        ]);
+        $this->forget($store);
+
+        return $override;
+    }
+
+    /** Termine les exceptions arrivées à leur date de fin : la boutique revient à la règle générale */
+    public function expireDue(): int
+    {
+        $this->forget();
+
+        return FeatureOverride::query()->whereNull('ended_at')->whereNotNull('until')->where('until', '<', now()->toDateString())->update(['ended_at' => now()]);
+    }
+
+    /** Prévient l'équipe de la console des fonctions offertes qui se terminent bientôt (une fois par offre) */
+    public function remindEnding(): int
+    {
+        $ending = FeatureOverride::query()->with('store:id,name')->current()->where('state', FeatureOverride::ON)->whereNotNull('until')
+            ->where('until', '<=', now()->addDays(self::REMIND_DAYS)->toDateString())->whereNull('reminded_at')->orderBy('until')->get();
+        if ($ending->isEmpty()) {
+            return 0;
+        }
+        $lines = $ending->map(fn (FeatureOverride $o) => (self::FEATURES[$o->feature]['label'] ?? $o->feature).' · '.($o->store?->name ?? 'boutique supprimée').' · jusqu\'au '.$o->until->format('d/m/Y'))->all();
+        $admins = User::where('is_super_admin', true)->where('status', 'active')->get();
+        try {
+            Notification::send($admins, new FeatureOfferEnding($lines));
+        } catch (Throwable $e) {
+            Log::warning('Notification « fonction offerte bientôt terminée » non envoyée', ['error' => $e->getMessage()]);
+        }
+        $mailer = app(BillingSettings::class)->mailer();
+        $emails = $admins->pluck('email')->filter()->values();
+        if ($mailer !== null && $emails->isNotEmpty()) {
+            try {
+                Notification::route('mail', $emails->all())->notifyNow(new FeatureOfferEnding($lines, true, $mailer['mailer'], $mailer['from']));
+            } catch (Throwable $e) {
+                Log::warning('E-mail « fonction offerte bientôt terminée » non envoyé', ['error' => $e->getMessage()]);
+            }
+        }
+        FeatureOverride::whereKey($ending->modelKeys())->update(['reminded_at' => now()]);
+
+        return $ending->count();
+    }
+
+    /**
+     * Fonctions offertes par la console à cette boutique (écran Abonnement du marchand).
+     *
+     * @return list<array{label: string, until: ?string}>
+     */
+    public function offeredTo(Store $store): array
+    {
+        $this->override($store, '');
+
+        return collect($this->overrides[$store->id])->filter(fn (FeatureOverride $o, string $key) => $o->state === FeatureOverride::ON && isset(self::FEATURES[$key]) && $this->state($key) !== 'hidden')
+            ->map(fn (FeatureOverride $o, string $key) => ['label' => self::FEATURES[$key]['label'], 'until' => $o->until?->toDateString()])->values()->all();
     }
 
     /** Après un changement d'exception : la prochaine lecture relit la base */
