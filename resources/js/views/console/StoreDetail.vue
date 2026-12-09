@@ -1,5 +1,6 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Alert from '../../components/Alert.vue'
 import Field from '../../components/Field.vue'
 import Modal from '../../components/Modal.vue'
@@ -8,6 +9,13 @@ import http, { errorMessage } from '../../lib/http'
 import { formatDate, formatDateTime, money } from '../../lib/format'
 
 const props = defineProps({ id: { type: String, required: true } })
+
+// Onglets de la fiche : l'onglet ouvert est gardé dans l'adresse (?onglet=fonctions)
+const TABS = [['resume', 'Résumé'], ['abonnement', 'Abonnement et solde'], ['fonctions', 'Fonctions'], ['support', 'Support'], ['journal', 'Journal']]
+const route = useRoute()
+const router = useRouter()
+const tab = computed(() => (TABS.some(([key]) => key === route.query.onglet) ? route.query.onglet : 'resume'))
+const openTab = (key) => router.replace({ query: key === 'resume' ? {} : { onglet: key } })
 const store = ref(null)
 const error = ref('')
 const modal = ref(null) // suspend | trial | offer | support
@@ -117,7 +125,12 @@ async function endSession(id) {
       <button v-else class="btn-secondary" :disabled="busy" @click="act('reactivate')">Réactiver</button>
     </div>
 
-    <div class="grid gap-5 lg:grid-cols-3">
+    <div class="flex gap-1 overflow-x-auto border-b border-slate-200 text-sm" role="tablist">
+      <button v-for="[key, label] in TABS" :key="key" type="button" role="tab" :aria-selected="tab === key"
+              class="whitespace-nowrap border-b-2 px-3 py-2" :class="tab === key ? 'border-emerald-700 font-semibold text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-900'" @click="openTab(key)">{{ label }}</button>
+    </div>
+
+    <div v-if="tab === 'resume'" class="grid gap-5 lg:grid-cols-3">
       <section class="card space-y-1 p-4 text-sm">
         <h3 class="mb-1 font-semibold">Propriétaire</h3>
         <p>{{ store.owner.name }}</p>
@@ -125,6 +138,24 @@ async function endSession(id) {
         <p class="text-slate-500">{{ store.members }} membre(s) · créée le {{ formatDateTime(store.created_at) }}</p>
         <p class="pt-2">{{ store.orders_30d }} commandes et {{ money(store.revenue_30d) }} livrés sur 30 jours</p>
       </section>
+      <section class="card space-y-1 p-4 text-sm">
+        <h3 class="mb-1 font-semibold">Utilisation</h3>
+        <p v-for="(u, key) in store.usage" :key="key" class="flex justify-between"><span>{{ u.label }}</span><span>{{ u.used }}{{ u.limit !== null ? ` / ${u.limit}` : '' }}</span></p>
+      </section>
+      <section class="card space-y-2 p-4 text-sm">
+        <h3 class="font-semibold">📱 WhatsApp par QR code</h3>
+        <div>
+          <p class="explain">Liaison non officielle, comme WhatsApp Web.</p>
+          <p class="explain-detail">Pour la boîte Messages et les lives. Coupée : la boutique ne voit que « Connecter WhatsApp avec Facebook ».</p>
+        </div>
+        <p>{{ store.whatsapp_qr.enabled ? 'Autorisé' : 'Coupé' }} · {{ QR_STATUS[store.whatsapp_qr.status] ?? store.whatsapp_qr.status }}</p>
+        <button type="button" :class="store.whatsapp_qr.enabled ? 'btn-ghost text-red-600' : 'btn-ghost'" :disabled="busy" @click="toggleQr">
+          {{ store.whatsapp_qr.enabled ? 'Couper' : 'Autoriser' }}
+        </button>
+      </section>
+    </div>
+
+    <div v-if="tab === 'abonnement'" class="grid gap-5 lg:grid-cols-3">
       <section class="card space-y-1 p-4 text-sm">
         <h3 class="mb-1 font-semibold">Abonnement : {{ store.plan }}</h3>
         <p v-if="store.free" class="rounded-lg bg-emerald-50 px-2 py-1 font-medium text-emerald-800">
@@ -143,24 +174,18 @@ async function endSession(id) {
         <p class="flex justify-between"><span>Actions IA</span><b>{{ store.credits.ai }}</b></p>
         <p v-if="store.credits.month_until" class="text-emerald-700">Illimité jusqu'au {{ formatDateTime(store.credits.month_until) }}</p>
       </section>
-      <section class="card space-y-2 p-4 text-sm">
-        <h3 class="font-semibold">📱 WhatsApp par QR code</h3>
-        <div>
-          <p class="explain">Liaison non officielle, comme WhatsApp Web.</p>
-          <p class="explain-detail">Pour la boîte Messages et les lives. Coupée : la boutique ne voit que « Connecter WhatsApp avec Facebook ».</p>
-        </div>
-        <p>{{ store.whatsapp_qr.enabled ? 'Autorisé' : 'Coupé' }} · {{ QR_STATUS[store.whatsapp_qr.status] ?? store.whatsapp_qr.status }}</p>
-        <button type="button" :class="store.whatsapp_qr.enabled ? 'btn-ghost text-red-600' : 'btn-ghost'" :disabled="busy" @click="toggleQr">
-          {{ store.whatsapp_qr.enabled ? 'Couper' : 'Autoriser' }}
-        </button>
-      </section>
-      <section class="card space-y-1 p-4 text-sm">
-        <h3 class="mb-1 font-semibold">Utilisation</h3>
-        <p v-for="(u, key) in store.usage" :key="key" class="flex justify-between"><span>{{ u.label }}</span><span>{{ u.used }}{{ u.limit !== null ? ` / ${u.limit}` : '' }}</span></p>
+      <section class="card p-4 text-sm">
+        <h3 class="mb-2 font-semibold">Factures</h3>
+        <ul class="divide-y divide-slate-100">
+          <li v-for="i in store.invoices" :key="i.id" class="flex justify-between py-2"><span>{{ i.number }} · {{ i.plan }} ({{ i.cycle_label }})<span class="block text-xs text-slate-500">{{ i.status_label }} · {{ formatDateTime(i.paid_at ?? i.created_at) }}</span></span><span>{{ money(i.amount) }}</span></li>
+          <li v-if="!store.invoices.length" class="py-2 text-slate-500">Aucune.</li>
+        </ul>
       </section>
     </div>
 
-    <div class="grid gap-5 lg:grid-cols-2">
+    <StoreFeatures v-if="tab === 'fonctions'" :store-id="id" @changed="load" />
+
+    <div v-if="tab === 'support'">
       <section class="card p-4 text-sm">
         <h3 class="mb-2 font-semibold">Sessions de support</h3>
         <ul class="divide-y divide-slate-100">
@@ -171,18 +196,9 @@ async function endSession(id) {
           <li v-if="!store.support_sessions.length" class="py-2 text-slate-500">Aucune.</li>
         </ul>
       </section>
-      <section class="card p-4 text-sm">
-        <h3 class="mb-2 font-semibold">Factures</h3>
-        <ul class="divide-y divide-slate-100">
-          <li v-for="i in store.invoices" :key="i.id" class="flex justify-between py-2"><span>{{ i.number }} · {{ i.plan }} ({{ i.cycle_label }})<span class="block text-xs text-slate-500">{{ i.status_label }} · {{ formatDateTime(i.paid_at ?? i.created_at) }}</span></span><span>{{ money(i.amount) }}</span></li>
-          <li v-if="!store.invoices.length" class="py-2 text-slate-500">Aucune.</li>
-        </ul>
-      </section>
     </div>
 
-    <StoreFeatures :store-id="id" @changed="load" />
-
-    <section class="card p-4 text-sm">
+    <section v-if="tab === 'journal'" class="card p-4 text-sm">
       <h3 class="mb-2 font-semibold">Journal de la console</h3>
       <ul class="divide-y divide-slate-100">
         <li v-for="(a, i) in store.actions" :key="i" class="py-1.5">{{ ACTIONS[a.action] ?? a.action }}<template v-if="a.data?.label"> « {{ a.data.label }} »</template> par {{ a.admin }} · {{ formatDateTime(a.created_at) }}<span v-if="a.data?.reason" class="text-slate-500"> — {{ a.data.reason }}</span><span v-if="a.data?.until" class="text-slate-500"> (jusqu'au {{ formatDate(a.data.until) }})</span></li>

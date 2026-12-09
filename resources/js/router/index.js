@@ -172,6 +172,8 @@ const consoleRoutes = [
     meta: { auth: true },
     children: [
       { path: '', component: () => import('../views/console/Dashboard.vue'), meta: { title: 'Tableau de bord' } },
+      { path: 'a-traiter', component: () => import('../views/console/Todo.vue'), meta: { title: 'À traiter' } },
+      { path: 'reglages', component: () => import('../views/console/Settings.vue'), meta: { title: 'Réglages' } },
       { path: 'boutiques', component: () => import('../views/console/Stores.vue'), meta: { title: 'Espaces marchands' } },
       { path: 'boutiques/:id(\\d+)', component: () => import('../views/console/StoreDetail.vue'), props: true, meta: { title: 'Espace marchand' } },
       { path: 'paiements', component: () => import('../views/console/Payments.vue'), meta: { title: 'Paiements' } },
