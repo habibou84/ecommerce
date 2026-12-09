@@ -15,10 +15,10 @@ class PlanSeeder extends Seeder
     {
         $plans = [
             ['code' => 'free', 'name' => 'Gratuit', 'sort' => 1, 'monthly_price' => 0, 'yearly_price' => 0,
-                'limits' => ['orders_per_month' => 60, 'products' => 30, 'members' => 1, 'couriers' => 1, 'carrier_connections' => 0, 'payment_accounts' => 0, 'stores' => 1, 'ai_actions_per_month' => 10],
+                'limits' => ['orders_per_month' => 60, 'products' => 30, 'members' => 1, 'couriers' => 1, 'carrier_connections' => null, 'payment_accounts' => 0, 'stores' => 1, 'ai_actions_per_month' => 10],
                 'features' => []],
             ['code' => 'starter', 'name' => 'Starter', 'sort' => 2, 'monthly_price' => 3500, 'yearly_price' => 35000, 'weekly_price' => 1500,
-                'limits' => ['orders_per_month' => null, 'products' => null, 'members' => 3, 'couriers' => 5, 'carrier_connections' => 1, 'payment_accounts' => 1, 'stores' => 1, 'ai_actions_per_month' => 50],
+                'limits' => ['orders_per_month' => null, 'products' => null, 'members' => 3, 'couriers' => 5, 'carrier_connections' => null, 'payment_accounts' => 1, 'stores' => 1, 'ai_actions_per_month' => 50],
                 'features' => ['online_payment' => true]],
             ['code' => 'pro', 'name' => 'Pro', 'sort' => 3, 'monthly_price' => 12500, 'yearly_price' => 125000,
                 'limits' => ['orders_per_month' => null, 'products' => null, 'members' => 10, 'couriers' => null, 'carrier_connections' => null, 'payment_accounts' => null, 'stores' => 1, 'ai_actions_per_month' => 300],
