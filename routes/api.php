@@ -566,6 +566,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('shipments/{shipment}/cancel', [ShipmentController::class, 'cancel'])->whereNumber('shipment')->name('shipments.cancel');
                 // Actions sur la course chez l'entreprise de livraison (Delivery App)
                 Route::patch('shipments/{shipment}/carrier', [ShipmentController::class, 'updateAtCarrier'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.carrier-update');
+                Route::post('shipments/{shipment}/carrier-preview', [ShipmentController::class, 'previewAtCarrier'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.carrier-preview');
                 Route::post('shipments/{shipment}/decision', [ShipmentController::class, 'decide'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.decision');
                 Route::post('shipments/{shipment}/reschedule', [ShipmentController::class, 'reschedule'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.reschedule');
                 Route::post('shipments/{shipment}/return-request', [ShipmentController::class, 'requestReturn'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.return-request');

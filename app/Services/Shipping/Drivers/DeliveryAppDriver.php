@@ -143,6 +143,21 @@ class DeliveryAppDriver implements CarrierDriver
     }
 
     /**
+     * Aperçu d'une modification chez l'entreprise, sans rien enregistrer (contrat 1.18) : changements, tarif et montant
+     * à encaisser avant et après, validation nécessaire. Une entreprise plus ancienne répond 404 : null.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array{changes: list<array<string, mixed>>, fees: array{from: int, to: int}, cod: array{from: int, to: int}, needs_approval: bool}|null
+     */
+    public function previewUpdate(CarrierConnection $connection, Shipment $shipment, array $fields): ?array
+    {
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->post($this->orderPath($shipment).'/edit-preview', $fields), allowMissing: true);
+        $data = $response->json('data');
+
+        return $response->status() === 404 || ! is_array($data) || ! isset($data['fees'], $data['cod']) ? null : $data;
+    }
+
+    /**
      * Suite d'une livraison échouée : « redeliver » à une date, ou « return ».
      */
     public function decide(CarrierConnection $connection, Shipment $shipment, string $decision, ?string $date, ?string $note): RemoteShipment

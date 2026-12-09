@@ -1230,4 +1230,39 @@ class ShippingTest extends TestCase
         // Ville livrée directement : jamais la zone « Expédition »
         $this->assertNotSame('Expédition', app(CarrierConnections::class)->zoneForPlace($connection, $this->place('Angré')->id)?->name);
     }
+
+    public function test_a_change_is_previewed_and_the_carrier_says_when_it_waits(): void
+    {
+        $connection = $this->connect();
+        $shipment = $this->ship($this->confirmedOrder(), $connection);
+        $code = self::API.'/orders/'.$shipment->carrier_tracking_code;
+        $cod = $shipment->cod_amount;
+
+        // Aperçu : demandé à l'entreprise, rien n'est enregistré
+        $this->stub(["POST {$code}/edit-preview" => Http::response(Contract::example('order-edit-preview'))]);
+        $this->storeApi($this->store, 'POST', "shipments/{$shipment->id}/carrier-preview", ['items_amount' => 30000])->assertOk()
+            ->assertJsonPath('data.supported', true)->assertJsonPath('data.needs_approval', true)->assertJsonPath('data.fees.to', 2000);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === "{$code}/edit-preview" && $r['items_amount'] === 30000);
+        $this->assertNull($shipment->fresh()->carrier_pending_change);
+
+        // L'entreprise dit elle-même que la modification attend (pending_change), avec le nouveau tarif
+        $this->stub(["PATCH {$code}" => Http::response(Contract::example('order-change-pending'))]);
+        $this->storeApi($this->store, 'PATCH', "shipments/{$shipment->id}/carrier", ['delivery_landmark' => 'Face pharmacie'])->assertOk()
+            ->assertJsonPath('data.carrier_pending_change.fees', ['from' => 1500, 'to' => 2000]);
+        $this->assertSame($cod, $shipment->fresh()->cod_amount);
+
+        // Plus rien en attente chez elle et la course n'a pas changé : refusée, même sans le webhook de refus
+        $shipment->forceFill(['carrier_pending_change' => ['fields' => ['items_amount' => 30000], 'labels' => 'montant à encaisser', 'requested_at' => now()->toIso8601String()]])->save();
+        $this->travel(1)->minutes();
+        $this->webhook($connection, 'order.updated', ['order' => $this->remoteOrder('pending', ['pending_change' => null]), 'change' => [
+            'type' => 'note', 'from_status' => null, 'to_status' => null, 'note' => null, 'fields' => ['delivery_landmark'],
+        ]], 'evt-clos')->assertOk();
+        $this->assertNull($shipment->fresh()->carrier_pending_change);
+        $this->assertStringContainsString('Modification refusée par Rapide Express', $shipment->events()->reorder('id', 'desc')->first()->note);
+
+        // Entreprise plus ancienne, sans aperçu : l'enregistrement se fait directement
+        $this->stub(["POST {$code}/edit-preview" => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'POST', "shipments/{$shipment->id}/carrier-preview", ['items_amount' => 30000])->assertOk()
+            ->assertExactJson(['data' => ['supported' => false]]);
+    }
 }

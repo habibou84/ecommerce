@@ -100,7 +100,10 @@ class ShipmentPresenter
             'creation_unconfirmed' => $s->carrier_status === ShipmentDesk::UNCONFIRMED && $s->carrier_tracking_code === null && ! $s->status->isFinal(),
             // Modification envoyée à l'entreprise, en attente de la validation de son agence
             'carrier_pending_change' => is_array($s->carrier_pending_change) && ! $s->status->isFinal()
-                ? ['labels' => $s->carrier_pending_change['labels'] ?? null, 'requested_at' => $s->carrier_pending_change['requested_at'] ?? null] : null,
+                ? [
+                    'labels' => $s->carrier_pending_change['labels'] ?? null, 'requested_at' => $s->carrier_pending_change['requested_at'] ?? null,
+                    'fees' => $s->carrier_pending_change['fees'] ?? null, 'cod' => $s->carrier_pending_change['cod'] ?? null,
+                ] : null,
             // Course chez une entreprise par API : annuler demande un motif de la liste
             'connection_is_api' => (bool) ($s->connection?->isApi() && $s->carrier_tracking_code),
             'cancellation_text' => RemoteShipment::cancellationText($s->carrier_cancellation, $s->connection?->name ?? 'l\'entreprise'),

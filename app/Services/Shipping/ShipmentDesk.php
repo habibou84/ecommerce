@@ -429,13 +429,7 @@ class ShipmentDesk
     public function updateAtCarrier(Shipment $shipment, array $fields, ?User $actor): Shipment
     {
         [$connection, $driver] = $this->carrierLink($shipment);
-        if ($shipment->status === ShipmentStatus::OutForDelivery) {
-            throw new BusinessRuleException('Le livreur est en route vers le client : la course ne se modifie plus.');
-        }
-        $fields = array_intersect_key($fields, $shipment->status->hasLeft() ? array_flip(self::DELIVERY_ONLY) : self::CARRIER_FIELDS);
-        if ($fields === []) {
-            throw new BusinessRuleException('Rien à modifier : le colis est déjà récupéré, seule la livraison se modifie.');
-        }
+        $fields = $this->editableFields($shipment, $fields);
 
         $remote = $driver->update($connection, $shipment, $fields);
         $changed = implode(', ', array_map(fn (string $k) => self::CARRIER_FIELDS[$k], array_keys($fields)));
@@ -443,9 +437,13 @@ class ShipmentDesk
 
         // L'entreprise peut faire valider la modification par son agence (réglage « prix » par défaut) : elle répond
         // alors avec la course inchangée. Rien n'est changé ici tant qu'elle n'est pas acceptée.
-        if (! $remote->reflects($fields)) {
+        // Elle le dit elle-même depuis le contrat 1.18 (« pending_change ») ; une version plus ancienne se devine.
+        $waiting = $remote->pendingChange !== null ? is_array($remote->pendingChange) : ! $remote->reflects($fields);
+        if ($waiting) {
             $shipment->refresh()->forceFill(['carrier_pending_change' => [
                 'fields' => $fields, 'labels' => $changed, 'requested_at' => now()->toIso8601String(),
+                'fees' => is_array($remote->pendingChange) ? ($remote->pendingChange['fees'] ?? null) : null,
+                'cod' => is_array($remote->pendingChange) ? ($remote->pendingChange['cod'] ?? null) : null,
             ]])->save();
             $this->event($shipment, $shipment->status, $remote->rawStatus, 'user', 'Modification envoyée à '.$connection->name.', en attente de validation par l\'entreprise : '.$changed, $actor);
 
@@ -456,6 +454,39 @@ class ShipmentDesk
         $this->event($shipment->fresh(), $shipment->fresh()->status, $remote->rawStatus, 'user', 'Course modifiée chez '.$connection->name.' : '.$changed, $actor);
 
         return $shipment->fresh();
+    }
+
+    /**
+     * Ce que la modification changerait chez l'entreprise, sans rien enregistrer : tarif, montant à encaisser et
+     * validation par son agence. Null : l'entreprise ne sait pas le dire (version plus ancienne).
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>|null
+     */
+    public function previewAtCarrier(Shipment $shipment, array $fields): ?array
+    {
+        [$connection, $driver] = $this->carrierLink($shipment);
+
+        return $driver->previewUpdate($connection, $shipment, $this->editableFields($shipment, $fields));
+    }
+
+    /**
+     * Champs encore modifiables chez l'entreprise selon l'avancement de la course.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    private function editableFields(Shipment $shipment, array $fields): array
+    {
+        if ($shipment->status === ShipmentStatus::OutForDelivery) {
+            throw new BusinessRuleException('Le livreur est en route vers le client : la course ne se modifie plus.');
+        }
+        $fields = array_intersect_key($fields, $shipment->status->hasLeft() ? array_flip(self::DELIVERY_ONLY) : self::CARRIER_FIELDS);
+        if ($fields === []) {
+            throw new BusinessRuleException('Rien à modifier : le colis est déjà récupéré, seule la livraison se modifie.');
+        }
+
+        return $fields;
     }
 
     /**
@@ -485,6 +516,9 @@ class ShipmentDesk
             return;
         }
         $carrier = $shipment->connection?->name ?? 'L\'entreprise de livraison';
+        // Contrat 1.18 : l'entreprise dit qu'il n'y a plus rien en attente et la course n'a pas changé : refusée
+        // (rattrape un webhook de refus perdu)
+        $refused = $refused || ($remote->pendingChange === false && ! $remote->reflects($pending['fields'] ?? []));
         if ($refused) {
             $shipment->forceFill(['carrier_pending_change' => null])->save();
             $text = 'Modification refusée par '.$carrier.' ('.$pending['labels'].')'.($note ? ' : '.$note : '');

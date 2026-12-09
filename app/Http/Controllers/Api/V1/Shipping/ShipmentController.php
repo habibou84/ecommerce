@@ -148,9 +148,23 @@ class ShipmentController extends Controller
     /**
      * Course chez l'entreprise de livraison : modification (champs choisis, ou reprise de la commande modifiée).
      */
-    public function updateAtCarrier(Request $request, int $shipment): JsonResponse
+    /**
+     * Aperçu d'une modification chez l'entreprise (contrat 1.18) : rien n'est enregistré. « supported » faux quand
+     * l'entreprise ne sait pas le dire.
+     */
+    public function previewAtCarrier(Request $request, int $shipment): JsonResponse
     {
-        $data = $request->validate([
+        $preview = $this->desk->previewAtCarrier(Shipment::findOrFail($shipment), collect($this->carrierFields($request))->except('from_order')->all());
+
+        return response()->json(['data' => $preview === null ? ['supported' => false] : ['supported' => true, ...$preview]]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function carrierFields(Request $request): array
+    {
+        return $request->validate([
             'from_order' => ['sometimes', 'boolean'],
             'recipient_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'recipient_phone' => ['sometimes', 'string', 'max:30'],
@@ -161,6 +175,11 @@ class ShipmentController extends Controller
             'items_amount' => ['sometimes', 'integer', 'min:0', 'max:100000000'],
             'is_fragile' => ['sometimes', 'boolean'],
         ], [], ['delivery_scheduled_date' => 'date de livraison', 'items_amount' => 'montant à encaisser', 'recipient_phone' => 'téléphone']);
+    }
+
+    public function updateAtCarrier(Request $request, int $shipment): JsonResponse
+    {
+        $data = $this->carrierFields($request);
         $model = Shipment::findOrFail($shipment);
 
         $model = $request->boolean('from_order')
