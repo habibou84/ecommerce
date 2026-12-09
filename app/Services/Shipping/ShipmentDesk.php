@@ -890,6 +890,14 @@ class ShipmentDesk
     {
         // Expédition : déposée à la gare, la commande reste « expédiée » jusqu'à ce que le client récupère le colis
         if ($order->isExpedition()) {
+            // L'entreprise dit avec quelle compagnie le colis est parti (contrat 1.17) : le dépôt à la gare est noté
+            // et le client prévenu, comme quand la boutique le saisit ; ces frais sont retenus sur son reversement
+            if ($order->expedition_dropped_at === null && filled($remote->shipping['carrier'] ?? null)) {
+                $order = app(Expeditions::class)->record($order, [
+                    'company' => (string) $remote->shipping['carrier'], 'fee' => (int) ($remote->shippingFee ?? 0),
+                    'ticket' => $remote->shipping['reference'] ?? null, 'by_carrier' => true,
+                ], null, $actor);
+            }
             if ($order->status->canTransitionTo(OrderStatus::Shipped)) {
                 $this->orders->transition($order, OrderStatus::Shipped, $actor, ['note' => 'Livraison '.$shipment->reference().' : déposée à la gare']);
             }
@@ -971,6 +979,8 @@ class ShipmentDesk
             'delivery_place' => $zone ? null : $order->place?->commonCode(),
             'delivery_address' => $order->shipping_address,
             'delivery_landmark' => $order->shipping_landmark,
+            // Expédition (contrat 1.17) : ville de destination, la course s'arrête à la gare
+            'shipping_city' => $zone?->is_shipping && $order->isExpedition() ? $order->expeditionCity?->name : null,
             'delivery_scheduled_date' => $order->scheduled_date && $order->scheduled_date->isFuture() ? $order->scheduled_date->toDateString() : null,
             'delivery_time_slot' => $order->time_slot,
             'pickup_hub_id' => $fromHub && $origin->remote_hub_id ? (int) $origin->remote_hub_id : null,

@@ -55,6 +55,15 @@ final class RemoteShipment
          * @var array<string, mixed>
          */
         public readonly array $editable = [],
+        /**
+         * Expédition vers une autre ville (contrat 1.17) : city, puis carrier et reference une fois le colis déposé à
+         * la gare ; null pour une livraison ordinaire ou une entreprise plus ancienne
+         *
+         * @var array{city?: ?string, carrier?: ?string, reference?: ?string}|null
+         */
+        public readonly ?array $shipping = null,
+        /** Frais du transporteur payés à la gare (contrat : amounts.shipping_fee) */
+        public readonly ?int $shippingFee = null,
     ) {}
 
     /**
@@ -106,6 +115,8 @@ final class RemoteShipment
                 'delivery_scheduled_date' => $scheduled,
                 'items_amount' => $order['amounts']['items_amount'] ?? null,
             ], fn ($v) => $v !== null),
+            shipping: is_array($order['delivery']['shipping'] ?? null) ? $order['delivery']['shipping'] : null,
+            shippingFee: isset($order['amounts']['shipping_fee']) ? (int) $order['amounts']['shipping_fee'] : null,
         );
     }
 

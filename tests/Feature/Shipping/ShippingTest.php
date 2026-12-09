@@ -9,6 +9,7 @@ use App\Models\CarrierConnection;
 use App\Models\CarrierPayout;
 use App\Models\CarrierReturnHandover;
 use App\Models\CarrierZone;
+use App\Models\CashMovement;
 use App\Models\Order;
 use App\Models\Place;
 use App\Models\Product;
@@ -1188,5 +1189,45 @@ class ShippingTest extends TestCase
         // Entreprise sans API : rien à lire chez elle
         $manual = $this->storeApi($this->store, 'POST', 'carriers/manual', ['name' => 'Moto Express'])->json('data.id');
         $this->storeApi($this->store, 'GET', "carriers/{$manual}/money")->assertStatus(422);
+    }
+
+    public function test_an_order_for_another_city_goes_through_the_carrier_shipping_zone(): void
+    {
+        // L'entreprise a une zone « Expédition » (course jusqu'à la gare)
+        $zones = Contract::example('zones');
+        $zones['data'][] = ['id' => 90, 'name' => 'Expédition', 'parent_id' => null, 'place' => null, 'is_shipping' => true, 'is_active' => true];
+        $this->fakeDeliveryApp();
+        $this->stub([self::API.'/zones' => Http::response($zones)]);
+        $id = $this->storeApi($this->store, 'POST', 'carriers/delivery-app', ['address' => 'rapide.jibiat.com', 'api_key' => self::KEY])->assertCreated()->json('data.id');
+        $connection = CarrierConnection::findOrFail($id);
+
+        $this->store->forceFill(['expedition_prepay' => false])->save();
+        $order = $this->confirmedOrder('Bouaké');
+        $this->assertTrue($order->isExpedition());
+
+        // Devis : celui de la zone « Expédition », demandé à l'entreprise
+        $this->stub(['POST '.self::API.'/quotes' => Http::response(Contract::example('quote'))]);
+        $quote = collect($this->storeApi($this->store, 'GET', "orders/{$order->id}/shipping-quotes")->assertOk()->json('data'))->firstWhere('connection_id', $connection->id);
+        $this->assertSame('Expédition', $quote['zone']);
+        $this->assertNull($quote['error']);
+
+        // Course : zone « Expédition » et ville de destination
+        $shipped = Contract::example('order-shipped')['data'];
+        $this->stub(['POST '.self::API.'/orders' => Http::response(['data' => array_replace_recursive($shipped, ['status' => 'pending', 'delivery' => ['shipping' => ['carrier' => null, 'reference' => null]], 'amounts' => ['shipping_fee' => null, 'collected_amount' => null]])], 201)]);
+        $shipment = $this->ship($order, $connection);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/orders'
+            && $r['delivery_zone_id'] === 90 && $r['shipping_city'] === 'Bouaké' && ! isset($r['delivery_place']));
+
+        // Colis déposé à la gare par l'entreprise : compagnie, ticket et frais notés sur la commande, qui reste
+        // « expédiée » ; pas de dépense de caisse (retenue sur le reversement)
+        $this->webhook($connection, 'order.status_changed', ['order' => $shipped], 'evt-exp')->assertOk();
+        $order->refresh();
+        $this->assertSame(['UTB', 'TK-88213', 2000, 'shipped'], [$order->expedition_company, $order->expedition_ticket, (int) $order->expedition_fee, $order->status->value]);
+        $this->assertNotNull($order->expedition_dropped_at);
+        $this->assertSame('delivered', $shipment->fresh()->status->value);
+        $this->assertSame(0, CashMovement::where('category', 'transport')->count());
+
+        // Ville livrée directement : jamais la zone « Expédition »
+        $this->assertNotSame('Expédition', app(CarrierConnections::class)->zoneForPlace($connection, $this->place('Angré')->id)?->name);
     }
 }
