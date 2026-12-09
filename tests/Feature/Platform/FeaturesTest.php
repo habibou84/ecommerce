@@ -4,6 +4,7 @@ namespace Tests\Feature\Platform;
 
 use App\Models\AdminAction;
 use App\Models\Conversation;
+use App\Models\FeatureOverride;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Services\Platform\Features;
@@ -89,5 +90,54 @@ class FeaturesTest extends TestCase
         // La console garde la main
         PlatformSetting::put('feature.swipe_nav', 'on');
         $this->assertTrue((new Features)->enabled('swipe_nav'));
+    }
+
+    public function test_the_registry_says_why_a_store_has_a_feature(): void
+    {
+        $pro = $this->createStore(['slug' => 'awa']);
+        $free = $this->createStore(['slug' => 'kids'], plan: null);
+        $features = app(Features::class);
+
+        // Sans exception : la fonction de base est ouverte à toutes, la fonction d'offre suit l'offre
+        $this->assertSame(['on' => true, 'source' => 'base', 'until' => null, 'reason' => null], $features->stateFor($free, 'live'));
+        $this->assertSame('plan', $features->stateFor($pro, 'advanced_stats')['source']);
+        $this->assertTrue($features->allows($pro, 'advanced_stats'));
+        $this->assertFalse($features->allows($free, 'advanced_stats'));
+        $this->assertTrue($features->enabled('advanced_stats', $free));
+
+        // Offerte à une boutique : acquise sans l'offre, jusqu'à sa date de fin
+        $offer = FeatureOverride::create(['store_id' => $free->id, 'feature' => 'advanced_stats', 'state' => 'on', 'reason' => 'Essai', 'until' => now()->addDays(5)]);
+        $features->forget();
+        $this->assertSame(['on' => true, 'source' => 'offered', 'until' => now()->addDays(5)->toDateString(), 'reason' => 'Essai'], $features->stateFor($free, 'advanced_stats'));
+        $this->actingAs($free->owner);
+        $this->storeApi($free, 'GET', 'stats')->assertOk();
+        $offer->update(['until' => now()->subDay()]);
+        $features->forget();
+        $this->assertFalse($features->allows($free, 'advanced_stats'));
+        $this->storeApi($free, 'GET', 'stats')->assertForbidden();
+
+        // Coupée pour une boutique : ni visible ni acquise, malgré l'offre ; les autres boutiques ne changent pas
+        FeatureOverride::create(['store_id' => $pro->id, 'feature' => 'advanced_stats', 'state' => 'off']);
+        FeatureOverride::create(['store_id' => $pro->id, 'feature' => 'live', 'state' => 'off']);
+        $features->forget();
+        $this->assertSame('cut', $features->stateFor($pro, 'advanced_stats')['source']);
+        $this->assertFalse($features->allows($pro, 'advanced_stats'));
+        $this->assertFalse($features->enabled('live', $pro));
+        $this->assertTrue($features->enabled('live', $free));
+
+        // L'interrupteur général passe avant l'exception ; une fonction en test s'ouvre à la boutique à qui elle est offerte
+        FeatureOverride::create(['store_id' => $free->id, 'feature' => 'meta_messages', 'state' => 'on']);
+        $features->forget();
+        $features->set('meta_messages', 'hidden');
+        $this->assertSame('switch', $features->stateFor($free, 'meta_messages')['source']);
+        $features->set('meta_messages', 'test');
+        $this->assertTrue($features->enabled('meta_messages', $free));
+        $this->assertSame('test', $features->stateFor($pro, 'meta_messages')['source']);
+        $this->assertFalse($features->allows($pro, 'meta_messages'));
+
+        // Une exception terminée ne compte plus
+        FeatureOverride::where('store_id', $pro->id)->update(['ended_at' => now()]);
+        $features->forget();
+        $this->assertTrue($features->allows($pro, 'advanced_stats'));
     }
 }
