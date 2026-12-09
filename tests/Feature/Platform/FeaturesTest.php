@@ -5,6 +5,7 @@ namespace Tests\Feature\Platform;
 use App\Models\AdminAction;
 use App\Models\Conversation;
 use App\Models\FeatureOverride;
+use App\Models\Plan;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Notifications\FeatureOfferEnding;
@@ -239,5 +240,43 @@ class FeaturesTest extends TestCase
         $this->assertTrue((bool) DB::table('stores')->where('id', $qr->id)->value('whatsapp_qr_enabled'));
         $this->assertSame([$tester->id], json_decode(PlatformSetting::find('features.test_stores')->value, true));
         $this->assertSame(0, FeatureOverride::count());
+    }
+
+    public function test_an_offer_can_leave_out_a_feature_open_to_all(): void
+    {
+        $free = $this->createStore(['slug' => 'kids'], plan: null);
+        $pro = $this->createStore(['slug' => 'awa']);
+        $admin = User::factory()->create(['phone' => '+2250701020304', 'password' => 'motdepasse']);
+        $admin->forceFill(['is_super_admin' => true])->save();
+        $console = fn (string $method, string $path, array $data = []) => $this->apiOn(self::CONSOLE, $method, 'console/'.$path, $data);
+        $this->signInConsole('07 01 02 03 04');
+
+        // Offres : le catalogue des fonctions ouvertes à toutes ; seules ces fonctions se retirent d'une offre
+        $plans = $console('GET', 'plans')->assertOk();
+        $keys = collect($plans->json('catalogue'))->pluck('key');
+        $this->assertTrue($keys->contains('loyalty'));
+        $this->assertFalse($keys->contains('advanced_stats') || $keys->contains('whatsapp_qr') || $keys->contains('signup'));
+        $plan = Plan::where('code', 'free')->firstOrFail();
+        $console('PUT', "plans/{$plan->id}", ['features_off' => ['loyalty', 'advanced_stats', 'signup', 'inconnue']])->assertOk()->assertJsonPath('data.features_off', ['loyalty']);
+        $catalogue = collect($console('GET', 'features')->json('data.features'))->keyBy('key');
+        $this->assertSame([$plan->name], $catalogue['loyalty']['removed_from']);
+        $this->assertSame([], $catalogue['reviews']['removed_from']);
+
+        // La boutique de cette offre ne l'a plus, les autres offres la gardent
+        $features = new Features;
+        $this->assertSame(['on' => false, 'source' => 'plan'], array_slice($features->stateFor($free, 'loyalty'), 0, 2));
+        $this->assertFalse($features->enabled('loyalty', $free));
+        $this->assertTrue($features->enabled('loyalty', $pro));
+        $this->assertTrue($features->enabled('reviews', $free));
+        $this->logout();
+        $this->actingAs($free->owner);
+        $this->storeApi($free, 'GET', 'auth/me')->assertJsonPath('data.features.loyalty', false);
+        $this->storeApi($free, 'GET', 'loyalty')->assertForbidden()->assertJsonPath('code', 'feature_off')
+            ->assertJsonPath('message', 'Cette fonction n\'est pas comprise dans votre offre. Changez d\'offre dans Réglages › Abonnement.');
+
+        // Offerte à la boutique : elle l'a malgré son offre
+        $features->decide($free, 'loyalty', 'on', 'Geste commercial');
+        $this->assertSame('offered', $features->stateFor($free, 'loyalty')['source']);
+        $this->assertTrue($features->enabled('loyalty', $free));
     }
 }

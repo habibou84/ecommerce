@@ -76,6 +76,7 @@ async function setState(feature, state) {
                 <span v-if="f.tier === 'plan'" class="rounded bg-sky-100 px-1.5 py-0.5 text-sky-900">Offres : {{ f.plans.length ? f.plans.join(', ') : 'aucune' }}</span>
                 <span v-else-if="f.tier === 'grant'" class="rounded bg-violet-100 px-1.5 py-0.5 text-violet-900">Sur autorisation</span>
                 <span v-else class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">Ouverte à toutes</span>
+                <span v-if="f.removed_from?.length" class="rounded bg-sky-100 px-1.5 py-0.5 text-sky-900">Sauf offre{{ f.removed_from.length > 1 ? 's' : '' }} : {{ f.removed_from.join(', ') }}</span>
                 <span v-if="f.offered" class="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-900">Offerte à {{ f.offered }} boutique{{ f.offered > 1 ? 's' : '' }}</span>
                 <span v-if="f.cut" class="rounded bg-red-100 px-1.5 py-0.5 text-red-900">Coupée pour {{ f.cut }} boutique{{ f.cut > 1 ? 's' : '' }}</span>
               </p>

@@ -4,6 +4,7 @@ namespace App\Services\Platform;
 
 use App\Exceptions\BusinessRuleException;
 use App\Models\FeatureOverride;
+use App\Models\Plan;
 use App\Models\PlatformSetting;
 use App\Models\Store;
 use App\Models\User;
@@ -19,7 +20,7 @@ use Throwable;
  * Registre des fonctions : dit si une boutique a une fonction, et pourquoi. Le premier niveau qui tranche gagne :
  * l'interrupteur général de la console (masquée : invisible, le serveur refuse ; test : seulement les boutiques à qui
  * elle est offerte ; active), l'exception de la console pour la boutique (offerte ou coupée), puis l'offre de la
- * boutique pour les fonctions d'offre. Une fonction « sur autorisation » reste fermée tant qu'elle n'est pas offerte
+ * boutique (fonction d'offre comprise, ou fonction ouverte à toutes que l'offre retire). Une fonction « sur autorisation » reste fermée tant qu'elle n'est pas offerte
  * à la boutique. Masquer ne supprime rien : les connexions des boutiques sont mises en pause.
  */
 class Features
@@ -97,6 +98,12 @@ class Features
     /** @var array<int, array<string, FeatureOverride>> Exceptions en cours, par boutique */
     private array $overrides = [];
 
+    /** Une offre au moins retire-t-elle une fonction ouverte à toutes ? (sinon l'offre des boutiques n'est pas lue) */
+    private ?bool $someRemoved = null;
+
+    /** @var array<int, ?Plan> Offre en cours, par boutique */
+    private array $plans = [];
+
     /** Peut-on l'offrir ou la couper boutique par boutique ? (non pour un réglage de toute la plateforme) */
     public static function perStore(string $key): bool
     {
@@ -137,7 +144,28 @@ class Features
             return $state === 'on' || $override?->state === FeatureOverride::ON;
         }
 
-        return $override !== null ? $override->state === FeatureOverride::ON : $state === 'on';
+        if ($override !== null) {
+            return $override->state === FeatureOverride::ON;
+        }
+
+        return $state === 'on' && ! ($store !== null && $this->removedByPlan($store, $key));
+    }
+
+    /** Fonction ouverte à toutes que l'offre de la boutique ne comprend pas (console › Offres) */
+    private function removedByPlan(Store $store, string $key): bool
+    {
+        if (self::tier($key) !== self::BASE) {
+            return false;
+        }
+        $this->someRemoved ??= Plan::query()->get(['id', 'features_off'])->contains(fn (Plan $p) => ! empty($p->features_off));
+        if (! $this->someRemoved) {
+            return false;
+        }
+        if (! array_key_exists($store->id, $this->plans)) {
+            $this->plans[$store->id] = app(PlanLimits::class)->plan($store);
+        }
+
+        return $this->plans[$store->id]?->removes($key) ?? false;
     }
 
     /** La boutique a-t-elle droit à la fonction ? (interrupteur, exception, puis offre) */
@@ -173,7 +201,7 @@ class Features
             return $answer(app(PlanLimits::class)->plan($store)?->hasFeature($key) ?? false, self::BY_PLAN);
         }
 
-        return $answer(true, self::BY_BASE);
+        return $this->removedByPlan($store, $key) ? $answer(false, self::BY_PLAN) : $answer(true, self::BY_BASE);
     }
 
     /** Exception en cours de la console pour cette boutique et cette fonction */
@@ -268,9 +296,10 @@ class Features
     public function forget(?Store $store = null): void
     {
         if ($store === null) {
-            $this->overrides = [];
+            $this->overrides = $this->plans = [];
+            $this->someRemoved = null;
         } else {
-            unset($this->overrides[$store->id]);
+            unset($this->overrides[$store->id], $this->plans[$store->id]);
         }
     }
 

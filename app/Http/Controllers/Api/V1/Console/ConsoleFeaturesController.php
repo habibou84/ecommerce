@@ -36,6 +36,8 @@ class ConsoleFeaturesController extends Controller
                 'tier' => Features::tier($key),
                 // Fonction d'offre : les offres qui la comprennent
                 'plans' => Features::tier($key) === Features::PLAN ? $plans->filter(fn (Plan $p) => $p->hasFeature($key))->pluck('name')->values() : null,
+                // Fonction ouverte à toutes : les offres qui ne la comprennent pas
+                'removed_from' => Features::tier($key) === Features::BASE ? $plans->filter(fn (Plan $p) => $p->removes($key))->pluck('name')->values() : null,
                 'offered' => $count($key, FeatureOverride::ON), 'cut' => $count($key, FeatureOverride::OFF),
                 'stores' => $this->features->state($key) === 'test' || Features::tier($key) === Features::GRANT
                     ? ($chosen->get($key)?->filter(fn (FeatureOverride $o) => $o->store !== null)->take(30)->map(fn (FeatureOverride $o) => ['id' => $o->store_id, 'name' => $o->store->name])->values() ?? [])
