@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\V1\Console\ConsolePlaceReportController;
 use App\Http\Controllers\Api\V1\Console\ConsoleReferralController;
 use App\Http\Controllers\Api\V1\Console\ConsoleSupportAgentController;
 use App\Http\Controllers\Api\V1\Console\ConsoleTeamController;
+use App\Http\Controllers\Api\V1\Console\ConsoleTodoController;
 use App\Http\Controllers\Api\V1\Console\ConsoleWhatsAppController;
 use App\Http\Controllers\Api\V1\Couriers\CashController;
 use App\Http\Controllers\Api\V1\Couriers\CourierAppController;
@@ -189,6 +190,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('account/test-email', [ConsoleAuthController::class, 'testEmail'])->middleware('throttle:verification-start')->name('account.test-email');
             Route::get('stats', [ConsoleController::class, 'stats'])->name('stats');
             Route::get('journal', [ConsoleController::class, 'journal'])->name('journal');
+            // À traiter : tout ce qui attend une action de l'équipe (et les pastilles du menu)
+            Route::get('todo', [ConsoleTodoController::class, 'index'])->name('todo');
             // Fonctions de la plateforme : masquées, en test (boutiques choisies) ou actives
             Route::get('features', [ConsoleFeaturesController::class, 'index'])->name('features');
             Route::put('features/test-stores', [ConsoleFeaturesController::class, 'testStores'])->name('features.test-stores');

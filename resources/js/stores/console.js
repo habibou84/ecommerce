@@ -3,7 +3,7 @@ import http from '../lib/http'
 
 // Session de la console (admin.jibiat-marchand.com)
 export const useConsoleStore = defineStore('console', {
-  state: () => ({ admin: null, loaded: false, pendingPayments: 0, unreadMessages: 0 }),
+  state: () => ({ admin: null, loaded: false, pendingPayments: 0, unreadMessages: 0, todo: 0 }),
   actions: {
     async fetch() {
       try {
@@ -15,11 +15,13 @@ export const useConsoleStore = defineStore('console', {
         this.loaded = true
       }
     },
-    // Paiements Wave à valider : pastille du menu
+    // Pastilles du menu : actions en attente (« À traiter »), paiements Wave à valider, conversations non lues
     async refreshPending() {
       try {
-        this.pendingPayments = (await http.get('/console/payments/pending')).data.data.length
-        this.unreadMessages = (await http.get('/console/whatsapp/conversations')).data.meta.unread
+        const { meta } = (await http.get('/console/todo')).data
+        this.todo = meta.badge
+        this.pendingPayments = meta.pending_payments
+        this.unreadMessages = meta.unread_messages
       } catch {
         // Pastille seulement : une erreur passagère ne bloque rien
       }

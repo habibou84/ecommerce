@@ -1,10 +1,13 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import Alert from '../../components/Alert.vue'
 import http, { errorMessage } from '../../lib/http'
 import { formatDateTime } from '../../lib/format'
 
-const filters = reactive({ search: '', status: '', plan: '', page: 1 })
+// « À traiter » ouvre la liste déjà filtrée (?statut=trial)
+const route = useRoute()
+const filters = reactive({ search: '', status: ['trial', 'active', 'past_due', 'suspended', 'closed'].includes(route.query.statut) ? route.query.statut : '', plan: '', page: 1 })
 const result = ref(null)
 const error = ref('')
 const TONES = { trial: 'bg-sky-100 text-sky-800', active: 'bg-emerald-100 text-emerald-800', past_due: 'bg-amber-100 text-amber-900', suspended: 'bg-red-100 text-red-800', closed: 'bg-slate-100 text-slate-600' }
