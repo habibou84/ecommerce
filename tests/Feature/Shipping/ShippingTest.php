@@ -1138,4 +1138,55 @@ class ShippingTest extends TestCase
         $this->stub([self::API.'/return-handovers' => Http::response(['message' => 'Introuvable'], 404)]);
         $this->assertSame([], $this->storeApi($this->store, 'GET', 'return-handovers')->assertOk()->json('data'));
     }
+
+    public function test_the_store_reads_what_the_carrier_owes_and_says_how_to_be_paid(): void
+    {
+        $connection = $this->connect();
+        $this->stub([
+            self::API.'/balance/entries*' => Http::response(Contract::example('balance-entries')),
+            self::API.'/balance' => Http::response(Contract::example('balance')),
+            self::API.'/payment-methods' => Http::response(Contract::example('payment-method-list')),
+        ]);
+
+        // Solde tenu par l'entreprise, mouvements pas encore reversés, moyens de paiement
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/money")->assertOk()
+            ->assertJsonPath('data.supported', true)
+            ->assertJsonPath('data.balance.unpaid_total', 57500)
+            ->assertJsonPath('data.balance.available', 42500)
+            ->assertJsonCount(3, 'data.entries')
+            ->assertJsonPath('data.methods.0.is_preferred', true)
+            ->assertJsonPath('data.max', Contract::PAYMENT_METHOD_MAX)
+            ->assertJsonCount(count(Contract::PAYMENT_METHOD_TYPES), 'data.types');
+        Http::assertSent(fn (HttpRequest $r) => str_starts_with($r->url(), self::API.'/balance/entries?unpaid=1'));
+
+        // Ajout, changement, préféré, retrait : transmis à l'entreprise tels quels
+        $this->stub(['POST '.self::API.'/payment-methods' => Http::response(Contract::example('payment-method-created'), 201)]);
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/payment-methods", ['type' => 'bank', 'number' => 'CI008 01234', 'bank_name' => 'SGCI'])
+            ->assertCreated()->assertJsonPath('data.status', 'pending');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/payment-methods' && $r['bank_name'] === 'SGCI');
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/payment-methods", ['type' => 'bank', 'number' => 'CI008'])->assertJsonValidationErrors('bank_name');
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/payment-methods", ['type' => 'cash', 'number' => '0709980885'])->assertJsonValidationErrors('type');
+
+        $this->stub([
+            'PATCH '.self::API.'/payment-methods/13' => Http::response(Contract::example('payment-method-created')),
+            'POST '.self::API.'/payment-methods/13/preferred' => Http::response(Contract::example('payment-method-created')),
+            'DELETE '.self::API.'/payment-methods/13' => Http::response(null, 204),
+        ]);
+        $this->storeApi($this->store, 'PATCH', "carriers/{$connection->id}/payment-methods/13", ['holder_name' => 'Boutique Awa SARL'])->assertOk();
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/payment-methods/13/preferred")->assertOk();
+        $this->storeApi($this->store, 'DELETE', "carriers/{$connection->id}/payment-methods/13")->assertNoContent();
+
+        // Refus de l'entreprise : son message est montré
+        $this->stub(['POST '.self::API.'/payment-methods' => Http::response(['message' => 'Six moyens de paiement au plus.'], 422)]);
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/payment-methods", ['type' => 'wave', 'number' => '0709980885'])
+            ->assertStatus(422)->assertJsonPath('message', 'Six moyens de paiement au plus.');
+
+        // Entreprise plus ancienne, sans ces adresses : pas d'erreur, le solde calculé ici reste la référence
+        $this->stub([self::API.'/balance' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/money")->assertOk()->assertExactJson(['data' => ['supported' => false]]);
+
+        // Entreprise sans API : rien à lire chez elle
+        $manual = $this->storeApi($this->store, 'POST', 'carriers/manual', ['name' => 'Moto Express'])->json('data.id');
+        $this->storeApi($this->store, 'GET', "carriers/{$manual}/money")->assertStatus(422);
+    }
 }

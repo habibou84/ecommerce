@@ -84,6 +84,7 @@ use App\Http\Controllers\Api\V1\Reports\StatsController;
 use App\Http\Controllers\Api\V1\SetupGuideController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierBalanceController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierController;
+use App\Http\Controllers\Api\V1\Shipping\CarrierMoneyController;
 use App\Http\Controllers\Api\V1\Shipping\ReturnHandoverController;
 use App\Http\Controllers\Api\V1\Shipping\ShipmentController;
 use App\Http\Controllers\Api\V1\Shipping\ShippingRuleController;
@@ -548,6 +549,14 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('carrier-balances/{carrier}', [CarrierBalanceController::class, 'show'])->whereNumber('carrier')->name('carriers.balances.show');
                 Route::get('carrier-balances/{carrier}/export', [CarrierBalanceController::class, 'export'])->whereNumber('carrier')->name('carriers.balances.export');
                 Route::post('carriers/{carrier}/payouts', [CarrierBalanceController::class, 'storePayout'])->whereNumber('carrier')->name('carriers.payouts.store');
+                // Contrat 1.16 : solde tenu par l'entreprise de livraison et moyens de paiement du marchand chez elle
+                Route::controller(CarrierMoneyController::class)->middleware('throttle:30,1')->group(function () {
+                    Route::get('carriers/{carrier}/money', 'show')->whereNumber('carrier')->name('carriers.money');
+                    Route::post('carriers/{carrier}/payment-methods', 'store')->whereNumber('carrier')->name('carriers.payment-methods.store');
+                    Route::patch('carriers/{carrier}/payment-methods/{method}', 'update')->whereNumber(['carrier', 'method'])->name('carriers.payment-methods.update');
+                    Route::delete('carriers/{carrier}/payment-methods/{method}', 'destroy')->whereNumber(['carrier', 'method'])->name('carriers.payment-methods.destroy');
+                    Route::post('carriers/{carrier}/payment-methods/{method}/preferred', 'prefer')->whereNumber(['carrier', 'method'])->name('carriers.payment-methods.prefer');
+                });
             });
             Route::middleware('permission:'.Permission::ShipmentsManage->value)->group(function () {
                 Route::get('carriers/active', [CarrierController::class, 'index'])->name('carriers.active');
