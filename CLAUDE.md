@@ -32,3 +32,13 @@ Si PostgreSQL ou Redis sont arrêtés : `service postgresql start; service redis
 - Un nouveau champ ou statut de Jibiat doit d'abord être compris ici (un statut inconnu ne doit rien casser).
 - Un changement de socle se fait dans son dépôt, puis `composer update habibou84/socle` ici et dans Jibiat.
 - Une fonctionnalité qui touche les deux applications : socle d'abord, puis Jibiat, puis Jibiat Marchand.
+
+## Fonctions et console
+- Une fonction qu'on veut pouvoir allumer, éteindre, offrir ou couper entre au catalogue `Features::FEATURES`
+  (`app/Services/Platform/Features.php`) : ouverte à toutes, selon l'offre (`tier` plan) ou sur autorisation (`tier` grant).
+- Le registre tranche dans cet ordre : interrupteur général (masquée, test, active), exception de la console pour la
+  boutique (`feature_overrides` : offerte ou coupée, motif, date de fin), puis l'offre (`plans.features`,
+  `plans.features_off`). `enabled()` dit si la boutique voit la fonction, `allows()` si elle y a droit,
+  `stateFor()` pourquoi.
+- Pas de nouvel interrupteur par boutique sur `stores` : passer par une exception (fiche boutique › Fonctions).
+- Ce qui attend une action de l'équipe s'ajoute à `ConsoleTodoController` (Console › À traiter).

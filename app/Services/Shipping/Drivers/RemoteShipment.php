@@ -3,6 +3,8 @@
 namespace App\Services\Shipping\Drivers;
 
 use App\Enums\ShipmentStatus;
+use Jibiat\Socle\Contract\Contract;
+use Jibiat\Socle\PhoneNumber;
 
 /**
  * Course telle que la décrit le transporteur, ramenée à la forme commune.
@@ -39,6 +41,34 @@ final class RemoteShipment
          * l'entreprise dit qu'il n'y en a pas (ou plus), null quand elle ne l'envoie pas (version plus ancienne)
          */
         public readonly array|false|null $reschedule = null,
+        /** Raison du retour (contrat 1.11) : refused, max_attempts, company, merchant ; null si inconnue ou pas de retour */
+        public readonly ?string $returnCause = null,
+        /** Colis réaffecté (contrat 1.15) : code de la nouvelle course qui l'emporte, ou de la course d'origine */
+        public readonly ?string $reassignedTo = null,
+        public readonly ?string $reassignedFrom = null,
+        /** Ce que le livreur encaisse (articles, plus son tarif si le client le paie), selon l'entreprise */
+        public readonly ?int $codAmount = null,
+        /**
+         * Champs modifiables de la course tels que l'entreprise les a (mêmes noms que PATCH orders/{code}) : dit si une
+         * modification envoyée est appliquée ou attend la validation de l'agence.
+         *
+         * @var array<string, mixed>
+         */
+        public readonly array $editable = [],
+        /**
+         * Expédition vers une autre ville (contrat 1.17) : city, puis carrier et reference une fois le colis déposé à
+         * la gare ; null pour une livraison ordinaire ou une entreprise plus ancienne
+         *
+         * @var array{city?: ?string, carrier?: ?string, reference?: ?string}|null
+         */
+        public readonly ?array $shipping = null,
+        /** Frais du transporteur payés à la gare (contrat : amounts.shipping_fee) */
+        public readonly ?int $shippingFee = null,
+        /**
+         * Modification en attente de la validation de l'entreprise (contrat 1.18) : changes, fees, cod, requested_at ;
+         * false quand elle dit qu'il n'y en a pas, null quand elle ne l'envoie pas (version plus ancienne)
+         */
+        public readonly array|false|null $pendingChange = null,
     ) {}
 
     /**
@@ -76,7 +106,59 @@ final class RemoteShipment
             labelUrl: is_string($order['label_url'] ?? null) ? $order['label_url'] : null,
             cancellation: is_array($order['cancellation'] ?? null) ? $order['cancellation'] : null,
             reschedule: array_key_exists('reschedule', $order) ? (is_array($order['reschedule']) ? $order['reschedule'] : false) : null,
+            returnCause: is_string($order['return_cause'] ?? null) ? $order['return_cause'] : null,
+            reassignedTo: is_string($order['reassigned_to'] ?? null) ? $order['reassigned_to'] : null,
+            reassignedFrom: is_string($order['reassigned_from'] ?? null) ? $order['reassigned_from'] : null,
+            codAmount: isset($order['amounts']['cod_amount']) ? (int) $order['amounts']['cod_amount'] : null,
+            editable: array_filter([
+                'recipient_name' => $order['recipient']['name'] ?? null,
+                'recipient_phone' => $order['recipient']['phone'] ?? null,
+                'recipient_phone2' => $order['recipient']['phone2'] ?? null,
+                'delivery_zone_id' => $order['delivery']['zone_id'] ?? null,
+                'delivery_address' => $order['delivery']['address'] ?? null,
+                'delivery_landmark' => $order['delivery']['landmark'] ?? null,
+                'delivery_scheduled_date' => $scheduled,
+                'items_amount' => $order['amounts']['items_amount'] ?? null,
+            ], fn ($v) => $v !== null),
+            shipping: is_array($order['delivery']['shipping'] ?? null) ? $order['delivery']['shipping'] : null,
+            shippingFee: isset($order['amounts']['shipping_fee']) ? (int) $order['amounts']['shipping_fee'] : null,
+            pendingChange: array_key_exists('pending_change', $order) ? (is_array($order['pending_change']) ? $order['pending_change'] : false) : null,
         );
+    }
+
+    /**
+     * Les valeurs demandées sont-elles celles de la course chez l'entreprise ? Seuls les champs qu'elle renvoie
+     * comptent (téléphones comparés une fois normalisés, textes sans les espaces autour).
+     *
+     * @param  array<string, mixed>  $requested
+     */
+    public function reflects(array $requested): bool
+    {
+        foreach ($requested as $field => $value) {
+            if (! array_key_exists($field, $this->editable) || $value === null || $value === '') {
+                continue;
+            }
+            $remote = $this->editable[$field];
+            $same = match (true) {
+                str_contains($field, 'phone') => PhoneNumber::normalize((string) $value) === PhoneNumber::normalize((string) $remote),
+                in_array($field, ['delivery_zone_id', 'items_amount'], true) => (int) $value === (int) $remote,
+                default => trim((string) $value) === trim((string) $remote),
+            };
+            if (! $same) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * « Refusé par le client : le colis vous sera retourné ». Le retour n'est « demandé » par la boutique que pour
+     * merchant ; une raison inconnue (nouvelle version de Jibiat) ou absente reste une phrase neutre.
+     */
+    public static function returnText(?string $cause): string
+    {
+        return Contract::RETURN_CAUSES[$cause ?? ''] ?? 'Le colis vous sera retourné';
     }
 
     /** « Annulée par Koné (Dispatch) : Client injoignable avant le ramassage · Appelé 3 fois » */

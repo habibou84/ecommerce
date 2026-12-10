@@ -6,6 +6,7 @@ use App\Enums\StoreStatus;
 use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AdminAction;
+use App\Models\FeatureOverride;
 use App\Models\Order;
 use App\Models\Plan;
 use App\Models\Store;
@@ -21,14 +22,13 @@ use App\Services\Billing\Credits;
 use App\Services\Billing\FreeAccess;
 use App\Services\Billing\PlanLimits;
 use App\Services\Console\SupportSessions;
+use App\Services\Platform\Features;
 use App\Services\WhatsApp\MetaHealth;
-use App\Services\WhatsApp\WhatsAppBridge;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Jibiat\Socle\PhoneNumber;
-use RuntimeException;
 
 /**
  * Console du super administrateur : chiffres de la plateforme, boutiques, abonnements, sessions de support.
@@ -69,7 +69,11 @@ class ConsoleController extends Controller
 
     public function stores(Request $request): JsonResponse
     {
-        $request->validate(['search' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', 'string'], 'plan' => ['nullable', 'string']]);
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', 'string'], 'plan' => ['nullable', 'string'],
+            // Boutiques à qui cette fonction est offerte (offered) ou pour qui elle est coupée (cut)
+            'feature' => ['nullable', 'string', Rule::in(array_keys(Features::FEATURES))], 'access' => ['nullable', 'in:offered,cut'],
+        ]);
         $search = trim((string) $request->query('search'));
         $digits = preg_replace('/\D/', '', $search);
 
@@ -81,6 +85,8 @@ class ConsoleController extends Controller
             ->when($request->query('plan'), fn ($q, $plan) => $plan === 'free'
                 ? $q->whereDoesntHave('currentSubscription')
                 : $q->whereHas('currentSubscription.plan', fn ($p) => $p->where('code', $plan)))
+            ->when($request->query('feature'), fn ($q, $feature) => $q->whereIn('id', FeatureOverride::query()->current()->where('feature', $feature)
+                ->where('state', $request->query('access') === 'cut' ? FeatureOverride::OFF : FeatureOverride::ON)->select('store_id')))
             ->latest('id')->paginate(25);
 
         return response()->json([
@@ -145,7 +151,7 @@ class ConsoleController extends Controller
             'invoices' => SubscriptionInvoice::forStore($model->id)->with('plan')->latest('id')->limit(20)->get()->map(fn ($i) => $this->billing->presentInvoice($i)),
             'domains' => StoreDomain::where('store_id', $model->id)->get(['hostname', 'is_primary', 'verified_at']),
             // Liaison WhatsApp par QR code (non officielle) : autorisée ou non, et état de la liaison
-            'whatsapp_qr' => ['enabled' => (bool) $model->whatsapp_qr_enabled,
+            'whatsapp_qr' => ['enabled' => app(Features::class)->allows($model, 'whatsapp_qr'),
                 'status' => WhatsappLink::withoutGlobalScopes()->where('store_id', $model->id)->value('status') ?? 'none'],
             'support_sessions' => SupportSession::forStore($model->id)->with('admin:id,name')->latest('id')->limit(10)->get()->map(fn (SupportSession $s) => [
                 'id' => $s->id, 'admin' => $s->admin?->name, 'reason' => $s->reason, 'started_at' => $s->started_at->toIso8601String(),
@@ -155,27 +161,6 @@ class ConsoleController extends Controller
                 'action' => $a->action, 'data' => $a->data, 'admin' => $a->admin?->name, 'created_at' => $a->created_at->toIso8601String(),
             ]),
         ]]);
-    }
-
-    /** Autorise ou non la liaison WhatsApp par QR code ; coupée : la liaison en cours est déconnectée */
-    public function whatsappQr(Request $request, int $store, WhatsAppBridge $bridge): JsonResponse
-    {
-        $data = $request->validate(['enabled' => ['required', 'boolean']]);
-        $model = Store::findOrFail($store);
-        $model->forceFill(['whatsapp_qr_enabled' => $data['enabled']])->save();
-
-        $link = WhatsappLink::withoutGlobalScopes()->where('store_id', $model->id)->first();
-        if (! $data['enabled'] && $link !== null) {
-            try {
-                $bridge->logout($link);
-            } catch (RuntimeException) {
-                // Service injoignable : la liaison est tout de même retirée côté boutique
-            }
-            $link->delete();
-        }
-        $this->log($request, $model, $data['enabled'] ? 'whatsapp_qr_on' : 'whatsapp_qr_off');
-
-        return $this->store($model->id);
     }
 
     public function suspend(Request $request, int $store): JsonResponse
@@ -302,6 +287,9 @@ class ConsoleController extends Controller
             'data' => Plan::orderBy('sort')->get(),
             'limits' => PlanLimits::LABELS,
             'features' => PlanLimits::FEATURES,
+            // Fonctions « ouvertes à toutes » du catalogue : chaque offre les comprend, sauf celles qu'on lui retire
+            'catalogue' => collect(Features::FEATURES)->filter(fn ($f, $key) => Features::tier($key) === Features::BASE && Features::perStore($key))
+                ->map(fn ($f, $key) => ['key' => $key, 'label' => $f['label'], 'group' => $f['group']])->values(),
         ]);
     }
 
@@ -317,6 +305,8 @@ class ConsoleController extends Controller
             'limits.*' => ['nullable', 'integer', 'min:0'],
             'features' => ['sometimes', 'array'],
             'features.*' => ['boolean'],
+            'features_off' => ['sometimes', 'array'],
+            'features_off.*' => ['string'],
             'is_public' => ['sometimes', 'boolean'],
         ]);
         if (isset($data['limits'])) {
@@ -324,6 +314,9 @@ class ConsoleController extends Controller
         }
         if (isset($data['features'])) {
             $data['features'] = array_filter(array_intersect_key($data['features'], PlanLimits::FEATURES));
+        }
+        if (isset($data['features_off'])) {
+            $data['features_off'] = array_values(array_filter(array_unique($data['features_off']), fn ($key) => Features::tier($key) === Features::BASE && Features::perStore($key)));
         }
         $before = $model->only(array_keys($data));
         $model->update($data);

@@ -1,5 +1,6 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import ExplainMore from '../../components/ExplainMore.vue'
+import { computed, onMounted, ref } from 'vue'
 import Alert from '../../components/Alert.vue'
 import http, { errorMessage } from '../../lib/http'
 
@@ -36,6 +37,19 @@ async function saveFree(enabled = free.value.enabled) {
   }
 }
 
+// Fonctions ouvertes à toutes, par famille ; décochée : retirée de l'offre (plan.features_off)
+const catalogueGroups = computed(() => {
+  const out = {}
+  for (const f of data.value?.catalogue ?? []) (out[f.group] ??= []).push(f)
+  return out
+})
+function toggleCatalogue(plan, key, included) {
+  const off = new Set(plan.features_off ?? [])
+  if (included) off.delete(key)
+  else off.add(key)
+  plan.features_off = [...off]
+}
+
 async function save(plan) {
   error.value = ''
   saved.value = null
@@ -45,6 +59,7 @@ async function save(plan) {
       weekly_price: plan.weekly_price === '' || plan.weekly_price === null ? null : Number(plan.weekly_price),
       limits: Object.fromEntries(Object.keys(data.value.limits).map((k) => [k, plan.limits[k] === '' || plan.limits[k] === null || plan.limits[k] === undefined ? null : Number(plan.limits[k])])),
       features: Object.fromEntries(Object.keys(data.value.features).map((k) => [k, !!plan.features?.[k]])),
+      features_off: plan.features_off ?? [],
       is_public: plan.is_public,
     })
     Object.assign(plan, res.data)
@@ -62,10 +77,11 @@ async function save(plan) {
         <h2 class="text-base font-semibold">Jibiat Marchand gratuit pour tous</h2>
         <span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="free.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'">{{ free.active ? 'En cours' : 'Arrêtée' }}</span>
       </div>
-      <p class="text-slate-600">
-        Tous les espaces marchands ont l'offre choisie sans payer : pas de fin d'essai ni de relance. Un abonnement payé plus élevé est gardé.
-        Les limites de l'offre restent appliquées ; l'assistant IA reste payant (actions IA du solde). À l'arrêt, chaque espace marchand qui ne paie pas garde l'offre pendant le délai, puis choisit la sienne.
-      </p>
+      <div>
+        <p class="explain">Tous les espaces marchands ont l'offre choisie, sans payer.</p>
+        <p class="explain-detail">Pas de fin d'essai ni de relance. Les limites de l'offre restent ; l'IA reste payante.</p>
+        <ExplainMore>Un abonnement payé plus élevé est gardé. À l'arrêt, chaque espace marchand qui ne paie pas garde l'offre pendant le délai, puis choisit la sienne.</ExplainMore>
+      </div>
       <Alert v-if="freeError">{{ freeError }}</Alert>
       <div class="grid gap-3 sm:grid-cols-3">
         <label>Offre donnée
@@ -86,7 +102,7 @@ async function save(plan) {
       </div>
     </section>
 
-    <p class="text-sm text-slate-600">Prix en FCFA (multiples de 5). Limite vide : illimitée. Les changements s'appliquent aussitôt à tous les espaces marchands de l'offre.</p>
+    <p class="explain-detail">Prix en FCFA (multiples de 5), limite vide : illimitée. Appliqué aussitôt à tous les espaces de l'offre.</p>
     <Alert v-if="error">{{ error }}</Alert>
     <div v-if="data" class="grid gap-4 lg:grid-cols-2">
       <section v-for="plan in data.data" :key="plan.id" class="card space-y-3 p-4 text-sm">
@@ -106,6 +122,17 @@ async function save(plan) {
         <div class="flex flex-wrap gap-x-4 gap-y-1">
           <label v-for="(label, key) in data.features" :key="key" class="flex items-center gap-1"><input :checked="plan.features?.[key]" type="checkbox" class="accent-emerald-700" @change="plan.features = { ...(Array.isArray(plan.features) ? {} : plan.features), [key]: $event.target.checked }" /> {{ label }}</label>
         </div>
+        <!-- Réglage fin : les fonctions ouvertes à toutes, que cette offre peut ne pas comprendre -->
+        <details class="rounded-lg bg-slate-50 px-3 py-2">
+          <summary class="cursor-pointer font-medium">Fonctions du catalogue<span v-if="plan.features_off?.length" class="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-900">{{ plan.features_off.length }} retirée{{ plan.features_off.length > 1 ? 's' : '' }}</span></summary>
+          <p class="explain-detail mt-1">Décochez une fonction pour la retirer de cette offre : les boutiques de l'offre ne la voient plus, sauf celles à qui elle est offerte.</p>
+          <div v-for="(features, group) in catalogueGroups" :key="group" class="mt-2">
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ group }}</p>
+            <div class="flex flex-wrap gap-x-4 gap-y-1">
+              <label v-for="f in features" :key="f.key" class="flex items-center gap-1"><input :checked="!plan.features_off?.includes(f.key)" type="checkbox" class="accent-emerald-700" @change="toggleCatalogue(plan, f.key, $event.target.checked)" /> {{ f.label }}</label>
+            </div>
+          </div>
+        </details>
         <div class="flex items-center gap-2"><button class="btn-brand" @click="save(plan)">Enregistrer</button><span v-if="saved === plan.id" class="text-emerald-700">Enregistré ✓</span></div>
       </section>
     </div>

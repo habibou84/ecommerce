@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\BusinessRuleException;
+use App\Http\Controllers\Api\V1\Messaging\WhatsAppConnectSessionController;
 use App\Http\Middleware\EnsureCourier;
 use App\Http\Middleware\EnsurePlatformFeature;
 use App\Http\Middleware\EnsureSessionCurrent;
@@ -51,11 +52,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
         // Gestion (SPA) authentifiée par cookie de session, limité au nom d'hôte de la boutique
         $middleware->statefulApi();
+        // Seule l'API est protégée : un visiteur non connecté reçoit 401, jamais une redirection vers une route « login » qui n'existe pas
+        $middleware->redirectGuestsTo(fn () => null);
         // Sessions fermées à distance (voir Sessions::revoke) : déconnectées à leur prochaine requête
         $middleware->web(append: [EnsureSessionCurrent::class]);
         $middleware->api(append: [EnsureSessionCurrent::class]);
         // Cookies des pixels publicitaires (posés par leur script) : lus tels quels pour l'API Conversions
-        $middleware->encryptCookies(except: ['_fbp', '_fbc', '_ttp', PreprodGate::COOKIE]);
+        $middleware->encryptCookies(except: ['_fbp', '_fbc', '_ttp', PreprodGate::COOKIE, WhatsAppConnectSessionController::COOKIE]);
         $middleware->alias([
             'zone' => EnsureZone::class,
             'member' => EnsureStoreMember::class,

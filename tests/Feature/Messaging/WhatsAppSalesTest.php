@@ -15,6 +15,7 @@ use App\Services\Ai\AiClient;
 use App\Services\Catalog\CatalogWriter;
 use App\Services\Messaging\AutoReplier;
 use App\Services\Places\Places;
+use App\Services\Platform\Features;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -60,7 +61,7 @@ class WhatsAppSalesTest extends TestCase
 
         $this->store = $this->createStore(['slug' => 'awa', 'name' => 'Awa Mode']);
         // WhatsApp par QR code autorisé pour la boutique (console)
-        $this->store->forceFill(['whatsapp_qr_enabled' => true])->save();
+        app(Features::class)->decide($this->store, 'whatsapp_qr', 'on', 'Autorisée pour le test');
 
         // L'assistant IA n'est compris dans aucune offre : actions rechargées
 
@@ -200,6 +201,25 @@ class WhatsAppSalesTest extends TestCase
         $this->bridge(['type' => 'message', 'id' => 'ABC2', 'from' => '2250506070809', 'kind' => 'order', 'items' => [], 'total' => 30000])->assertOk();
         $this->assertSame(1, Order::forStore($this->store->id)->count());
         $this->assertStringContainsString("WhatsApp n'a pas transmis le détail du panier", $this->lastIncoming()->body);
+    }
+
+    public function test_delivery_rates_are_to_check_until_the_shop_confirms_or_changes_them(): void
+    {
+        // Nouvelle boutique : le prix posé d'office (Abidjan 1 500 F) part dans chaque récap, à vérifier
+        $this->storeApi($this->store, 'GET', 'whatsapp/sales')->assertOk()
+            ->assertJsonPath('data.todo.rates', true)->assertJsonPath('data.delivery.checked', false)
+            ->assertJsonPath('data.delivery.city', 'Abidjan')->assertJsonPath('data.delivery.base_fee', 1500)->assertJsonPath('data.delivery.specific', 0);
+        $this->storeApi($this->store, 'GET', 'delivery-rates')->assertJsonPath('data.checked_at', null);
+
+        // « Mes tarifs sont justes »
+        $this->storeApi($this->store, 'POST', 'delivery-rates/checked')->assertOk();
+        $this->assertNotNull($this->storeApi($this->store, 'GET', 'delivery-rates')->json('data.checked_at'));
+        $this->storeApi($this->store, 'GET', 'whatsapp/sales')->assertJsonPath('data.todo.rates', false)->assertJsonPath('data.delivery.checked', true);
+
+        // Un prix changé compte aussi comme vérifié
+        $this->store->forceFill(['delivery_rates_checked_at' => null])->save();
+        $this->storeApi($this->store, 'PUT', 'delivery-rates', ['base_fee' => 2000])->assertOk();
+        $this->storeApi($this->store, 'GET', 'whatsapp/sales')->assertJsonPath('data.delivery.checked', true)->assertJsonPath('data.delivery.base_fee', 2000);
     }
 
     public function test_auto_replies_are_off_by_default_and_warn_for_a_linked_number(): void

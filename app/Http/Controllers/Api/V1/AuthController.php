@@ -16,6 +16,7 @@ use App\Services\Accounts\StoreRoles;
 use App\Services\Ai\Assistant;
 use App\Services\Console\SupportSessions;
 use App\Services\Couriers\CourierRoster;
+use App\Services\Materiel\BagShop;
 use App\Services\Materiel\MaterielShop;
 use App\Services\Platform\Features;
 use App\Services\WhatsApp\MetaHealth;
@@ -43,7 +44,9 @@ class AuthController extends Controller
         $request->validate(['phone' => ['required', 'string', 'max:30'], 'password' => ['required', 'string', 'max:100']]);
 
         $user = User::where('phone', PhoneNumber::normalize($request->string('phone')))->first();
-        if ($user === null || ! Hash::check($request->string('password'), (string) $user->password)) {
+        // Le mot de passe est vérifié même pour un numéro inconnu : même délai de réponse (pas de devinette des comptes)
+        $hash = $user?->password ?: self::dummyHash();
+        if (! Hash::check($request->string('password'), (string) $hash) || $user === null) {
             throw ValidationException::withMessages(['phone' => 'Numéro ou mot de passe incorrect.']);
         }
 
@@ -198,6 +201,8 @@ class AuthController extends Controller
             'is_owner' => $store->owner_id === $user->id,
             // Matériel de la plateforme proposé (page « Matériel » et suggestions)
             'materiel' => app(MaterielShop::class)->open(),
+            // Sachets personnalisés proposés (page « Mes sachets »)
+            'sachets' => app(BagShop::class)->open(),
             // Fiche livreur de la personne dans cette boutique : accès à l'application /livreur
             'courier' => ($courier = CourierRoster::of($user, $store)) ? ['id' => $courier->id, 'name' => $courier->name] : null,
             // Session de support : la personne connectée est le support (bandeau), ou un accès du support est ouvert
@@ -223,7 +228,7 @@ class AuthController extends Controller
             // Assistant IA : activé sur la plateforme, actions utilisées et quota de l'offre ce mois-ci
             'ai' => app(Assistant::class)->status($store),
             // Liaison WhatsApp par QR code autorisée pour la boutique (console) : sinon pas de « Relier mon WhatsApp »
-            'whatsapp_qr' => $store->whatsapp_qr_enabled && app(Features::class)->enabled('whatsapp_qr', $store),
+            'whatsapp_qr' => app(Features::class)->allows($store, 'whatsapp_qr'),
             // « Comment ça marche » du live déjà vu (en entier aux 2 premières visites)
             'live_intro_views' => (int) $user->live_intro_views,
             // Meta refuse les messages automatiques faute de carte : bandeau avec le lien vers les cartes du compte Business
@@ -233,5 +238,12 @@ class AuthController extends Controller
             // Fonctions allumées dans la console pour cette boutique (masquées, en test ou actives)
             'features' => app(Features::class)->forStore($store),
         ];
+    }
+
+    private static function dummyHash(): string
+    {
+        static $hash = null;
+
+        return $hash ??= Hash::make('jibiat-marchand-compte-inexistant');
     }
 }

@@ -43,6 +43,8 @@ class Order extends Model
             'expedition_dropped_at' => 'datetime',
             'payment_proof_at' => 'datetime',
             'confirmed_at' => 'datetime',
+            'credit_due' => 'boolean',
+            'credit_billed_at' => 'datetime',
             'callback_at' => 'datetime',
             'shipped_at' => 'datetime',
             'completed_at' => 'datetime',
@@ -117,6 +119,12 @@ class Order extends Model
     public function plannedCarrier(): BelongsTo
     {
         return $this->belongsTo(CarrierConnection::class, 'planned_carrier_connection_id');
+    }
+
+    /** Entreprise de l'annuaire choisie à la saisie : la commande attend l'ouverture du compte chez elle */
+    public function plannedCarrierRequest(): BelongsTo
+    {
+        return $this->belongsTo(CarrierRequest::class, 'planned_carrier_request_id');
     }
 
     public function location(): BelongsTo

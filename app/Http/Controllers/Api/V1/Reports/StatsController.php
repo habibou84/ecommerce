@@ -28,7 +28,7 @@ class StatsController extends Controller
     public function ask(Request $request, StatsQuestion $questions, PlanLimits $limits): JsonResponse
     {
         $store = $this->currentStore();
-        if (! ($limits->plan($store)?->hasFeature('advanced_stats') ?? false)) {
+        if (! $limits->hasFeature($store, 'advanced_stats')) {
             return response()->json(['message' => 'Les statistiques avancées sont comprises dans l\'offre Pro.', 'upgrade' => true], 403);
         }
         $data = $request->validate(['question' => ['required', 'string', 'min:3', 'max:500']], [], ['question' => 'question']);
@@ -39,7 +39,7 @@ class StatsController extends Controller
     public function show(Request $request, StoreStats $stats, PlanLimits $limits): JsonResponse
     {
         $store = $this->currentStore();
-        if (! ($limits->plan($store)?->hasFeature('advanced_stats') ?? false)) {
+        if (! $limits->hasFeature($store, 'advanced_stats')) {
             return response()->json(['message' => 'Les statistiques avancées sont comprises dans l\'offre Pro.', 'upgrade' => true], 403);
         }
 

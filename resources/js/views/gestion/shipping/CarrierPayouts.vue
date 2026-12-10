@@ -4,6 +4,7 @@ import Alert from '../../../components/Alert.vue'
 import Field from '../../../components/Field.vue'
 import Modal from '../../../components/Modal.vue'
 import CashTabs from '../../../components/CashTabs.vue'
+import CarrierMoney from '../../../components/CarrierMoney.vue'
 import http, { download, errorMessage } from '../../../lib/http'
 import { formatDate, formatDateTime, money } from '../../../lib/format'
 import { PAYMENT_METHODS } from '../../../lib/orders'
@@ -12,6 +13,8 @@ const balances = ref(null)
 const payouts = ref(null)
 const open = ref(null)
 const error = ref('')
+// Solde tenu par l'entreprise et moyens de paiement chez elle (entreprise reliée par Jibiat)
+const moneyOf = ref(null)
 
 // Détail des courses à reverser d'une entreprise de livraison (chargé à l'ouverture)
 const detail = reactive({ id: null, lines: [], loading: false })
@@ -91,13 +94,13 @@ async function savePayout() {
     <!-- Ce que les entreprises de livraison doivent à la boutique -->
     <section class="space-y-3">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="text-lg font-semibold">À recevoir</h2>
-        <p v-if="balances" class="text-sm text-slate-600">Total : <strong class="text-slate-900">{{ money(balances.total) }}</strong></p>
+        <h2 class="text-lg font-semibold">Argent chez les entreprises de livraison</h2>
+        <p v-if="balances" class="text-sm text-slate-600">Total à recevoir : <strong class="text-slate-900">{{ money(balances.total) }}</strong></p>
       </div>
       <p class="text-sm text-slate-600">
-        Encaissé par l'entreprise, moins son tarif, pas encore reversé.
+        Ce que l'entreprise a encaissé pour vous, moins son tarif, et qu'elle ne vous a pas encore reversé.
       </p>
-      <p v-if="balances && !balances.data.length" class="card p-6 text-sm text-slate-500">Aucune entreprise de livraison connectée.</p>
+      <p v-if="balances && !balances.data.length" class="explain-detail card p-6">Aucune entreprise de livraison connectée.</p>
       <article v-for="c in balances?.data ?? []" :key="c.connection_id" class="card text-sm">
         <div class="flex flex-wrap items-center gap-3 px-4 py-3">
           <button class="flex flex-1 flex-wrap items-center gap-3 text-left" :disabled="!c.count" @click="toggle(c)">
@@ -110,6 +113,9 @@ async function savePayout() {
             </span>
           </button>
           <span class="font-semibold" :class="c.amount < 0 ? 'text-red-700' : ''">{{ money(c.amount) }}</span>
+        </div>
+        <div v-if="c.is_api" class="border-t border-slate-100 px-4 py-2">
+          <button class="text-sm font-medium text-emerald-800 underline" @click="moneyOf = c">Son relevé et comment elle me paie</button>
         </div>
         <div v-if="detail.id === c.connection_id" class="border-t border-slate-100">
           <p v-if="detail.loading" class="px-4 py-3 text-slate-500">Chargement…</p>
@@ -167,6 +173,10 @@ async function savePayout() {
         </table>
       </article>
     </section>
+
+    <Modal v-if="moneyOf" :title="`Mon argent chez ${moneyOf.carrier}`" @close="moneyOf = null">
+      <CarrierMoney :connection-id="moneyOf.connection_id" :carrier="moneyOf.carrier" />
+    </Modal>
 
     <Modal v-if="entry" :title="`Reversement de ${entry.carrier}`" @close="entry = null">
       <div v-if="result" class="space-y-3 text-sm">

@@ -1,9 +1,11 @@
 <?php
 
 use App\Enums\Permission;
+use App\Http\Controllers\Api\Partners\ConnectionController;
 use App\Http\Controllers\Api\Partners\PremiumCardController;
 use App\Http\Controllers\Api\V1\AccessKeyController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BagController;
 use App\Http\Controllers\Api\V1\Billing\BillingController;
 use App\Http\Controllers\Api\V1\Billing\CreditsController;
 use App\Http\Controllers\Api\V1\Catalog\BundleController;
@@ -15,18 +17,24 @@ use App\Http\Controllers\Api\V1\Catalog\ProductImageController;
 use App\Http\Controllers\Api\V1\Catalog\TagController;
 use App\Http\Controllers\Api\V1\Console\ConsoleAccessKeyController;
 use App\Http\Controllers\Api\V1\Console\ConsoleAuthController;
+use App\Http\Controllers\Api\V1\Console\ConsoleBagController;
 use App\Http\Controllers\Api\V1\Console\ConsoleController;
 use App\Http\Controllers\Api\V1\Console\ConsoleCreditsController;
 use App\Http\Controllers\Api\V1\Console\ConsoleFeaturesController;
 use App\Http\Controllers\Api\V1\Console\ConsoleHealthController;
+use App\Http\Controllers\Api\V1\Console\ConsoleHelpController;
 use App\Http\Controllers\Api\V1\Console\ConsoleMaterielController;
 use App\Http\Controllers\Api\V1\Console\ConsolePaymentsController;
+use App\Http\Controllers\Api\V1\Console\ConsolePlaceReportController;
 use App\Http\Controllers\Api\V1\Console\ConsoleReferralController;
+use App\Http\Controllers\Api\V1\Console\ConsoleSupportAgentController;
 use App\Http\Controllers\Api\V1\Console\ConsoleTeamController;
+use App\Http\Controllers\Api\V1\Console\ConsoleTodoController;
 use App\Http\Controllers\Api\V1\Console\ConsoleWhatsAppController;
 use App\Http\Controllers\Api\V1\Couriers\CashController;
 use App\Http\Controllers\Api\V1\Couriers\CourierAppController;
 use App\Http\Controllers\Api\V1\Couriers\CourierController;
+use App\Http\Controllers\Api\V1\Couriers\CourierSpaceController;
 use App\Http\Controllers\Api\V1\Couriers\PayrollController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DeviceController;
@@ -34,6 +42,7 @@ use App\Http\Controllers\Api\V1\DomainController;
 use App\Http\Controllers\Api\V1\Finance\CashOverviewController;
 use App\Http\Controllers\Api\V1\Finance\CashRegisterController;
 use App\Http\Controllers\Api\V1\Finance\RecurringExpenseController;
+use App\Http\Controllers\Api\V1\HelpController;
 use App\Http\Controllers\Api\V1\InvitationController;
 use App\Http\Controllers\Api\V1\Marketing\BoostAdsController;
 use App\Http\Controllers\Api\V1\Marketing\BoostController;
@@ -63,6 +72,7 @@ use App\Http\Controllers\Api\V1\Orders\DeliveryRatesController;
 use App\Http\Controllers\Api\V1\Orders\ExpeditionController;
 use App\Http\Controllers\Api\V1\Orders\MessageTextController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
+use App\Http\Controllers\Api\V1\Orders\OrderImportController;
 use App\Http\Controllers\Api\V1\Orders\ParcelLabelController;
 use App\Http\Controllers\Api\V1\Orders\ReturnController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
@@ -75,6 +85,8 @@ use App\Http\Controllers\Api\V1\Reports\StatsController;
 use App\Http\Controllers\Api\V1\SetupGuideController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierBalanceController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierController;
+use App\Http\Controllers\Api\V1\Shipping\CarrierMoneyController;
+use App\Http\Controllers\Api\V1\Shipping\ReturnHandoverController;
 use App\Http\Controllers\Api\V1\Shipping\ShipmentController;
 use App\Http\Controllers\Api\V1\Shipping\ShippingRuleController;
 use App\Http\Controllers\Api\V1\SignupController;
@@ -102,6 +114,9 @@ Route::prefix('partners/v1')->name('partners.')->middleware(['zone:api', 'thrott
     Route::get('premium-cards', [PremiumCardController::class, 'index'])->name('premium-cards.index');
     Route::delete('premium-cards/{code}', [PremiumCardController::class, 'destroy'])->where('code', '[A-Za-z0-9-]{1,20}')->name('premium-cards.destroy');
 });
+// Décisions des entreprises de Jibiat sur la connexion directe (contrat socle 1.12), secret de la connexion directe
+Route::post('partners/v1/connections', [ConnectionController::class, 'store'])
+    ->middleware(['zone:api', 'throttle:120,1', VerifyPartnerSignature::class.':connect'])->name('partners.connections.store');
 
 Route::prefix('v1')->name('v1.')->group(function () {
     // ── jibiat-marchand.com : création de boutique, retrouver ses boutiques ──
@@ -116,6 +131,11 @@ Route::prefix('v1')->name('v1.')->group(function () {
         // Clé d'accès d'une carte à QR code (page jibiat-marchand.com/cle/CODE)
         Route::get('access-keys/{code}', [AccessKeyController::class, 'show'])->where('code', '[A-Za-z0-9-]{1,20}')->middleware('throttle:20,1')->name('access-keys.show');
 
+        // Lien commun des livreurs : inscription (numéro vérifié) et connexion
+        Route::post('courier-space/signup', [CourierSpaceController::class, 'signup'])->middleware(['throttle:verification-start', 'throttle:login'])->name('courier-space.signup');
+        Route::post('courier-space/login', [CourierSpaceController::class, 'login'])->middleware('throttle:login')->name('courier-space.login');
+        Route::post('courier-space/logout', [CourierSpaceController::class, 'logout'])->middleware('auth:sanctum')->name('courier-space.logout');
+
         Route::post('account/login', [PlatformAccountController::class, 'login'])->middleware('throttle:login')->name('account.login');
         Route::post('account/whatsapp', [PlatformAccountController::class, 'whatsapp'])->middleware('throttle:verification-start')->name('account.whatsapp');
         Route::middleware('auth:sanctum')->group(function () {
@@ -128,9 +148,24 @@ Route::prefix('v1')->name('v1.')->group(function () {
     // ── Vérification d'un numéro (WhatsApp, code SMS en dernier recours) et mot de passe oublié : plateforme, boutiques, console ──
     // Écran du live (télé, tablette, ordinateur) : sans compte, relié à une boutique par un code à 4 chiffres
     Route::middleware('zone:platform,store')->group(function () {
+        // Communes et quartiers du profil livreur (inscription au lien commun, Mon compte de l'application)
+        Route::get('courier-space/places', [CourierSpaceController::class, 'places'])->middleware('throttle:60,1')->name('courier-space.places');
         Route::post('screens', [LiveScreenController::class, 'create'])->middleware('throttle:10,1')->name('screens.create');
         Route::get('screens/{token}', [LiveScreenController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:120,1')->middleware('cache.headers:private;no_cache;etag')->name('screens.show');
     });
+    // Espace du livreur (profil, demandes des boutiques) : au lien commun et dans l'application de chaque boutique
+    Route::middleware(['zone:platform,store', 'auth:sanctum'])->prefix('courier-space')->name('courier-space.')->group(function () {
+        Route::get('/', [CourierSpaceController::class, 'show'])->name('show');
+        Route::put('profile', [CourierSpaceController::class, 'updateProfile'])->name('profile');
+        Route::post('photo', [CourierSpaceController::class, 'savePhoto'])->middleware('throttle:20,1')->name('photo.store');
+        Route::get('photo', [CourierSpaceController::class, 'photo'])->name('photo');
+        Route::post('id-document', [CourierSpaceController::class, 'saveIdDocument'])->middleware('throttle:10,1')->name('id-document');
+        Route::post('requests/{courier}/accept', [CourierSpaceController::class, 'accept'])->whereNumber('courier')->name('requests.accept');
+        Route::post('requests/{courier}/decline', [CourierSpaceController::class, 'decline'])->whereNumber('courier')->name('requests.decline');
+        Route::post('stores/{courier}/leave', [CourierSpaceController::class, 'leave'])->whereNumber('courier')->name('stores.leave');
+        Route::post('open', [CourierSpaceController::class, 'open'])->name('open');
+    });
+
     Route::middleware('zone:platform,store,console')->group(function () {
         Route::post('password/forgot', [PasswordResetController::class, 'start'])->middleware('throttle:verification-start')->name('password.forgot');
         Route::get('verifications/{token}', [VerificationController::class, 'show'])->middleware('throttle:90,1')->name('verifications.show');
@@ -157,10 +192,15 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('account/test-email', [ConsoleAuthController::class, 'testEmail'])->middleware('throttle:verification-start')->name('account.test-email');
             Route::get('stats', [ConsoleController::class, 'stats'])->name('stats');
             Route::get('journal', [ConsoleController::class, 'journal'])->name('journal');
-            // Fonctions de la plateforme : masquées, en test (boutiques choisies) ou actives
+            // À traiter : tout ce qui attend une action de l'équipe (et les pastilles du menu)
+            Route::get('todo', [ConsoleTodoController::class, 'index'])->name('todo');
+            // Fonctions de la plateforme : masquées, en test (boutiques à qui elles sont offertes) ou actives
             Route::get('features', [ConsoleFeaturesController::class, 'index'])->name('features');
-            Route::put('features/test-stores', [ConsoleFeaturesController::class, 'testStores'])->name('features.test-stores');
             Route::put('features/{key}', [ConsoleFeaturesController::class, 'update'])->where('key', '[a-z_]+')->name('features.update');
+            Route::post('features/{key}/stores', [ConsoleFeaturesController::class, 'bulk'])->where('key', '[a-z_]+')->middleware('throttle:30,1')->name('features.bulk');
+            // Exceptions par boutique : une fonction offerte ou coupée, avec motif et date de fin
+            Route::get('stores/{store}/features', [ConsoleFeaturesController::class, 'store'])->whereNumber('store')->name('stores.features');
+            Route::put('stores/{store}/features/{key}', [ConsoleFeaturesController::class, 'decide'])->whereNumber('store')->where('key', '[a-z_]+')->name('stores.features.decide');
             // Équipe de la console, mes sessions, recherche d'utilisateurs, santé de la plateforme
             Route::get('team', [ConsoleTeamController::class, 'index'])->name('team');
             Route::post('team', [ConsoleTeamController::class, 'store'])->middleware('throttle:login')->name('team.store');
@@ -170,6 +210,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::delete('sessions/{session}', [ConsoleTeamController::class, 'closeSession'])->where('session', 'others|[a-f0-9]{64}')->name('sessions.close');
             Route::get('users', [ConsoleTeamController::class, 'users'])->middleware('throttle:60,1')->name('users');
             Route::get('health', [ConsoleHealthController::class, 'show'])->name('health');
+            // Quartiers manquants signalés par les boutiques : à ajouter à la liste commune (socle)
+            Route::get('place-reports', [ConsolePlaceReportController::class, 'index'])->name('place-reports');
+            Route::put('place-reports/{placeReport}', [ConsolePlaceReportController::class, 'update'])->whereNumber('placeReport')->name('place-reports.update');
             Route::post('health/failed-jobs/{uuid}', [ConsoleHealthController::class, 'failedJob'])->whereUuid('uuid')->name('health.failed-job');
             Route::get('stores', [ConsoleController::class, 'stores'])->name('stores');
             Route::get('whatsapp-health', [ConsoleController::class, 'whatsappHealth'])->name('whatsapp-health');
@@ -179,7 +222,6 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('stores/{store}/trial', [ConsoleController::class, 'extendTrial'])->whereNumber('store')->name('stores.trial');
             Route::post('stores/{store}/offer', [ConsoleController::class, 'offer'])->whereNumber('store')->name('stores.offer');
             Route::post('stores/{store}/support', [ConsoleController::class, 'support'])->whereNumber('store')->name('stores.support');
-            Route::put('stores/{store}/whatsapp-qr', [ConsoleController::class, 'whatsappQr'])->whereNumber('store')->name('stores.whatsapp-qr');
             Route::post('support-sessions/{session}/end', [ConsoleController::class, 'endSupport'])->whereNumber('session')->name('support.end');
             Route::post('stores/{store}/free', [ConsoleController::class, 'storeFree'])->whereNumber('store')->name('stores.free');
             Route::get('free', [ConsoleController::class, 'free'])->name('free');
@@ -204,6 +246,24 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('materiel/products/{product}/image', [ConsoleMaterielController::class, 'image'])->whereNumber('product')->name('materiel.products.image');
             Route::post('materiel/orders/{order}/status', [ConsoleMaterielController::class, 'advance'])->whereNumber('order')->name('materiel.orders.status');
             Route::post('materiel/orders/{order}/paid', [ConsoleMaterielController::class, 'paid'])->whereNumber('order')->name('materiel.orders.paid');
+            Route::get('sachets', [ConsoleBagController::class, 'index'])->name('sachets');
+            Route::put('sachets/settings', [ConsoleBagController::class, 'settings'])->name('sachets.settings');
+            Route::post('sachets/orders/{order}/status', [ConsoleBagController::class, 'advance'])->whereNumber('order')->name('sachets.orders.status');
+            Route::post('sachets/orders/{order}/paid', [ConsoleBagController::class, 'paid'])->whereNumber('order')->name('sachets.orders.paid');
+            // Centre d'aide : fiches, images, vidéo, recherches sans réponse
+            Route::get('help', [ConsoleHelpController::class, 'index'])->name('help');
+            Route::post('help', [ConsoleHelpController::class, 'store'])->name('help.store');
+            Route::post('help/defaults', [ConsoleHelpController::class, 'defaults'])->name('help.defaults');
+            Route::put('help/{article}', [ConsoleHelpController::class, 'update'])->whereNumber('article')->name('help.update');
+            Route::delete('help/{article}', [ConsoleHelpController::class, 'destroy'])->whereNumber('article')->name('help.destroy');
+            Route::post('help/{article}/image', [ConsoleHelpController::class, 'image'])->whereNumber('article')->name('help.image');
+            Route::delete('help/{article}/images/{index}', [ConsoleHelpController::class, 'removeImage'])->whereNumber(['article', 'index'])->name('help.image.remove');
+            Route::post('help/{article}/video', [ConsoleHelpController::class, 'video'])->whereNumber('article')->name('help.video');
+            Route::delete('help/{article}/video', [ConsoleHelpController::class, 'removeVideo'])->whereNumber('article')->name('help.video.remove');
+            Route::delete('help/misses/{miss}', [ConsoleHelpController::class, 'dismissMiss'])->whereNumber('miss')->name('help.misses.dismiss');
+            // Assistant du support sur WhatsApp : activation, plafond de coût, suivi
+            Route::get('support-agent', [ConsoleSupportAgentController::class, 'show'])->name('support-agent');
+            Route::put('support-agent', [ConsoleSupportAgentController::class, 'update'])->name('support-agent.update');
             Route::put('plans/{plan}', [ConsoleController::class, 'updatePlan'])->whereNumber('plan')->name('plans.update');
             Route::get('invoices', [ConsoleController::class, 'invoices'])->name('invoices');
             Route::get('ai-usage', [ConsoleController::class, 'aiUsage'])->name('ai-usage');
@@ -290,7 +350,12 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('dashboard', DashboardController::class)->name('dashboard');
             // Guide de démarrage pas à pas (étapes selon le rôle de chacun)
             Route::get('setup-guide', [SetupGuideController::class, 'show'])->name('setup-guide.show');
+            Route::post('setup-guide/welcome', [SetupGuideController::class, 'finishWelcome'])->name('setup-guide.welcome');
             Route::put('setup-guide/{step}', [SetupGuideController::class, 'skip'])->where('step', '[a-z_]+')->name('setup-guide.skip');
+            // Centre d'aide : fiches, recherche, avis
+            Route::get('help', [HelpController::class, 'index'])->middleware('throttle:60,1')->name('help');
+            Route::get('help/{slug}', [HelpController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('help.show');
+            Route::post('help/{slug}/vote', [HelpController::class, 'vote'])->where('slug', '[a-z0-9-]+')->name('help.vote');
             // La boutique met fin à un accès du support de la plateforme
             Route::post('support-sessions/{session}/end', SupportSessionController::class)->whereNumber('session')
                 ->middleware('permission:'.Permission::TeamManage->value)->name('support.end');
@@ -331,6 +396,15 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('orders', [MaterielController::class, 'store'])->middleware('throttle:10,1')->name('orders.store');
                 Route::post('orders/{order}/paid', [MaterielController::class, 'claim'])->whereNumber('order')->middleware('throttle:10,1')->name('orders.paid');
                 Route::post('orders/{order}/cancel', [MaterielController::class, 'cancel'])->whereNumber('order')->name('orders.cancel');
+            });
+            // ── Sachets personnalisés (logo et nom de l'entreprise), commandés à la plateforme ──
+            Route::middleware('permission:'.Permission::BillingManage->value)->prefix('sachets')->name('sachets.')->group(function () {
+                Route::get('/', [BagController::class, 'index'])->name('index');
+                Route::post('logo', [BagController::class, 'logo'])->middleware('throttle:20,1')->name('logo');
+                Route::post('quote', [BagController::class, 'quote'])->middleware('throttle:60,1')->name('quote');
+                Route::post('orders', [BagController::class, 'store'])->middleware('throttle:10,1')->name('orders.store');
+                Route::post('orders/{order}/paid', [BagController::class, 'claim'])->whereNumber('order')->middleware('throttle:10,1')->name('orders.paid');
+                Route::post('orders/{order}/cancel', [BagController::class, 'cancel'])->whereNumber('order')->name('orders.cancel');
             });
             Route::get('stats', [StatsController::class, 'show'])->middleware('permission:'.Permission::FinanceView->value)->name('stats');
             Route::post('stats/ask', [StatsController::class, 'ask'])->middleware(['permission:'.Permission::FinanceView->value, 'throttle:30,1'])->name('stats.ask');
@@ -392,11 +466,16 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('orders/{order}/parcel-labels', [ParcelLabelController::class, 'attach'])->whereNumber('order')->middleware('throttle:60,1')->name('orders.parcel-labels.attach');
                 Route::delete('orders/{order}/parcel-labels/{label}', [ParcelLabelController::class, 'detach'])->whereNumber(['order', 'label'])->name('orders.parcel-labels.detach');
                 Route::post('parcel-labels/batches', [ParcelLabelController::class, 'batch'])->middleware('throttle:10,1')->name('parcel-labels.batches');
+                // Courses sans catalogue : une course rapide, ou un fichier CSV ou Excel (aperçu puis création)
+                Route::post('orders/quick', [OrderImportController::class, 'quick'])->middleware('throttle:60,1')->name('orders.quick');
+                Route::get('orders/import/template', [OrderImportController::class, 'template'])->name('orders.import.template');
+                Route::post('orders/import', [OrderImportController::class, 'store'])->middleware('throttle:20,1')->name('orders.import');
                 Route::post('orders/parse', [OrderController::class, 'parse'])->name('orders.parse');
                 Route::post('orders/draft', [OrderController::class, 'draft'])->middleware('throttle:30,1')->name('orders.draft');
                 // Saisie : qui peut livrer ce quartier et à quel prix, zones et tarifs d'une entreprise de livraison
                 Route::post('orders/delivery-options', DeliveryOptionsController::class)->name('orders.delivery-options');
                 Route::get('orders/delivery-options/places', [DeliveryOptionsController::class, 'places'])->name('orders.delivery-options.places');
+                Route::get('orders/delivery-options/cities', [DeliveryOptionsController::class, 'cities'])->name('orders.delivery-options.cities');
                 Route::get('orders/delivery-options/carriers/{carrier}', [DeliveryOptionsController::class, 'tariffs'])->whereNumber('carrier')->name('orders.delivery-options.tariffs');
                 Route::post('orders/{order}/status', [OrderController::class, 'transition'])->whereNumber('order')->name('orders.status');
                 Route::post('orders/{order}/payments', [OrderController::class, 'payment'])->whereNumber('order')->name('orders.payments');
@@ -406,7 +485,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 // Expédition vers une autre ville : dépôt à la gare, colis récupéré
                 Route::post('orders/{order}/expedition', [ExpeditionController::class, 'store'])->whereNumber('order')->name('orders.expedition');
                 Route::post('orders/{order}/expedition/collected', [ExpeditionController::class, 'collected'])->whereNumber('order')->name('orders.expedition.collected');
-                Route::post('places', [DeliveryController::class, 'addPlace'])->name('places.store');
+                // Quartier manquant : signalé à la plateforme (le référentiel est commun, plus d'ajout libre)
+                Route::post('places/reports', [DeliveryController::class, 'reportPlace'])->middleware('throttle:20,1')->name('places.reports.store');
                 // Prix tapé dans une commande, retenu pour la suite (commune, quartier, expéditions)
                 Route::post('delivery-rates/remember', [DeliveryRatesController::class, 'remember'])->name('delivery-rates.remember');
                 Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
@@ -432,11 +512,16 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('conversations/unread', [ConversationController::class, 'unread'])->name('conversations.unread');
                 Route::get('conversations/{conversation}', [ConversationController::class, 'show'])->whereNumber('conversation')->name('conversations.show');
                 Route::get('conversations/{conversation}/messages', [ConversationController::class, 'older'])->whereNumber('conversation')->name('conversations.older');
+                Route::get('conversations/{conversation}/messages/{message}/photo', [ConversationController::class, 'photo'])->whereNumber(['conversation', 'message'])->middleware('throttle:120,1')->name('conversations.photo');
                 Route::post('conversations/{conversation}/messages', [ConversationController::class, 'reply'])->whereNumber('conversation')->name('conversations.reply');
+                Route::post('conversations/{conversation}/recap', [ConversationController::class, 'recap'])->whereNumber('conversation')->middleware('throttle:20,1')->name('conversations.recap');
+                Route::post('conversations/{conversation}/recap/confirm', [ConversationController::class, 'confirmRecap'])->whereNumber('conversation')->middleware('throttle:20,1')->name('conversations.recap.confirm');
                 Route::post('conversations/{conversation}/suggest', [ConversationController::class, 'suggest'])->whereNumber('conversation')->middleware('throttle:30,1')->name('conversations.suggest');
             });
             Route::middleware('permission:'.Permission::CustomersView->value)->group(function () {
                 Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
+                Route::get('customers/summary', [CustomerController::class, 'summary'])->name('customers.summary');
+                Route::get('customers/{customer}/relaunch', [CustomerController::class, 'relaunch'])->whereNumber('customer')->name('customers.relaunch');
                 Route::get('customers/{customer}', [CustomerController::class, 'show'])->whereNumber('customer')->name('customers.show');
                 Route::get('customers/elsewhere', [CustomerController::class, 'elsewhere'])->name('customers.elsewhere');
             });
@@ -449,6 +534,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('carriers/directory', [CarrierController::class, 'directory'])->name('carriers.directory');
                 Route::post('carriers/connect/start', [CarrierController::class, 'connectStart'])->middleware('throttle:20,1')->name('carriers.connect.start');
                 Route::post('carriers/connect/finish', [CarrierController::class, 'connectFinish'])->middleware('throttle:10,1')->name('carriers.connect.finish');
+                Route::post('carriers/connect/direct', [CarrierController::class, 'connectDirect'])->middleware('throttle:20,1')->name('carriers.connect.direct');
+                Route::post('carriers/requests/{carrierRequest}/refresh', [CarrierController::class, 'refreshRequest'])->whereNumber('carrierRequest')->middleware('throttle:20,1')->name('carriers.requests.refresh');
+                Route::delete('carriers/requests/{carrierRequest}', [CarrierController::class, 'cancelRequest'])->whereNumber('carrierRequest')->name('carriers.requests.cancel');
                 Route::post('carriers/manual', [CarrierController::class, 'connectManual'])->name('carriers.manual');
                 Route::patch('carriers/{carrier}', [CarrierController::class, 'update'])->whereNumber('carrier')->name('carriers.update');
                 Route::delete('carriers/{carrier}', [CarrierController::class, 'destroy'])->whereNumber('carrier')->name('carriers.destroy');
@@ -459,22 +547,38 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::patch('carrier-zones/{zone}', [CarrierController::class, 'updateZone'])->whereNumber('zone')->name('carrier-zones.update');
                 Route::delete('carrier-zones/{zone}', [CarrierController::class, 'destroyZone'])->whereNumber('zone')->name('carrier-zones.destroy');
                 Route::post('carriers/{carrier}/sync', [CarrierController::class, 'sync'])->whereNumber('carrier')->middleware('throttle:10,1')->name('carriers.sync');
+                Route::get('carriers/{carrier}/report', [CarrierController::class, 'report'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.report');
+                Route::get('carriers/{carrier}/company-settings', [CarrierController::class, 'companySettings'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.company-settings');
+                Route::put('carriers/{carrier}/pickup-location', [CarrierController::class, 'savePickupLocation'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.pickup-location');
+                Route::put('carriers/{carrier}/report-schedule', [CarrierController::class, 'saveReportSchedule'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.report-schedule');
                 Route::get('carriers/{carrier}/stock', [CarrierController::class, 'stock'])->whereNumber('carrier')->middleware('throttle:10,1')->name('carriers.stock');
                 Route::post('carriers/{carrier}/hubs', [CarrierController::class, 'linkHub'])->whereNumber('carrier')->name('carriers.hubs');
+                Route::post('carriers/{carrier}/stock/products', [CarrierController::class, 'declareProduct'])->whereNumber('carrier')->middleware('throttle:60,1')->name('carriers.stock.products');
+                Route::get('carriers/{carrier}/stock/movements', [CarrierController::class, 'stockMovements'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.stock.movements');
                 Route::get('carrier-payouts', [CarrierController::class, 'payouts'])->name('carriers.payouts');
                 Route::get('carrier-balances', [CarrierBalanceController::class, 'index'])->name('carriers.balances');
                 Route::get('carrier-balances/{carrier}', [CarrierBalanceController::class, 'show'])->whereNumber('carrier')->name('carriers.balances.show');
                 Route::get('carrier-balances/{carrier}/export', [CarrierBalanceController::class, 'export'])->whereNumber('carrier')->name('carriers.balances.export');
                 Route::post('carriers/{carrier}/payouts', [CarrierBalanceController::class, 'storePayout'])->whereNumber('carrier')->name('carriers.payouts.store');
+                // Contrat 1.16 : solde tenu par l'entreprise de livraison et moyens de paiement du marchand chez elle
+                Route::controller(CarrierMoneyController::class)->middleware('throttle:30,1')->group(function () {
+                    Route::get('carriers/{carrier}/money', 'show')->whereNumber('carrier')->name('carriers.money');
+                    Route::post('carriers/{carrier}/payment-methods', 'store')->whereNumber('carrier')->name('carriers.payment-methods.store');
+                    Route::patch('carriers/{carrier}/payment-methods/{method}', 'update')->whereNumber(['carrier', 'method'])->name('carriers.payment-methods.update');
+                    Route::delete('carriers/{carrier}/payment-methods/{method}', 'destroy')->whereNumber(['carrier', 'method'])->name('carriers.payment-methods.destroy');
+                    Route::post('carriers/{carrier}/payment-methods/{method}/preferred', 'prefer')->whereNumber(['carrier', 'method'])->name('carriers.payment-methods.prefer');
+                });
             });
             Route::middleware('permission:'.Permission::ShipmentsManage->value)->group(function () {
                 Route::get('carriers/active', [CarrierController::class, 'index'])->name('carriers.active');
                 Route::get('shipments', [ShipmentController::class, 'index'])->name('shipments.index');
                 Route::get('orders/{order}/shipping-quotes', [ShipmentController::class, 'quotes'])->whereNumber('order')->name('shipments.quotes');
+                Route::get('orders/{order}/returning-parcels', [ShipmentController::class, 'returningParcels'])->whereNumber('order')->middleware('throttle:60,1')->name('shipments.returning-parcels');
                 Route::post('orders/{order}/shipments', [ShipmentController::class, 'store'])->whereNumber('order')->name('shipments.store');
                 Route::post('shipments/{shipment}/cancel', [ShipmentController::class, 'cancel'])->whereNumber('shipment')->name('shipments.cancel');
                 // Actions sur la course chez l'entreprise de livraison (Delivery App)
                 Route::patch('shipments/{shipment}/carrier', [ShipmentController::class, 'updateAtCarrier'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.carrier-update');
+                Route::post('shipments/{shipment}/carrier-preview', [ShipmentController::class, 'previewAtCarrier'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.carrier-preview');
                 Route::post('shipments/{shipment}/decision', [ShipmentController::class, 'decide'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.decision');
                 Route::post('shipments/{shipment}/reschedule', [ShipmentController::class, 'reschedule'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.reschedule');
                 Route::post('shipments/{shipment}/return-request', [ShipmentController::class, 'requestReturn'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.return-request');
@@ -485,7 +589,12 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('shipments/{shipment}/message', [ShipmentController::class, 'message'])->whereNumber('shipment')->name('shipments.message');
                 Route::post('shipments/{shipment}/assign', [ShipmentController::class, 'assign'])->whereNumber('shipment')->name('shipments.assign');
                 Route::get('shipments/{shipment}/proof', [ShipmentController::class, 'proof'])->whereNumber('shipment')->name('shipments.proof');
+                Route::post('shipments/carrier-labels', [ShipmentController::class, 'carrierLabels'])->middleware('throttle:30,1')->name('shipments.carrier-labels');
                 Route::get('shipments/{shipment}/label', [ShipmentController::class, 'label'])->whereNumber('shipment')->name('shipments.label');
+                // Contrat 1.14 : colis retournés rapportés par un livreur de Jibiat, à confirmer
+                Route::get('return-handovers', [ReturnHandoverController::class, 'index'])->middleware('throttle:30,1')->name('return-handovers.index');
+                Route::post('return-handovers/{handover}/confirm', [ReturnHandoverController::class, 'confirm'])->whereNumber('handover')->middleware('throttle:30,1')->name('return-handovers.confirm');
+                Route::post('return-handovers/{handover}/dispute', [ReturnHandoverController::class, 'dispute'])->whereNumber('handover')->middleware('throttle:30,1')->name('return-handovers.dispute');
                 Route::get('shipping-rules', [ShippingRuleController::class, 'index'])->name('shipping-rules.index');
                 Route::post('shipping-rules', [ShippingRuleController::class, 'store'])->name('shipping-rules.store');
                 Route::put('shipping-rules/{rule}', [ShippingRuleController::class, 'update'])->whereNumber('rule')->name('shipping-rules.update');
@@ -510,6 +619,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('simulator', [PaymentSettingsController::class, 'simulator'])->name('simulator');
                 Route::get('report', [PaymentSettingsController::class, 'report'])->name('report');
             });
+            Route::post('orders/{order}/new-date-message', [OrderController::class, 'newDateMessage'])->whereNumber('order')
+                ->middleware(['permission:'.Permission::OrdersManage->value, 'throttle:30,1'])->name('orders.new-date-message');
             Route::post('orders/{order}/payment-links', [OrderPaymentController::class, 'link'])->whereNumber('order')
                 ->middleware(['permission:'.Permission::OrdersManage->value, 'feature:online_payment'])->name('orders.payment-links');
             Route::post('orders/{order}/refunds', [OrderPaymentController::class, 'refund'])->whereNumber('order')
@@ -532,6 +643,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
                     Route::get('marketing/boosts', [BoostAdsController::class, 'index'])->name('boosts.index');
                     Route::post('marketing/boosts', [BoostAdsController::class, 'store'])->middleware('throttle:10,1')->name('boosts.store');
                     Route::post('marketing/boosts/{boost}/action', [BoostAdsController::class, 'action'])->whereNumber('boost')->middleware('throttle:20,1')->name('boosts.action');
+                    Route::delete('marketing/boosts/failed', [BoostAdsController::class, 'clearFailed'])->middleware('throttle:20,1')->name('boosts.clear-failed');
+                    Route::delete('marketing/boosts/{boost}', [BoostAdsController::class, 'destroy'])->whereNumber('boost')->middleware('throttle:20,1')->name('boosts.destroy');
                 });
                 Route::get('marketing/tracking', [TrackingController::class, 'show'])->name('tracking.show');
                 Route::put('marketing/tracking', [TrackingController::class, 'update'])->name('tracking.update');
@@ -593,6 +706,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('whatsapp/sales', [WhatsAppSalesController::class, 'show'])->name('whatsapp.sales.show');
                 Route::put('whatsapp/sales', [WhatsAppSalesController::class, 'update'])->name('whatsapp.sales.update');
                 Route::put('whatsapp/models', [WhatsAppSalesController::class, 'models'])->name('whatsapp.models.update');
+                Route::put('whatsapp/recap', [WhatsAppSalesController::class, 'recap'])->name('whatsapp.recap.update');
+                Route::put('whatsapp/cart-flow', [WhatsAppSalesController::class, 'cartFlow'])->name('whatsapp.cart-flow.update');
+                Route::put('whatsapp/catalog/visible', [WhatsAppSalesController::class, 'catalogVisible'])->middleware('throttle:10,1')->name('whatsapp.catalog.visible');
                 // Connexion WhatsApp depuis l'application installée : la fenêtre Facebook dépose son résultat ici
                 Route::post('whatsapp/connect-session', [WhatsAppConnectSessionController::class, 'register'])->middleware('throttle:20,1')->name('whatsapp.connect-session.register');
                 Route::get('whatsapp/connect-session/{key}', [WhatsAppConnectSessionController::class, 'show'])->where('key', '[A-Za-z0-9]{32,64}')->middleware('throttle:120,1')->name('whatsapp.connect-session.show');
@@ -648,6 +764,12 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('couriers', [CourierController::class, 'store'])->name('couriers.store');
                 Route::patch('couriers/settings', [CourierController::class, 'settings'])->name('couriers.settings');
                 Route::patch('couriers/{courier}', [CourierController::class, 'update'])->whereNumber('courier')->name('couriers.update');
+                // Annuaire des livreurs inscrits au lien commun, demande, retrait de la demande, pièce d'identité
+                Route::get('couriers/directory', [CourierController::class, 'directory'])->name('couriers.directory');
+                Route::post('couriers/directory/{profile}/request', [CourierController::class, 'requestFromDirectory'])->whereNumber('profile')->middleware('throttle:30,1')->name('couriers.directory.request');
+                Route::post('couriers/{courier}/cancel-request', [CourierController::class, 'cancelRequest'])->whereNumber('courier')->name('couriers.cancel-request');
+                Route::get('couriers/{courier}/id-document', [CourierController::class, 'idDocument'])->whereNumber('courier')->name('couriers.id-document');
+                Route::get('courier-profiles/{profile}/photo', [CourierController::class, 'profilePhoto'])->whereNumber('profile')->name('courier-profiles.photo');
                 Route::post('couriers/{courier}/invitation', [CourierController::class, 'reinvite'])->whereNumber('courier')->name('couriers.reinvite');
                 // Lien d'accès sans mot de passe à envoyer sur WhatsApp, et coupure de l'accès
                 Route::post('couriers/{courier}/access-link', [CourierController::class, 'accessLink'])->whereNumber('courier')->middleware('throttle:30,1')->name('couriers.access-link');
@@ -679,6 +801,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('missions', [CourierAppController::class, 'missions'])->name('missions');
                 Route::get('missions/{shipment}', [CourierAppController::class, 'show'])->whereNumber('shipment')->name('missions.show');
                 Route::post('missions/{shipment}/door-payment', [CourierAppController::class, 'doorPayment'])->whereNumber('shipment')->middleware('throttle:20,1')->name('missions.door-payment');
+                Route::post('missions/{shipment}/position', [CourierAppController::class, 'savePosition'])->whereNumber('shipment')->middleware('throttle:20,1')->name('missions.position');
                 Route::post('missions/{shipment}/accept', [CourierAppController::class, 'accept'])->whereNumber('shipment')->name('missions.accept');
                 Route::post('missions/{shipment}/decline', [CourierAppController::class, 'decline'])->whereNumber('shipment')->middleware('throttle:20,1')->name('missions.decline');
                 Route::post('missions/{shipment}/steps', [CourierAppController::class, 'step'])->whereNumber('shipment')->middleware('throttle:60,1')->name('missions.step');
@@ -719,6 +842,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::put('delivery-zones/{zone}', [DeliveryController::class, 'updateZone'])->whereNumber('zone')->name('zones.update');
                 Route::delete('delivery-zones/{zone}', [DeliveryController::class, 'destroyZone'])->whereNumber('zone')->name('zones.destroy');
                 Route::put('delivery-rates', [DeliveryRatesController::class, 'update'])->name('delivery-rates.update');
+                Route::post('delivery-rates/checked', [DeliveryRatesController::class, 'confirm'])->name('delivery-rates.checked');
                 Route::delete('delivery-rates/places/{place}', [DeliveryRatesController::class, 'forget'])->whereNumber('place')->name('delivery-rates.forget');
             });
 

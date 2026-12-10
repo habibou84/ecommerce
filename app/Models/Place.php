@@ -8,16 +8,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Lieu du référentiel commun (ville › commune › quartier). store_id renseigné : lieu ajouté par une boutique,
- * visible d'elle seule.
+ * Lieu du référentiel commun (ville › commune › quartier), copié de la liste du socle. store_id renseigné : ancien lieu
+ * ajouté par une boutique, gardé sur ses anciennes commandes mais plus proposé (un quartier manquant se signale).
  */
 class Place extends Model
 {
-    protected $fillable = ['country', 'parent_id', 'type', 'name', 'slug', 'code', 'aliases', 'latitude', 'longitude', 'store_id', 'is_active'];
+    protected $fillable = ['country', 'parent_id', 'type', 'name', 'slug', 'code', 'aliases', 'latitude', 'longitude', 'located_at', 'store_id', 'is_active'];
 
     protected function casts(): array
     {
-        return ['aliases' => 'array', 'is_active' => 'boolean'];
+        return ['aliases' => 'array', 'is_active' => 'boolean', 'latitude' => 'float', 'longitude' => 'float', 'located_at' => 'datetime'];
     }
 
     public function parent(): BelongsTo
@@ -31,11 +31,11 @@ class Place extends Model
     }
 
     /**
-     * Lieux communs et lieux propres à la boutique.
+     * Lieux proposés à la boutique : ceux du référentiel commun seulement (les mêmes que chez Jibiat).
      */
     public function scopeVisibleTo(Builder $query, int $storeId): Builder
     {
-        return $query->where('is_active', true)->where(fn ($q) => $q->whereNull('store_id')->orWhere('store_id', $storeId));
+        return $query->where('is_active', true)->whereNull('store_id');
     }
 
     /**
@@ -51,6 +51,16 @@ class Place extends Model
         }
 
         return null;
+    }
+
+    /**
+     * Le lieu et ceux qui le contiennent : quartier, commune, ville (du plus précis au plus large).
+     *
+     * @return list<int>
+     */
+    public function lineageIds(): array
+    {
+        return array_values(array_filter([$this->id, $this->parent_id, $this->parent?->parent_id]));
     }
 
     /**
