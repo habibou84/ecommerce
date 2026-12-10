@@ -72,6 +72,7 @@ use App\Http\Controllers\Api\V1\Orders\DeliveryRatesController;
 use App\Http\Controllers\Api\V1\Orders\ExpeditionController;
 use App\Http\Controllers\Api\V1\Orders\MessageTextController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
+use App\Http\Controllers\Api\V1\Orders\OrderImportController;
 use App\Http\Controllers\Api\V1\Orders\ParcelLabelController;
 use App\Http\Controllers\Api\V1\Orders\ReturnController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
@@ -465,6 +466,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('orders/{order}/parcel-labels', [ParcelLabelController::class, 'attach'])->whereNumber('order')->middleware('throttle:60,1')->name('orders.parcel-labels.attach');
                 Route::delete('orders/{order}/parcel-labels/{label}', [ParcelLabelController::class, 'detach'])->whereNumber(['order', 'label'])->name('orders.parcel-labels.detach');
                 Route::post('parcel-labels/batches', [ParcelLabelController::class, 'batch'])->middleware('throttle:10,1')->name('parcel-labels.batches');
+                // Courses sans catalogue : une course rapide, ou un fichier CSV ou Excel (aperçu puis création)
+                Route::post('orders/quick', [OrderImportController::class, 'quick'])->middleware('throttle:60,1')->name('orders.quick');
+                Route::get('orders/import/template', [OrderImportController::class, 'template'])->name('orders.import.template');
+                Route::post('orders/import', [OrderImportController::class, 'store'])->middleware('throttle:20,1')->name('orders.import');
                 Route::post('orders/parse', [OrderController::class, 'parse'])->name('orders.parse');
                 Route::post('orders/draft', [OrderController::class, 'draft'])->middleware('throttle:30,1')->name('orders.draft');
                 // Saisie : qui peut livrer ce quartier et à quel prix, zones et tarifs d'une entreprise de livraison
