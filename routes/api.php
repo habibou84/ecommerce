@@ -542,6 +542,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::patch('carrier-zones/{zone}', [CarrierController::class, 'updateZone'])->whereNumber('zone')->name('carrier-zones.update');
                 Route::delete('carrier-zones/{zone}', [CarrierController::class, 'destroyZone'])->whereNumber('zone')->name('carrier-zones.destroy');
                 Route::post('carriers/{carrier}/sync', [CarrierController::class, 'sync'])->whereNumber('carrier')->middleware('throttle:10,1')->name('carriers.sync');
+                Route::get('carriers/{carrier}/report', [CarrierController::class, 'report'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.report');
                 Route::get('carriers/{carrier}/stock', [CarrierController::class, 'stock'])->whereNumber('carrier')->middleware('throttle:10,1')->name('carriers.stock');
                 Route::post('carriers/{carrier}/hubs', [CarrierController::class, 'linkHub'])->whereNumber('carrier')->name('carriers.hubs');
                 Route::post('carriers/{carrier}/stock/products', [CarrierController::class, 'declareProduct'])->whereNumber('carrier')->middleware('throttle:60,1')->name('carriers.stock.products');
