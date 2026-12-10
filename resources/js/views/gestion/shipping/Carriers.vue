@@ -266,13 +266,31 @@ async function saveZones() {
   }
 }
 
+// Derniers mouvements chez l'entreprise (null : elle ne les donne pas) et déclaration d'une variante avant dépôt
+const movements = ref(null)
+const declaring = ref(null)
+async function declare(v) {
+  declaring.value = v.variant_id
+  error.value = ''
+  try {
+    await http.post(`/carriers/${current.value.id}/stock/products`, { variant_id: v.variant_id })
+    await openStock(current.value)
+  } catch (e) {
+    error.value = errorMessage(e)
+  } finally {
+    declaring.value = null
+  }
+}
+
 async function openStock(carrier) {
   current.value = carrier
   stock.value = null
+  movements.value = null
   error.value = ''
   modal.value = 'stock'
   try {
     stock.value = (await http.get(`/carriers/${carrier.id}/stock`)).data.data
+    http.get(`/carriers/${carrier.id}/stock/movements`).then(({ data }) => { movements.value = data.supported ? data.data : null }).catch(() => { movements.value = null })
   } catch (e) {
     error.value = errorMessage(e)
   }
@@ -496,12 +514,34 @@ const copy = (text) => navigator.clipboard?.writeText(text)
             <tr v-for="p in stock.products" :key="p.remote_id">
               <td class="py-1.5">{{ p.name }} <span class="text-slate-400">{{ p.sku }}</span></td>
               <td>{{ p.variant_label ?? '—' }}</td>
-              <td class="text-right">{{ p.remote_on_hand }}</td>
+              <td class="text-right">{{ p.remote_on_hand }} <span v-if="p.is_low" class="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-900">bas</span></td>
               <td class="text-right" :class="{ 'font-semibold text-amber-800': p.difference }">{{ p.local_on_hand ?? '—' }}</td>
             </tr>
           </tbody>
         </table>
         <p class="explain-detail mt-3">Le stock de l'entreprise fait foi : corrigez un écart par un ajustement sur l'emplacement de l'entrepôt.</p>
+        <template v-if="stock.to_declare?.length">
+          <h4 class="mb-1 mt-4 text-sm font-semibold">À déclarer avant un dépôt</h4>
+          <p class="explain-detail mb-2">L'entreprise ne connaît pas encore ces références. Déclarez-les, puis déposez la marchandise.</p>
+          <ul class="space-y-2 text-sm">
+            <li v-for="v in stock.to_declare" :key="v.variant_id" class="flex items-center gap-3">
+              <span class="min-w-0 flex-1 truncate">{{ v.label }} <span class="text-slate-400">{{ v.sku }}</span></span>
+              <button class="btn-secondary px-2 py-1" :disabled="declaring === v.variant_id" @click="declare(v)">{{ declaring === v.variant_id ? 'Envoi…' : 'Déclarer' }}</button>
+            </li>
+          </ul>
+        </template>
+        <template v-if="movements?.length">
+          <h4 class="mb-2 mt-4 text-sm font-semibold">Derniers mouvements chez l'entreprise</h4>
+          <ul class="divide-y divide-slate-100 text-sm">
+            <li v-for="m in movements" :key="m.id" class="flex items-center gap-3 py-1.5">
+              <span class="min-w-0 flex-1">
+                <span class="block truncate">{{ m.type_label }} · {{ m.product }}</span>
+                <span class="block truncate text-xs text-slate-500">{{ [m.location, m.tracking_code, m.note].filter(Boolean).join(' · ') }}</span>
+              </span>
+              <span v-if="m.change" class="font-semibold" :class="m.change > 0 ? 'text-emerald-700' : 'text-slate-700'">{{ m.change > 0 ? '+' : '' }}{{ m.change }}</span>
+            </li>
+          </ul>
+        </template>
       </template>
     </Modal>
   </div>

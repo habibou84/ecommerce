@@ -544,6 +544,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('carriers/{carrier}/sync', [CarrierController::class, 'sync'])->whereNumber('carrier')->middleware('throttle:10,1')->name('carriers.sync');
                 Route::get('carriers/{carrier}/stock', [CarrierController::class, 'stock'])->whereNumber('carrier')->middleware('throttle:10,1')->name('carriers.stock');
                 Route::post('carriers/{carrier}/hubs', [CarrierController::class, 'linkHub'])->whereNumber('carrier')->name('carriers.hubs');
+                Route::post('carriers/{carrier}/stock/products', [CarrierController::class, 'declareProduct'])->whereNumber('carrier')->middleware('throttle:60,1')->name('carriers.stock.products');
+                Route::get('carriers/{carrier}/stock/movements', [CarrierController::class, 'stockMovements'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.stock.movements');
                 Route::get('carrier-payouts', [CarrierController::class, 'payouts'])->name('carriers.payouts');
                 Route::get('carrier-balances', [CarrierBalanceController::class, 'index'])->name('carriers.balances');
                 Route::get('carrier-balances/{carrier}', [CarrierBalanceController::class, 'show'])->whereNumber('carrier')->name('carriers.balances.show');
