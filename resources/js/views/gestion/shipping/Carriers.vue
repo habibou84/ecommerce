@@ -446,7 +446,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
           <button type="button" class="flex min-h-16 w-full items-center gap-3 px-3.5 py-2.5 text-left" :aria-expanded="openCarrier === c.id" @click="openCarrier = openCarrier === c.id ? null : c.id">
             <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-700 font-bold text-white" aria-hidden="true">{{ c.name.slice(0, 1).toUpperCase() }}</span>
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-[15px] font-semibold">{{ c.name }}</span>
+              <span class="block truncate text-sm font-semibold">{{ c.name }}</span>
               <span class="block truncate text-xs text-slate-500">
                 <span class="mr-1.5 inline-block h-2 w-2 rounded-full" :class="needsAttention(c) ? 'bg-amber-600' : 'bg-emerald-600'" aria-hidden="true"></span>
                 <span class="font-semibold" :class="needsAttention(c) ? 'text-amber-800' : 'text-emerald-800'">{{ needsAttention(c) ? 'À compléter' : 'Connectée' }}</span>
@@ -533,7 +533,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
               <img v-if="d.logo_url" :src="d.logo_url" alt="" class="h-10 w-10 shrink-0 rounded-lg object-contain">
               <span v-else class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-700 font-bold text-white" aria-hidden="true">{{ d.name.slice(0, 1).toUpperCase() }}</span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-[15px] font-semibold">{{ d.name }}</span>
+                <span class="block truncate text-sm font-semibold">{{ d.name }}</span>
                 <span class="block truncate text-xs text-slate-500">{{ d.cities.join(', ') || 'Côte d\'Ivoire' }}<template v-if="d.ships_inland"> · vers l'intérieur</template></span>
                 <span class="block text-xs font-medium">{{ shortStats(d) }}</span>
               </span>
