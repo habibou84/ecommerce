@@ -9,8 +9,10 @@ use App\Models\Courier;
 use App\Models\Order;
 use App\Models\Shipment;
 use App\Models\StockLocation;
+use App\Services\Shipping\CarrierConnections;
 use App\Services\Shipping\CarrierException;
 use App\Services\Shipping\DeliveryAdvisor;
+use App\Services\Shipping\Drivers\DeliveryAppDriver;
 use App\Services\Shipping\ShipmentDesk;
 use App\Services\Shipping\ShipmentPresenter;
 use Illuminate\Http\JsonResponse;
@@ -141,6 +143,38 @@ class ShipmentController extends Controller
         }
 
         return redirect()->away($model->proof_photo_url);
+    }
+
+    /**
+     * Étiquettes des entreprises de livraison pour plusieurs commandes : une page à imprimer par entreprise.
+     * Les commandes sans course chez une entreprise connectée sont comptées dans « skipped ».
+     */
+    public function carrierLabels(Request $request, CarrierConnections $connections): JsonResponse
+    {
+        $data = $request->validate(['order_ids' => ['required', 'array', 'min:1', 'max:100'], 'order_ids.*' => ['integer']]);
+        $ids = array_values(array_unique($data['order_ids']));
+
+        // La dernière course de chaque commande, dans l'ordre demandé
+        $shipments = Shipment::with('connection')->whereIn('order_id', $ids)->orderBy('id')->get()->keyBy('order_id');
+        $byCarrier = collect($ids)->map(fn (int $id) => $shipments->get($id))
+            ->filter(fn (?Shipment $s) => $s?->carrier_tracking_code && $s->connection && $connections->driver($s->connection) instanceof DeliveryAppDriver)
+            ->groupBy('carrier_connection_id');
+
+        $links = [];
+        $missing = 0;
+        foreach ($byCarrier as $group) {
+            $connection = $group->first()->connection;
+            $batch = $connections->driver($connection)->labelBatch($connection, $group->pluck('carrier_tracking_code')->all());
+            $missing += $batch === null ? $group->count() : count($batch['missing']);
+            if ($batch !== null && $batch['url']) {
+                $links[] = ['carrier' => $connection->name, 'url' => $batch['url'], 'count' => $batch['count']];
+            }
+        }
+
+        return response()->json(['data' => [
+            'links' => $links,
+            'skipped' => count($ids) - $byCarrier->flatten(1)->count() + $missing,
+        ]]);
     }
 
     /**
