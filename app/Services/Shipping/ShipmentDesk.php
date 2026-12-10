@@ -140,7 +140,36 @@ class ShipmentDesk
     }
 
     /**
-     * @param  array{origin_location_id?: ?int, note?: ?string, fee_payer?: ?string}  $options
+     * Colis en retour chez cette entreprise qui contiennent un article de la commande : l'un d'eux peut partir chez
+     * ce client au lieu de revenir à la boutique (pas de ramassage, pas de frais de retour).
+     *
+     * @return list<array{tracking_code: string, reference: ?string, content: ?string, recipient_name: ?string, zone: ?string, status_label: ?string}>
+     */
+    public function returningParcels(Order $order, CarrierConnection $connection): array
+    {
+        $driver = $this->connections->driver($connection);
+        if (! $driver instanceof DeliveryAppDriver || $connection->store_id !== $order->store_id) {
+            return [];
+        }
+        $labels = $order->items->map(fn ($i) => Str::limit($i->label(), 250))->unique()->values()->all();
+        if ($labels === []) {
+            return [];
+        }
+
+        return collect($driver->returningParcels($connection, $labels))
+            ->filter(fn ($p) => is_array($p) && is_string($p['tracking_code'] ?? null) && $p['tracking_code'] !== '')
+            ->map(fn (array $p) => [
+                'tracking_code' => $p['tracking_code'],
+                'reference' => $p['merchant_reference'] ?? null,
+                'content' => $p['content'] ?? null,
+                'recipient_name' => $p['recipient_name'] ?? null,
+                'zone' => $p['zone'] ?? null,
+                'status_label' => $p['status_label'] ?? null,
+            ])->values()->all();
+    }
+
+    /**
+     * @param  array{origin_location_id?: ?int, note?: ?string, fee_payer?: ?string, reuse_tracking_code?: ?string}  $options
      */
     public function create(Order $order, CarrierConnection $connection, array $options, ?User $actor): Shipment
     {
@@ -152,6 +181,7 @@ class ShipmentDesk
         $origin = $this->origin($order, $connection, $options['origin_location_id'] ?? null);
         $feePayer = in_array($options['fee_payer'] ?? null, ['store', 'customer'], true) ? $options['fee_payer'] : $connection->setting('fee_payer', 'store');
         $due = $order->amountDue();
+        $reuse = $connection->isApi() && filled($options['reuse_tracking_code'] ?? null) ? mb_strtoupper(trim($options['reuse_tracking_code'])) : null;
 
         $shipment = Shipment::create([
             'store_id' => $order->store_id,
@@ -173,7 +203,12 @@ class ShipmentDesk
         $shipment->setRelation('order', $order)->setRelation('connection', $connection);
 
         try {
-            $remote = $this->connections->driver($connection)->create($connection, $shipment, $this->payload($shipment, $order, $connection, $origin, $feePayer, $due));
+            $payload = $this->payload($shipment, $order, $connection, $origin, $feePayer, $due);
+            // Colis en retour réutilisé (contrat 1.19) : la course part avec lui, sans ramassage
+            if ($reuse !== null) {
+                $payload['reuse_tracking_code'] = $reuse;
+            }
+            $remote = $this->connections->driver($connection)->create($connection, $shipment, $payload);
         } catch (CarrierException $e) {
             if (! $e->uncertain || ! $connection->isApi()) {
                 $shipment->delete();
@@ -192,7 +227,7 @@ class ShipmentDesk
             throw $e instanceof BusinessRuleException ? $e : CarrierException::unreachable($connection->name);
         }
 
-        $this->created($shipment, $order, $remote, $actor, $connection, 'Course créée chez '.$connection->name);
+        $this->created($shipment, $order, $remote, $actor, $connection, 'Course créée chez '.$connection->name.($reuse !== null ? " avec le colis en retour {$reuse} (pas de ramassage)" : ''));
 
         return $shipment->fresh(['order', 'connection']);
     }

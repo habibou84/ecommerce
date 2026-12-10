@@ -267,6 +267,21 @@ class DeliveryAppDriver implements CarrierDriver
     }
 
     /**
+     * Colis en retour chez l'entreprise, pas encore rendus, qui contiennent ces articles (contrat 1.19) : l'un d'eux
+     * peut partir avec une nouvelle course (reuse_tracking_code). Entreprise plus ancienne (404) : aucun.
+     *
+     * @param  list<string>  $labels
+     * @return list<array<string, mixed>>
+     */
+    public function returningParcels(CarrierConnection $connection, array $labels): array
+    {
+        $query = ['items' => array_map(fn (string $label) => ['label' => $label], array_values($labels))];
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->get('returning-parcels', $query), allowMissing: true);
+
+        return $response->status() === 404 ? [] : array_values((array) $response->json('data', []));
+    }
+
+    /**
      * « Tout reçu » (confirm) ou « Il en manque » (dispute).
      *
      * @return array<string, mixed>
