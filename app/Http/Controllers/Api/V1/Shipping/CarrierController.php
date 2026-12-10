@@ -292,6 +292,60 @@ class CarrierController extends Controller
     }
 
     /**
+     * Réglages de la boutique chez l'entreprise : lieu de ramassage par défaut et rythme du point qu'elle envoie.
+     */
+    public function companySettings(int $carrier, CarrierConnections $connections): JsonResponse
+    {
+        $connection = CarrierConnection::findOrFail($carrier);
+        $driver = $connections->driver($connection);
+        if (! $driver instanceof DeliveryAppDriver) {
+            return response()->json(['data' => ['supported' => false]]);
+        }
+
+        return response()->json(['data' => ['supported' => true, ...$driver->companySettings($connection)]]);
+    }
+
+    /**
+     * Adresse, repère ou position de ramassage chez l'entreprise. « zone_id » confirme le passage à la zone
+     * qu'elle a trouvée à la position (ses prix en dépendent).
+     */
+    public function savePickupLocation(Request $request, int $carrier, CarrierConnections $connections): JsonResponse
+    {
+        $data = $request->validate([
+            'address' => ['nullable', 'string', 'max:255'],
+            'landmark' => ['nullable', 'string', 'max:255'],
+            'lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:lng,zone_id'],
+            'lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:lat'],
+            'accuracy' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'zone_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $connection = CarrierConnection::findOrFail($carrier);
+        $driver = $connections->driver($connection);
+        abort_unless($driver instanceof DeliveryAppDriver, 404);
+
+        return response()->json(['data' => $driver->savePickupLocation($connection, $data)]);
+    }
+
+    /**
+     * Point quotidien et point hebdomadaire envoyés par l'entreprise sur WhatsApp : actifs ou non, à quelle heure.
+     */
+    public function saveReportSchedule(Request $request, int $carrier, CarrierConnections $connections): JsonResponse
+    {
+        $data = $request->validate([
+            'phone' => ['nullable', 'string', 'max:30'],
+            'reports' => ['required', 'array:daily,weekly'],
+            'reports.*.active' => ['required', 'boolean'],
+            'reports.*.send_time' => ['required', 'date_format:H:i'],
+            'reports.weekly.weekday' => ['nullable', 'integer', 'between:1,7'],
+        ]);
+        $connection = CarrierConnection::findOrFail($carrier);
+        $driver = $connections->driver($connection);
+        abort_unless($driver instanceof DeliveryAppDriver, 404);
+
+        return response()->json(['data' => $driver->saveReportSchedule($connection, $data)]);
+    }
+
+    /**
      * Stock chez le transporteur : entrepôts, produits rapprochés par SKU, écarts avec la boutique.
      */
     public function stock(int $carrier, CarrierStock $stock): JsonResponse

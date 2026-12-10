@@ -548,6 +548,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::delete('carrier-zones/{zone}', [CarrierController::class, 'destroyZone'])->whereNumber('zone')->name('carrier-zones.destroy');
                 Route::post('carriers/{carrier}/sync', [CarrierController::class, 'sync'])->whereNumber('carrier')->middleware('throttle:10,1')->name('carriers.sync');
                 Route::get('carriers/{carrier}/report', [CarrierController::class, 'report'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.report');
+                Route::get('carriers/{carrier}/company-settings', [CarrierController::class, 'companySettings'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.company-settings');
+                Route::put('carriers/{carrier}/pickup-location', [CarrierController::class, 'savePickupLocation'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.pickup-location');
+                Route::put('carriers/{carrier}/report-schedule', [CarrierController::class, 'saveReportSchedule'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.report-schedule');
                 Route::get('carriers/{carrier}/stock', [CarrierController::class, 'stock'])->whereNumber('carrier')->middleware('throttle:10,1')->name('carriers.stock');
                 Route::post('carriers/{carrier}/hubs', [CarrierController::class, 'linkHub'])->whereNumber('carrier')->name('carriers.hubs');
                 Route::post('carriers/{carrier}/stock/products', [CarrierController::class, 'declareProduct'])->whereNumber('carrier')->middleware('throttle:60,1')->name('carriers.stock.products');
@@ -586,6 +589,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('shipments/{shipment}/message', [ShipmentController::class, 'message'])->whereNumber('shipment')->name('shipments.message');
                 Route::post('shipments/{shipment}/assign', [ShipmentController::class, 'assign'])->whereNumber('shipment')->name('shipments.assign');
                 Route::get('shipments/{shipment}/proof', [ShipmentController::class, 'proof'])->whereNumber('shipment')->name('shipments.proof');
+                Route::post('shipments/carrier-labels', [ShipmentController::class, 'carrierLabels'])->middleware('throttle:30,1')->name('shipments.carrier-labels');
                 Route::get('shipments/{shipment}/label', [ShipmentController::class, 'label'])->whereNumber('shipment')->name('shipments.label');
                 // Contrat 1.14 : colis retournés rapportés par un livreur de Jibiat, à confirmer
                 Route::get('return-handovers', [ReturnHandoverController::class, 'index'])->middleware('throttle:30,1')->name('return-handovers.index');

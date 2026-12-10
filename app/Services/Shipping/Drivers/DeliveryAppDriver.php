@@ -115,6 +115,66 @@ class DeliveryAppDriver implements CarrierDriver
         return $response->status() === 404 ? null : array_values((array) $response->json('data', []));
     }
 
+    /**
+     * Réglages du marchand chez l'entreprise (contrat 1.22) : lieu de ramassage par défaut et rythme du point.
+     * Entreprise plus ancienne (404) : la partie manquante est null.
+     *
+     * @return array{pickup: array<string, mixed>|null, schedule: array<string, mixed>|null}
+     */
+    public function companySettings(CarrierConnection $connection): array
+    {
+        $pickup = $this->send($connection, fn (PendingRequest $http) => $http->get('pickup-location'), allowMissing: true);
+        $schedule = $this->send($connection, fn (PendingRequest $http) => $http->get('report-schedule'), allowMissing: true);
+
+        return [
+            'pickup' => $pickup->status() === 404 ? null : (array) $pickup->json('data'),
+            'schedule' => $schedule->status() === 404 ? null : (array) $schedule->json('data'),
+        ];
+    }
+
+    /**
+     * Lieu de ramassage par défaut chez l'entreprise. La zone ne change que si « zone_id » reprend la zone détectée.
+     *
+     * @param  array{address?: ?string, landmark?: ?string, lat?: ?float, lng?: ?float, accuracy?: ?int, zone_id?: ?int}  $data
+     * @return array<string, mixed>
+     */
+    public function savePickupLocation(CarrierConnection $connection, array $data): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $http->put('pickup-location', array_filter($data, fn ($v) => $v !== null)))->json('data');
+    }
+
+    /**
+     * Rythme du point envoyé par l'entreprise (quotidien, hebdomadaire) et numéro WhatsApp qui le reçoit.
+     *
+     * @param  array{phone?: ?string, reports?: array<string, array<string, mixed>>}  $data
+     * @return array<string, mixed>
+     */
+    public function saveReportSchedule(CarrierConnection $connection, array $data): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $http->put('report-schedule', array_filter($data, fn ($v) => $v !== null)))->json('data');
+    }
+
+    /**
+     * Étiquettes de plusieurs courses sur une seule page de l'entreprise (contrat 1.22, 100 codes au plus).
+     * Entreprise plus ancienne (404) : null.
+     *
+     * @param  list<string>  $trackingCodes
+     * @return array{url: ?string, count: int, missing: list<string>}|null
+     */
+    public function labelBatch(CarrierConnection $connection, array $trackingCodes): ?array
+    {
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->post('labels', ['tracking_codes' => array_values($trackingCodes)]), allowMissing: true);
+        if ($response->status() === 404) {
+            return null;
+        }
+
+        return [
+            'url' => Shipment::webUrl($response->json('data.url')),
+            'count' => (int) $response->json('data.count', 0),
+            'missing' => array_values((array) $response->json('data.missing', [])),
+        ];
+    }
+
     public function quote(CarrierConnection $connection, array $draft): ?int
     {
         $response = $this->send($connection, fn (PendingRequest $http) => $http->post('quotes', array_filter([

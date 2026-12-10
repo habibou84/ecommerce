@@ -1357,4 +1357,70 @@ class ShippingTest extends TestCase
             ->assertJsonPath('data.days', 30)->assertJsonPath('data.deliveries', null)->assertJsonPath('data.summary.counts.total', 48);
         $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/report?days=400")->assertJsonValidationErrors('days');
     }
+
+    public function test_the_store_sets_its_pickup_place_and_report_rhythm_at_the_carrier(): void
+    {
+        $connection = $this->connect();
+        $this->stub([
+            'PUT '.self::API.'/pickup-location' => Http::response(Contract::example('pickup-location')),
+            'PUT '.self::API.'/report-schedule' => Http::response(Contract::example('report-schedule')),
+            self::API.'/pickup-location' => Http::response(Contract::example('pickup-location')),
+            self::API.'/report-schedule' => Http::response(Contract::example('report-schedule')),
+        ]);
+
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/company-settings")->assertOk()
+            ->assertJsonPath('data.supported', true)->assertJsonPath('data.pickup.zone.name', 'Cocody › Angré')
+            ->assertJsonPath('data.schedule.reports.daily.send_time', '19:00');
+
+        // Adresse seule : la position et la zone ne partent pas
+        $this->storeApi($this->store, 'PUT', "carriers/{$connection->id}/pickup-location", ['address' => 'Rue des jardins', 'landmark' => null])
+            ->assertOk()->assertJsonPath('data.landmark', 'Face à la pharmacie');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && $r->url() === self::API.'/pickup-location' && $r->data() === ['address' => 'Rue des jardins']);
+        // Position, puis confirmation de la zone trouvée par l'entreprise
+        $this->storeApi($this->store, 'PUT', "carriers/{$connection->id}/pickup-location", ['lat' => 5.34, 'lng' => -4.08, 'accuracy' => 12, 'zone_id' => 14])->assertOk();
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && $r->url() === self::API.'/pickup-location' && ($r->data()['zone_id'] ?? null) === 14 && $r->data()['lat'] === 5.34);
+        $this->storeApi($this->store, 'PUT', "carriers/{$connection->id}/pickup-location", ['zone_id' => 14])->assertJsonValidationErrors('lat');
+
+        $rhythm = ['phone' => '+2250709980885', 'reports' => ['daily' => ['active' => true, 'send_time' => '19:00'], 'weekly' => ['active' => false, 'send_time' => '09:00', 'weekday' => 1]]];
+        $this->storeApi($this->store, 'PUT', "carriers/{$connection->id}/report-schedule", $rhythm)->assertOk()->assertJsonPath('data.reports.daily.active', true);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && $r->url() === self::API.'/report-schedule' && $r->data() == $rhythm);
+        $this->storeApi($this->store, 'PUT', "carriers/{$connection->id}/report-schedule", ['reports' => ['daily' => ['active' => true, 'send_time' => '25h']]])->assertJsonValidationErrors('reports.daily.send_time');
+
+        // Entreprise plus ancienne : ni lieu de ramassage ni rythme, sans erreur
+        $this->stub([
+            self::API.'/pickup-location' => Http::response(['message' => 'Introuvable'], 404),
+            self::API.'/report-schedule' => Http::response(['message' => 'Introuvable'], 404),
+        ]);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/company-settings")->assertOk()
+            ->assertJsonPath('data.pickup', null)->assertJsonPath('data.schedule', null);
+    }
+
+    public function test_the_carrier_labels_of_several_orders_come_on_one_page(): void
+    {
+        $connection = $this->connect();
+        $first = $this->confirmedOrder();
+        $second = $this->confirmedOrder();
+        $unshipped = app(OrderDesk::class)->create($this->store, [
+            'source' => 'whatsapp', 'customer_name' => 'Awa Koné', 'customer_phone' => '+2250506070810', 'delivery_method' => 'delivery',
+            'shipping_place_id' => $this->place('Angré')->id, 'shipping_address' => 'Cité Arcades', 'confirmed' => true,
+            'items' => [['variant_id' => $this->robe->variants[1]->id, 'quantity' => 1]],
+        ], $this->store->owner);
+        $code = $this->ship($first, $connection)->carrier_tracking_code;
+        $this->stub([self::API.'/orders' => Http::response(['data' => ['id' => 984, 'tracking_code' => 'LV-2B4D-RT6W'] + $this->remoteOrder('pending')], 201)]);
+        $this->ship($second, $connection);
+        $this->stub([self::API.'/labels' => Http::response(Contract::example('label-batch'))]);
+
+        // Deux courses chez l'entreprise ; la commande non confiée et le code refusé par l'entreprise sont comptés à part
+        $this->storeApi($this->store, 'POST', 'shipments/carrier-labels', ['order_ids' => [$first->id, $second->id, $unshipped->id]])->assertOk()
+            ->assertJsonCount(1, 'data.links')->assertJsonPath('data.links.0.carrier', $connection->name)
+            ->assertJsonPath('data.links.0.url', Contract::example('label-batch')['data']['url'])->assertJsonPath('data.links.0.count', 3)
+            ->assertJsonPath('data.skipped', 2);
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === self::API.'/labels' && $r->data()['tracking_codes'] === [$code, 'LV-2B4D-RT6W']);
+
+        // Entreprise plus ancienne ou aucune course : pas de lien, pas d'erreur
+        $this->stub([self::API.'/labels' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'POST', 'shipments/carrier-labels', ['order_ids' => [$first->id]])->assertOk()->assertJsonPath('data.links', [])->assertJsonPath('data.skipped', 1);
+        $this->storeApi($this->store, 'POST', 'shipments/carrier-labels', ['order_ids' => [$unshipped->id]])->assertOk()->assertJsonPath('data.skipped', 1);
+        $this->storeApi($this->store, 'POST', 'shipments/carrier-labels', ['order_ids' => []])->assertJsonValidationErrors('order_ids');
+    }
 }

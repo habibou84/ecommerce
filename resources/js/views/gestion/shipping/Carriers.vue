@@ -37,6 +37,88 @@ async function openReport(carrier, days = 30) {
     error.value = errorMessage(e)
   }
 }
+// Réglages de la boutique chez l'entreprise : lieu de ramassage par défaut et rythme du point qu'elle envoie
+const company = ref(null)
+const pickupForm = reactive({ address: '', landmark: '' })
+const scheduleForm = reactive({ phone: '', daily: { active: false, send_time: '19:00' }, weekly: { active: false, send_time: '19:00', weekday: 1 } })
+const located = ref(null)
+const saved = ref('')
+const WEEKDAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche']
+function fillPickup(pickup) {
+  company.value.pickup = pickup
+  pickupForm.address = pickup.address ?? ''
+  pickupForm.landmark = pickup.landmark ?? ''
+}
+function fillSchedule(schedule) {
+  company.value.schedule = schedule
+  scheduleForm.phone = schedule.phone ?? ''
+  for (const key of ['daily', 'weekly']) {
+    const r = schedule.reports?.[key] ?? {}
+    Object.assign(scheduleForm[key], { active: !!r.active, send_time: r.send_time ?? '19:00', ...(key === 'weekly' ? { weekday: r.weekday ?? 1 } : {}) })
+  }
+}
+async function openCompany(carrier) {
+  current.value = carrier
+  company.value = null
+  located.value = null
+  error.value = ''
+  saved.value = ''
+  modal.value = 'company'
+  try {
+    company.value = (await http.get(`/carriers/${carrier.id}/company-settings`)).data.data
+    if (company.value.pickup) fillPickup(company.value.pickup)
+    if (company.value.schedule) fillSchedule(company.value.schedule)
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
+async function sendPickup(body, done) {
+  busy.value = true
+  error.value = ''
+  saved.value = ''
+  try {
+    fillPickup((await http.put(`/carriers/${current.value.id}/pickup-location`, body)).data.data)
+    saved.value = done
+  } catch (e) {
+    error.value = errorMessage(e)
+  } finally {
+    busy.value = false
+  }
+}
+const savePickup = () => sendPickup({ address: pickupForm.address, landmark: pickupForm.landmark }, 'Adresse de ramassage enregistrée.')
+function sendPosition() {
+  if (!navigator.geolocation) {
+    error.value = 'Cet appareil ne donne pas sa position.'
+    return
+  }
+  busy.value = true
+  navigator.geolocation.getCurrentPosition(
+    (p) => {
+      located.value = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }
+      sendPickup(located.value, 'Position de ramassage enregistrée.')
+    },
+    () => {
+      busy.value = false
+      error.value = 'Position refusée ou introuvable. Autorisez la position puis réessayez.'
+    },
+    { enableHighAccuracy: true, timeout: 15000 },
+  )
+}
+const confirmZone = () => sendPickup({ ...located.value, zone_id: company.value.pickup.detected_zone.id }, 'Zone de ramassage changée.')
+async function saveSchedule() {
+  busy.value = true
+  error.value = ''
+  saved.value = ''
+  try {
+    const body = { phone: scheduleForm.phone || null, reports: { daily: { ...scheduleForm.daily }, weekly: { ...scheduleForm.weekly } } }
+    fillSchedule((await http.put(`/carriers/${current.value.id}/report-schedule`, body)).data.data)
+    saved.value = 'Rythme du point enregistré.'
+  } catch (e) {
+    error.value = errorMessage(e)
+  } finally {
+    busy.value = false
+  }
+}
 const pct = (v) => (v === null || v === undefined ? '—' : `${Math.round(v)} %`)
 const duration = (m) => (m === null || m === undefined ? '—' : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} j`)
 
@@ -351,6 +433,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
           <button class="underline" :class="{ 'text-amber-800': c.unmapped_count }" @click="openZones(c)">{{ c.unmapped_count ? `${c.unmapped_count} lieu(x) sans zone` : 'correspondance des zones' }}</button>
           · <button class="underline" @click="openStock(c)">stock chez l'entreprise</button>
           · <button class="underline" @click="openReport(c)">statistiques</button>
+          · <button class="underline" @click="openCompany(c)">ramassage et point</button>
         </p>
         <p v-if="c.webhook_auto">✓ Statuts reçus en direct (webhook créé automatiquement)<template v-if="c.last_synced_at"> · dernière synchronisation {{ formatDateTime(c.last_synced_at) }}</template></p>
         <div v-else class="rounded bg-amber-50 p-2 text-amber-900">
@@ -510,6 +593,57 @@ const copy = (text) => navigator.clipboard?.writeText(text)
           <li v-if="!shownPlaces.length" class="px-3 py-4 text-slate-500">Tous les lieux ont une zone.</li>
         </ul>
         <button class="btn-brand mt-4 w-full" :disabled="busy" @click="saveZones">Enregistrer</button>
+      </template>
+    </Modal>
+
+    <Modal v-if="modal === 'company'" :title="`Vos réglages chez ${current.name}`" wide @close="modal = null">
+      <Alert v-if="error">{{ error }}</Alert>
+      <Alert v-if="saved" tone="success">{{ saved }}</Alert>
+      <p v-if="!company && !error" class="text-sm text-slate-500">Lecture de vos réglages chez l'entreprise…</p>
+      <p v-else-if="company && !company.supported" class="text-sm text-slate-500">Cette entreprise ne donne pas ces réglages.</p>
+      <template v-else-if="company">
+        <section v-if="company.pickup" class="space-y-3">
+          <h4 class="text-sm font-semibold">Lieu de ramassage par défaut</h4>
+          <p class="text-sm text-slate-600">Où le livreur vient chercher vos colis quand la course ne dit pas autre chose.</p>
+          <Field id="cp-address" label="Adresse">
+            <input id="cp-address" v-model="pickupForm.address" class="input" maxlength="255" />
+          </Field>
+          <Field id="cp-landmark" label="Repère">
+            <input id="cp-landmark" v-model="pickupForm.landmark" class="input" maxlength="255" placeholder="Face à la pharmacie…" />
+          </Field>
+          <p class="text-sm text-slate-600">
+            Zone : <strong>{{ company.pickup.zone?.name ?? 'pas encore choisie' }}</strong> ·
+            {{ company.pickup.located_at ? `position envoyée le ${formatDateTime(company.pickup.located_at)}` : 'aucune position envoyée' }}
+          </p>
+          <div v-if="company.pickup.detected_zone && located" class="rounded bg-amber-50 p-3 text-sm text-amber-900">
+            <p>Votre position est dans la zone {{ company.pickup.detected_zone.name }}. Les prix de l'entreprise dépendent de la zone.</p>
+            <button class="btn-secondary mt-2 px-3 py-1.5" :disabled="busy" @click="confirmZone">Passer à la zone {{ company.pickup.detected_zone.name }}</button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button class="btn-brand px-3 py-1.5" :disabled="busy" @click="savePickup">Enregistrer l'adresse</button>
+            <button class="btn-secondary px-3 py-1.5" :disabled="busy" @click="sendPosition">Envoyer ma position actuelle</button>
+          </div>
+        </section>
+        <section v-if="company.schedule" class="space-y-3" :class="{ 'mt-6 border-t border-slate-200 pt-5': company.pickup }">
+          <h4 class="text-sm font-semibold">Point envoyé par l'entreprise</h4>
+          <p class="text-sm text-slate-600">Le résumé de vos livraisons et de votre argent, envoyé sur WhatsApp.</p>
+          <Field id="cs-phone" label="Numéro WhatsApp qui reçoit le point">
+            <input id="cs-phone" v-model="scheduleForm.phone" class="input" inputmode="tel" maxlength="30" />
+          </Field>
+          <div class="flex flex-wrap items-center gap-3 text-sm">
+            <label class="flex items-center gap-2"><input v-model="scheduleForm.daily.active" type="checkbox" class="h-4 w-4 accent-emerald-700" /> Chaque jour à</label>
+            <input v-model="scheduleForm.daily.send_time" type="time" class="input w-32" aria-label="Heure du point quotidien" :disabled="!scheduleForm.daily.active" />
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-sm">
+            <label class="flex items-center gap-2"><input v-model="scheduleForm.weekly.active" type="checkbox" class="h-4 w-4 accent-emerald-700" /> Chaque semaine, le</label>
+            <select v-model.number="scheduleForm.weekly.weekday" class="input w-36" aria-label="Jour du point hebdomadaire" :disabled="!scheduleForm.weekly.active">
+              <option v-for="(d, i) in WEEKDAYS" :key="d" :value="i + 1">{{ d }}</option>
+            </select>
+            <input v-model="scheduleForm.weekly.send_time" type="time" class="input w-32" aria-label="Heure du point hebdomadaire" :disabled="!scheduleForm.weekly.active" />
+          </div>
+          <button class="btn-brand px-3 py-1.5" :disabled="busy" @click="saveSchedule">Enregistrer le rythme</button>
+        </section>
+        <p v-if="!company.pickup && !company.schedule" class="text-sm text-slate-500">Cette entreprise ne donne pas encore ces réglages.</p>
       </template>
     </Modal>
 

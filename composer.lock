@@ -1526,12 +1526,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/habibou84/socle.git",
-                "reference": "7756a604ccab329f2481cfb71550cd1b501f50d8"
+                "reference": "0e409a2a234592cc8261b2ab27581a781fa105be"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/habibou84/socle/zipball/7756a604ccab329f2481cfb71550cd1b501f50d8",
-                "reference": "7756a604ccab329f2481cfb71550cd1b501f50d8",
+                "url": "https://api.github.com/repos/habibou84/socle/zipball/0e409a2a234592cc8261b2ab27581a781fa105be",
+                "reference": "0e409a2a234592cc8261b2ab27581a781fa105be",
                 "shasum": ""
             },
             "require": {
@@ -1577,7 +1577,7 @@
                 "source": "https://github.com/habibou84/socle/tree/main",
                 "issues": "https://github.com/habibou84/socle/issues"
             },
-            "time": "2026-12-10T07:56:14+00:00"
+            "time": "2026-12-10T08:38:57+00:00"
         },
         {
             "name": "intervention/gif",
