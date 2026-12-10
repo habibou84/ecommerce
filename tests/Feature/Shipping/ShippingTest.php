@@ -7,8 +7,10 @@ use App\Enums\Role;
 use App\Enums\ShipmentStatus;
 use App\Models\CarrierConnection;
 use App\Models\CarrierPayout;
+use App\Models\CarrierProductMapping;
 use App\Models\CarrierReturnHandover;
 use App\Models\CarrierZone;
+use App\Models\CashMovement;
 use App\Models\Order;
 use App\Models\Place;
 use App\Models\Product;
@@ -1137,5 +1139,288 @@ class ShippingTest extends TestCase
         // Entreprise plus ancienne, sans remise des retours : rien à afficher, pas d'erreur
         $this->stub([self::API.'/return-handovers' => Http::response(['message' => 'Introuvable'], 404)]);
         $this->assertSame([], $this->storeApi($this->store, 'GET', 'return-handovers')->assertOk()->json('data'));
+    }
+
+    public function test_the_store_reads_what_the_carrier_owes_and_says_how_to_be_paid(): void
+    {
+        $connection = $this->connect();
+        $this->stub([
+            self::API.'/balance/entries*' => Http::response(Contract::example('balance-entries')),
+            self::API.'/balance' => Http::response(Contract::example('balance')),
+            self::API.'/payment-methods' => Http::response(Contract::example('payment-method-list')),
+        ]);
+
+        // Solde tenu par l'entreprise, mouvements pas encore reversés, moyens de paiement
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/money")->assertOk()
+            ->assertJsonPath('data.supported', true)
+            ->assertJsonPath('data.balance.unpaid_total', 57500)
+            ->assertJsonPath('data.balance.available', 42500)
+            ->assertJsonCount(3, 'data.entries')
+            ->assertJsonPath('data.methods.0.is_preferred', true)
+            ->assertJsonPath('data.max', Contract::PAYMENT_METHOD_MAX)
+            ->assertJsonCount(count(Contract::PAYMENT_METHOD_TYPES), 'data.types');
+        Http::assertSent(fn (HttpRequest $r) => str_starts_with($r->url(), self::API.'/balance/entries?unpaid=1'));
+
+        // Ajout, changement, préféré, retrait : transmis à l'entreprise tels quels
+        $this->stub(['POST '.self::API.'/payment-methods' => Http::response(Contract::example('payment-method-created'), 201)]);
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/payment-methods", ['type' => 'bank', 'number' => 'CI008 01234', 'bank_name' => 'SGCI'])
+            ->assertCreated()->assertJsonPath('data.status', 'pending');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/payment-methods' && $r['bank_name'] === 'SGCI');
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/payment-methods", ['type' => 'bank', 'number' => 'CI008'])->assertJsonValidationErrors('bank_name');
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/payment-methods", ['type' => 'cash', 'number' => '0709980885'])->assertJsonValidationErrors('type');
+
+        $this->stub([
+            'PATCH '.self::API.'/payment-methods/13' => Http::response(Contract::example('payment-method-created')),
+            'POST '.self::API.'/payment-methods/13/preferred' => Http::response(Contract::example('payment-method-created')),
+            'DELETE '.self::API.'/payment-methods/13' => Http::response(null, 204),
+        ]);
+        $this->storeApi($this->store, 'PATCH', "carriers/{$connection->id}/payment-methods/13", ['holder_name' => 'Boutique Awa SARL'])->assertOk();
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/payment-methods/13/preferred")->assertOk();
+        $this->storeApi($this->store, 'DELETE', "carriers/{$connection->id}/payment-methods/13")->assertNoContent();
+
+        // Refus de l'entreprise : son message est montré
+        $this->stub(['POST '.self::API.'/payment-methods' => Http::response(['message' => 'Six moyens de paiement au plus.'], 422)]);
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/payment-methods", ['type' => 'wave', 'number' => '0709980885'])
+            ->assertStatus(422)->assertJsonPath('message', 'Six moyens de paiement au plus.');
+
+        // Entreprise plus ancienne, sans ces adresses : pas d'erreur, le solde calculé ici reste la référence
+        $this->stub([self::API.'/balance' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/money")->assertOk()->assertExactJson(['data' => ['supported' => false]]);
+
+        // Entreprise sans API : rien à lire chez elle
+        $manual = $this->storeApi($this->store, 'POST', 'carriers/manual', ['name' => 'Moto Express'])->json('data.id');
+        $this->storeApi($this->store, 'GET', "carriers/{$manual}/money")->assertStatus(422);
+    }
+
+    public function test_an_order_for_another_city_goes_through_the_carrier_shipping_zone(): void
+    {
+        // L'entreprise a une zone « Expédition » (course jusqu'à la gare)
+        $zones = Contract::example('zones');
+        $zones['data'][] = ['id' => 90, 'name' => 'Expédition', 'parent_id' => null, 'place' => null, 'is_shipping' => true, 'is_active' => true];
+        $this->fakeDeliveryApp();
+        $this->stub([self::API.'/zones' => Http::response($zones)]);
+        $id = $this->storeApi($this->store, 'POST', 'carriers/delivery-app', ['address' => 'rapide.jibiat.com', 'api_key' => self::KEY])->assertCreated()->json('data.id');
+        $connection = CarrierConnection::findOrFail($id);
+
+        $this->store->forceFill(['expedition_prepay' => false])->save();
+        $order = $this->confirmedOrder('Bouaké');
+        $this->assertTrue($order->isExpedition());
+
+        // Devis : celui de la zone « Expédition », demandé à l'entreprise
+        $this->stub(['POST '.self::API.'/quotes' => Http::response(Contract::example('quote'))]);
+        $quote = collect($this->storeApi($this->store, 'GET', "orders/{$order->id}/shipping-quotes")->assertOk()->json('data'))->firstWhere('connection_id', $connection->id);
+        $this->assertSame('Expédition', $quote['zone']);
+        $this->assertNull($quote['error']);
+
+        // Course : zone « Expédition » et ville de destination
+        $shipped = Contract::example('order-shipped')['data'];
+        $this->stub(['POST '.self::API.'/orders' => Http::response(['data' => array_replace_recursive($shipped, ['status' => 'pending', 'delivery' => ['shipping' => ['carrier' => null, 'reference' => null]], 'amounts' => ['shipping_fee' => null, 'collected_amount' => null]])], 201)]);
+        $shipment = $this->ship($order, $connection);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/orders'
+            && $r['delivery_zone_id'] === 90 && $r['shipping_city'] === 'Bouaké' && ! isset($r['delivery_place']));
+
+        // Colis déposé à la gare par l'entreprise : compagnie, ticket et frais notés sur la commande, qui reste
+        // « expédiée » ; pas de dépense de caisse (retenue sur le reversement)
+        $this->webhook($connection, 'order.status_changed', ['order' => $shipped], 'evt-exp')->assertOk();
+        $order->refresh();
+        $this->assertSame(['UTB', 'TK-88213', 2000, 'shipped'], [$order->expedition_company, $order->expedition_ticket, (int) $order->expedition_fee, $order->status->value]);
+        $this->assertNotNull($order->expedition_dropped_at);
+        $this->assertSame('delivered', $shipment->fresh()->status->value);
+        $this->assertSame(0, CashMovement::where('category', 'transport')->count());
+
+        // Ville livrée directement : jamais la zone « Expédition »
+        $this->assertNotSame('Expédition', app(CarrierConnections::class)->zoneForPlace($connection, $this->place('Angré')->id)?->name);
+    }
+
+    public function test_a_change_is_previewed_and_the_carrier_says_when_it_waits(): void
+    {
+        $connection = $this->connect();
+        $shipment = $this->ship($this->confirmedOrder(), $connection);
+        $code = self::API.'/orders/'.$shipment->carrier_tracking_code;
+        $cod = $shipment->cod_amount;
+
+        // Aperçu : demandé à l'entreprise, rien n'est enregistré
+        $this->stub(["POST {$code}/edit-preview" => Http::response(Contract::example('order-edit-preview'))]);
+        $this->storeApi($this->store, 'POST', "shipments/{$shipment->id}/carrier-preview", ['items_amount' => 30000])->assertOk()
+            ->assertJsonPath('data.supported', true)->assertJsonPath('data.needs_approval', true)->assertJsonPath('data.fees.to', 2000);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === "{$code}/edit-preview" && $r['items_amount'] === 30000);
+        $this->assertNull($shipment->fresh()->carrier_pending_change);
+
+        // L'entreprise dit elle-même que la modification attend (pending_change), avec le nouveau tarif
+        $this->stub(["PATCH {$code}" => Http::response(Contract::example('order-change-pending'))]);
+        $this->storeApi($this->store, 'PATCH', "shipments/{$shipment->id}/carrier", ['delivery_landmark' => 'Face pharmacie'])->assertOk()
+            ->assertJsonPath('data.carrier_pending_change.fees', ['from' => 1500, 'to' => 2000]);
+        $this->assertSame($cod, $shipment->fresh()->cod_amount);
+
+        // Plus rien en attente chez elle et la course n'a pas changé : refusée, même sans le webhook de refus
+        $shipment->forceFill(['carrier_pending_change' => ['fields' => ['items_amount' => 30000], 'labels' => 'montant à encaisser', 'requested_at' => now()->toIso8601String()]])->save();
+        $this->travel(1)->minutes();
+        $this->webhook($connection, 'order.updated', ['order' => $this->remoteOrder('pending', ['pending_change' => null]), 'change' => [
+            'type' => 'note', 'from_status' => null, 'to_status' => null, 'note' => null, 'fields' => ['delivery_landmark'],
+        ]], 'evt-clos')->assertOk();
+        $this->assertNull($shipment->fresh()->carrier_pending_change);
+        $this->assertStringContainsString('Modification refusée par Rapide Express', $shipment->events()->reorder('id', 'desc')->first()->note);
+
+        // Entreprise plus ancienne, sans aperçu : l'enregistrement se fait directement
+        $this->stub(["POST {$code}/edit-preview" => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'POST', "shipments/{$shipment->id}/carrier-preview", ['items_amount' => 30000])->assertOk()
+            ->assertExactJson(['data' => ['supported' => false]]);
+    }
+
+    public function test_a_returning_parcel_leaves_with_the_new_delivery(): void
+    {
+        $connection = $this->connect();
+        $order = $this->confirmedOrder();
+        $parcel = Contract::example('returning-parcel-list')['data'][0];
+
+        // Proposés à l'envoi : les colis en retour chez l'entreprise qui contiennent un article de la commande
+        $this->stub([self::API.'/returning-parcels*' => Http::response(Contract::example('returning-parcel-list'))]);
+        $this->storeApi($this->store, 'GET', "orders/{$order->id}/returning-parcels?carrier_connection_id={$connection->id}")->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.tracking_code', $parcel['tracking_code'])->assertJsonPath('data.0.content', $parcel['content']);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'GET' && str_starts_with($r->url(), self::API.'/returning-parcels')
+            && str_contains(urldecode($r->url()), 'items[0][label]='.$order->items->first()->label()));
+
+        // Choisi : la course est créée avec son code, elle commence « récupérée » chez l'entreprise
+        $this->stub(['POST '.self::API.'/orders' => Http::response(['data' => $this->remoteOrder('picked_up', ['reassigned_from' => $parcel['tracking_code']])], 201)]);
+        $id = $this->storeApi($this->store, 'POST', "orders/{$order->id}/shipments", ['carrier_connection_id' => $connection->id, 'reuse_tracking_code' => strtolower($parcel['tracking_code'])])
+            ->assertCreated()->json('data.id');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/orders' && $r['reuse_tracking_code'] === $parcel['tracking_code']);
+        $shipment = Shipment::findOrFail($id);
+        $this->assertSame(ShipmentStatus::InTransit, $shipment->status);
+        $this->assertStringContainsString('avec le colis en retour '.$parcel['tracking_code'], $shipment->events()->reorder('id')->first()->note);
+
+        // Entreprise plus ancienne ou injoignable : rien à proposer, l'envoi reste possible
+        $this->stub([self::API.'/returning-parcels*' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'GET', "orders/{$order->id}/returning-parcels?carrier_connection_id={$connection->id}")->assertOk()->assertExactJson(['data' => []]);
+        $this->stub([self::API.'/returning-parcels*' => Http::response('', 503)]);
+        $this->storeApi($this->store, 'GET', "orders/{$order->id}/returning-parcels?carrier_connection_id={$connection->id}")->assertOk()->assertExactJson(['data' => []]);
+    }
+
+    public function test_the_store_declares_products_and_follows_its_stock_at_the_carrier(): void
+    {
+        $connection = $this->connect();
+        $connection->forceFill(['scopes' => [...$connection->scopes, 'stock:read']])->save();
+        $this->assertContains('stock.low', CarrierConnections::WEBHOOK_EVENTS);
+        $variant = $this->robe->variants[0];
+        $variant->forceFill(['sku' => 'SAC-CUIR'])->save();
+        $this->stub([
+            self::API.'/hubs' => Http::response(['data' => [['id' => 2, 'name' => 'Entrepôt Cocody', 'zone_id' => 9]]]),
+            'POST '.self::API.'/products' => Http::response(Contract::example('product-created'), 201),
+            self::API.'/products*' => Http::response(Contract::example('product-list')),
+            self::API.'/stock/movements*' => Http::response(Contract::example('stock-movement-list')),
+        ]);
+
+        // L'entreprise ne connaît pas encore cette référence : proposée à la déclaration
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock")->assertOk()
+            ->assertJsonPath('data.products.0.is_low', false)->assertJsonPath('data.to_declare.0.variant_id', $variant->id);
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/stock/products", ['variant_id' => $variant->id])->assertCreated()
+            ->assertJsonPath('data.remote_id', '32')->assertJsonPath('data.sku', 'SAC-CUIR');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/products' && $r['sku'] === 'SAC-CUIR' && $r['name'] === $variant->fullTitle());
+        $this->assertSame('32', CarrierProductMapping::where('variant_id', $variant->id)->value('remote_product_id'));
+
+        // Sans référence, la variante ne peut pas être reconnue chez l'entreprise
+        $this->robe->variants[1]->forceFill(['sku' => null])->save();
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/stock/products", ['variant_id' => $this->robe->variants[1]->id])->assertJsonValidationErrors('variant_id');
+
+        // Mouvements lus chez l'entreprise ; une entreprise plus ancienne ne les donne pas
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock/movements")->assertOk()->assertJsonPath('supported', true)
+            ->assertJsonCount(2, 'data')->assertJsonPath('data.0.type_label', 'Livré')->assertJsonPath('data.0.change', -1)->assertJsonPath('data.1.note', 'Dépôt du lundi');
+        $this->stub([self::API.'/stock/movements*' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock/movements")->assertOk()->assertExactJson(['data' => [], 'supported' => false]);
+
+        // Stock bas à l'entrepôt : l'équipe est prévenue
+        $this->contractWebhook($connection, 'webhook-stock-low')->assertOk();
+        $notice = DatabaseNotification::all()->firstWhere('data.kind', 'low_stock');
+        $this->assertSame('Stock bas chez Rapide Express', $notice->data['title']);
+        $this->assertStringContainsString('Robe wax M : 3 disponibles', $notice->data['body']);
+    }
+
+    public function test_the_store_reads_its_delivery_statistics_at_the_carrier(): void
+    {
+        $connection = $this->connect();
+        $this->stub([
+            self::API.'/reports/summary*' => Http::response(Contract::example('report-summary')),
+            self::API.'/reports/deliveries*' => Http::response(Contract::example('report-deliveries')),
+        ]);
+
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/report?days=7")->assertOk()
+            ->assertJsonPath('data.supported', true)->assertJsonPath('data.days', 7)
+            ->assertJsonPath('data.summary.counts.delivered', 39)->assertJsonPath('data.summary.amounts.net_to_merchant', 520500)
+            ->assertJsonPath('data.deliveries.first_attempt_rate', 87.2)->assertJsonPath('data.deliveries.failure_reasons.0.label', 'Client injoignable')
+            ->assertJsonPath('data.deliveries.zones.1.name', 'Yopougon');
+        Http::assertSent(fn (HttpRequest $r) => str_starts_with($r->url(), self::API.'/reports/deliveries')
+            && str_contains($r->url(), 'from='.today()->subDays(6)->toDateString()) && str_contains($r->url(), 'to='.today()->toDateString()));
+
+        // Entreprise plus ancienne : le point de la période seul
+        $this->stub([self::API.'/reports/deliveries*' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/report")->assertOk()
+            ->assertJsonPath('data.days', 30)->assertJsonPath('data.deliveries', null)->assertJsonPath('data.summary.counts.total', 48);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/report?days=400")->assertJsonValidationErrors('days');
+    }
+
+    public function test_the_store_sets_its_pickup_place_and_report_rhythm_at_the_carrier(): void
+    {
+        $connection = $this->connect();
+        $this->stub([
+            'PUT '.self::API.'/pickup-location' => Http::response(Contract::example('pickup-location')),
+            'PUT '.self::API.'/report-schedule' => Http::response(Contract::example('report-schedule')),
+            self::API.'/pickup-location' => Http::response(Contract::example('pickup-location')),
+            self::API.'/report-schedule' => Http::response(Contract::example('report-schedule')),
+        ]);
+
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/company-settings")->assertOk()
+            ->assertJsonPath('data.supported', true)->assertJsonPath('data.pickup.zone.name', 'Cocody › Angré')
+            ->assertJsonPath('data.schedule.reports.daily.send_time', '19:00');
+
+        // Adresse seule : la position et la zone ne partent pas
+        $this->storeApi($this->store, 'PUT', "carriers/{$connection->id}/pickup-location", ['address' => 'Rue des jardins', 'landmark' => null])
+            ->assertOk()->assertJsonPath('data.landmark', 'Face à la pharmacie');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && $r->url() === self::API.'/pickup-location' && $r->data() === ['address' => 'Rue des jardins']);
+        // Position, puis confirmation de la zone trouvée par l'entreprise
+        $this->storeApi($this->store, 'PUT', "carriers/{$connection->id}/pickup-location", ['lat' => 5.34, 'lng' => -4.08, 'accuracy' => 12, 'zone_id' => 14])->assertOk();
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && $r->url() === self::API.'/pickup-location' && ($r->data()['zone_id'] ?? null) === 14 && $r->data()['lat'] === 5.34);
+        $this->storeApi($this->store, 'PUT', "carriers/{$connection->id}/pickup-location", ['zone_id' => 14])->assertJsonValidationErrors('lat');
+
+        $rhythm = ['phone' => '+2250709980885', 'reports' => ['daily' => ['active' => true, 'send_time' => '19:00'], 'weekly' => ['active' => false, 'send_time' => '09:00', 'weekday' => 1]]];
+        $this->storeApi($this->store, 'PUT', "carriers/{$connection->id}/report-schedule", $rhythm)->assertOk()->assertJsonPath('data.reports.daily.active', true);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && $r->url() === self::API.'/report-schedule' && $r->data() == $rhythm);
+        $this->storeApi($this->store, 'PUT', "carriers/{$connection->id}/report-schedule", ['reports' => ['daily' => ['active' => true, 'send_time' => '25h']]])->assertJsonValidationErrors('reports.daily.send_time');
+
+        // Entreprise plus ancienne : ni lieu de ramassage ni rythme, sans erreur
+        $this->stub([
+            self::API.'/pickup-location' => Http::response(['message' => 'Introuvable'], 404),
+            self::API.'/report-schedule' => Http::response(['message' => 'Introuvable'], 404),
+        ]);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/company-settings")->assertOk()
+            ->assertJsonPath('data.pickup', null)->assertJsonPath('data.schedule', null);
+    }
+
+    public function test_the_carrier_labels_of_several_orders_come_on_one_page(): void
+    {
+        $connection = $this->connect();
+        $first = $this->confirmedOrder();
+        $second = $this->confirmedOrder();
+        $unshipped = app(OrderDesk::class)->create($this->store, [
+            'source' => 'whatsapp', 'customer_name' => 'Awa Koné', 'customer_phone' => '+2250506070810', 'delivery_method' => 'delivery',
+            'shipping_place_id' => $this->place('Angré')->id, 'shipping_address' => 'Cité Arcades', 'confirmed' => true,
+            'items' => [['variant_id' => $this->robe->variants[1]->id, 'quantity' => 1]],
+        ], $this->store->owner);
+        $code = $this->ship($first, $connection)->carrier_tracking_code;
+        $this->stub([self::API.'/orders' => Http::response(['data' => ['id' => 984, 'tracking_code' => 'LV-2B4D-RT6W'] + $this->remoteOrder('pending')], 201)]);
+        $this->ship($second, $connection);
+        $this->stub([self::API.'/labels' => Http::response(Contract::example('label-batch'))]);
+
+        // Deux courses chez l'entreprise ; la commande non confiée et le code refusé par l'entreprise sont comptés à part
+        $this->storeApi($this->store, 'POST', 'shipments/carrier-labels', ['order_ids' => [$first->id, $second->id, $unshipped->id]])->assertOk()
+            ->assertJsonCount(1, 'data.links')->assertJsonPath('data.links.0.carrier', $connection->name)
+            ->assertJsonPath('data.links.0.url', Contract::example('label-batch')['data']['url'])->assertJsonPath('data.links.0.count', 3)
+            ->assertJsonPath('data.skipped', 2);
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === self::API.'/labels' && $r->data()['tracking_codes'] === [$code, 'LV-2B4D-RT6W']);
+
+        // Entreprise plus ancienne ou aucune course : pas de lien, pas d'erreur
+        $this->stub([self::API.'/labels' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'POST', 'shipments/carrier-labels', ['order_ids' => [$first->id]])->assertOk()->assertJsonPath('data.links', [])->assertJsonPath('data.skipped', 1);
+        $this->storeApi($this->store, 'POST', 'shipments/carrier-labels', ['order_ids' => [$unshipped->id]])->assertOk()->assertJsonPath('data.skipped', 1);
+        $this->storeApi($this->store, 'POST', 'shipments/carrier-labels', ['order_ids' => []])->assertJsonValidationErrors('order_ids');
     }
 }

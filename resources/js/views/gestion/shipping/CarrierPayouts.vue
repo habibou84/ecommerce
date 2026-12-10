@@ -4,6 +4,7 @@ import Alert from '../../../components/Alert.vue'
 import Field from '../../../components/Field.vue'
 import Modal from '../../../components/Modal.vue'
 import CashTabs from '../../../components/CashTabs.vue'
+import CarrierMoney from '../../../components/CarrierMoney.vue'
 import http, { download, errorMessage } from '../../../lib/http'
 import { formatDate, formatDateTime, money } from '../../../lib/format'
 import { PAYMENT_METHODS } from '../../../lib/orders'
@@ -12,6 +13,8 @@ const balances = ref(null)
 const payouts = ref(null)
 const open = ref(null)
 const error = ref('')
+// Solde tenu par l'entreprise et moyens de paiement chez elle (entreprise reliée par Jibiat)
+const moneyOf = ref(null)
 
 // Détail des courses à reverser d'une entreprise de livraison (chargé à l'ouverture)
 const detail = reactive({ id: null, lines: [], loading: false })
@@ -111,6 +114,9 @@ async function savePayout() {
           </button>
           <span class="font-semibold" :class="c.amount < 0 ? 'text-red-700' : ''">{{ money(c.amount) }}</span>
         </div>
+        <div v-if="c.is_api" class="border-t border-slate-100 px-4 py-2">
+          <button class="text-sm font-medium text-emerald-800 underline" @click="moneyOf = c">Son relevé et comment elle me paie</button>
+        </div>
         <div v-if="detail.id === c.connection_id" class="border-t border-slate-100">
           <p v-if="detail.loading" class="px-4 py-3 text-slate-500">Chargement…</p>
           <div v-else class="overflow-x-auto">
@@ -167,6 +173,10 @@ async function savePayout() {
         </table>
       </article>
     </section>
+
+    <Modal v-if="moneyOf" :title="`Mon argent chez ${moneyOf.carrier}`" @close="moneyOf = null">
+      <CarrierMoney :connection-id="moneyOf.connection_id" :carrier="moneyOf.carrier" />
+    </Modal>
 
     <Modal v-if="entry" :title="`Reversement de ${entry.carrier}`" @close="entry = null">
       <div v-if="result" class="space-y-3 text-sm">

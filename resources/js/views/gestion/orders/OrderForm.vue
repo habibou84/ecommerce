@@ -1029,6 +1029,9 @@ async function save() {
     <RouterLink v-if="!editing && !conversation" to="/gestion/commandes/plusieurs" class="flex items-center justify-end gap-1.5 text-sm font-bold text-emerald-700 hover:underline">
       <ColorIcon name="colis" :size="22" :tile="false" />Plusieurs commandes d'un coup ›
     </RouterLink>
+    <RouterLink v-if="!editing && !conversation" to="/gestion/commandes/courses" class="flex items-center justify-end gap-1.5 text-sm font-bold text-emerald-700 hover:underline">
+      Course rapide ou fichier Excel, sans catalogue ›
+    </RouterLink>
     <Alert v-if="error">{{ error }}</Alert>
     <Alert v-if="parseInfo" tone="info">{{ parseInfo }}</Alert>
     <!-- Ce qui manque, après un appui sur « Créer la commande » -->

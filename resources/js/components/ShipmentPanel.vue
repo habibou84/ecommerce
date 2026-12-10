@@ -5,7 +5,7 @@ import { useAuthStore } from '../stores/auth'
 import CourierWhatsAppButton from './CourierWhatsAppButton.vue'
 import NewCourierForm from './NewCourierForm.vue'
 import DelivererPicker from './DelivererPicker.vue'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import Alert from './Alert.vue'
 import Field from './Field.vue'
 import Modal from './Modal.vue'
@@ -65,9 +65,22 @@ const quotes = ref(null)
 const locations = ref([])
 const couriers = ref([])
 const suggestion = ref(null)
-const form = reactive({ target: null, carrier_connection_id: null, courier_id: null, origin_location_id: null, fee_payer: '', note: '', status: 'delivered', collected_amount: '', reason: '', reason_code: null, date: '' })
+const form = reactive({ target: null, carrier_connection_id: null, courier_id: null, origin_location_id: null, fee_payer: '', note: '', reuse_tracking_code: '', status: 'delivered', collected_amount: '', reason: '', reason_code: null, date: '' })
 const auth = useAuthStore()
 const current = ref(null)
+// Colis en retour chez l'entreprise choisie qui contiennent un article de la commande : à réutiliser, sans ramassage
+const returning = ref([])
+watch(() => form.target, async (target) => {
+  returning.value = []
+  form.reuse_tracking_code = ''
+  if (modal.value !== 'ship' || !target?.startsWith('carrier:')) return
+  try {
+    const { data } = await http.get(`/orders/${props.order.id}/returning-parcels`, { params: { carrier_connection_id: Number(target.split(':')[1]) } })
+    if (form.target === target) returning.value = data.data
+  } catch {
+    returning.value = []
+  }
+})
 // Livreur créé dans la fenêtre « Faire livrer » : ajouté à la liste et choisi
 const addingCourier = ref(false)
 function courierCreated(c) {
@@ -82,6 +95,7 @@ async function openShip() {
   modal.value = 'ship'
   error.value = ''
   quotes.value = null
+  form.target = null
   try {
     const { data } = await http.get(`/orders/${props.order.id}/shipping-quotes`)
     quotes.value = data.data
@@ -125,6 +139,7 @@ const ship = () => run(() => http.post(`/orders/${props.order.id}/shipments`, {
   origin_location_id: form.origin_location_id,
   fee_payer: form.fee_payer || null,
   note: form.note || null,
+  reuse_tracking_code: (form.target?.startsWith('carrier:') && form.reuse_tracking_code) || null,
 }))
 const reassign = () => run(() => http.post(`/shipments/${current.value.id}/assign`, { courier_id: form.courier_id }))
 const received = (s) => run(() => http.post(`/shipments/${s.id}/status`, { status: 'returned', note: 'Colis reçu à la boutique' }), false)
@@ -167,12 +182,32 @@ function openEdit(s) {
     delivery_scheduled_date: s.scheduled_date || '',
     items_amount: s.cod_amount,
   })
+  preview.value = null
   openModal('edit', s)
 }
-function saveEdit() {
+// Aperçu de la modification chez l'entreprise : montré avant d'enregistrer quand le prix ou le montant change,
+// ou quand son agence devra valider
+const preview = ref(null)
+function editFields() {
   const fields = { ...edit }
   if (current.value.carrier_actions.edit !== 'all' || current.value.fee_payer !== 'store') delete fields.items_amount
   if (!fields.delivery_scheduled_date) delete fields.delivery_scheduled_date
+  return fields
+}
+async function saveEdit() {
+  const fields = editFields()
+  if (!preview.value) {
+    try {
+      const p = (await http.post(`/shipments/${current.value.id}/carrier-preview`, fields)).data.data
+      if (p.supported && (p.needs_approval || p.fees.from !== p.fees.to || p.cod.from !== p.cod.to)) {
+        preview.value = p
+        return
+      }
+    } catch {
+      // Aperçu indisponible : l'enregistrement dira ce qui ne va pas
+    }
+  }
+  preview.value = null
   return run(() => http.patch(`/shipments/${current.value.id}/carrier`, fields))
 }
 const decide = (decision) => run(() => http.post(`/shipments/${current.value.id}/decision`, { decision, date: decision === 'redeliver' ? form.date : null, note: form.note || null }))
@@ -277,6 +312,7 @@ async function whatsapp(s) {
       <p v-if="s.creation_unconfirmed" class="rounded bg-amber-50 p-2 text-amber-900">⏳ {{ s.carrier?.name || 'L\'entreprise de livraison' }} n'a pas confirmé la création de la course. Nous vérifions dans quelques minutes : ne la renvoyez pas, elle est peut-être déjà créée.</p>
       <!-- Modification envoyée, en attente de la validation de l'agence de l'entreprise -->
       <p v-if="s.carrier_pending_change" class="rounded bg-amber-50 p-2 text-amber-900">⏳ Modification envoyée à {{ s.carrier?.name || 'l\'entreprise de livraison' }}, en attente de validation par son agence : {{ s.carrier_pending_change.labels }}. La course reste comme avant tant qu'elle n'est pas acceptée.</p>
+      <p v-if="s.carrier_pending_change?.fees && s.carrier_pending_change.fees.from !== s.carrier_pending_change.fees.to" class="rounded bg-amber-50 p-2 text-amber-900">Si elle est acceptée, la livraison passera de {{ money(s.carrier_pending_change.fees.from) }} à {{ money(s.carrier_pending_change.fees.to) }}.</p>
       <!-- Pas ramassé à sa date (contrat 1.10) : l'entreprise attend une nouvelle date ou l'annulation -->
       <div v-if="s.carrier_reschedule" class="rounded bg-amber-50 p-2 text-amber-900">
         <p v-if="s.carrier?.driver === 'own_courier'" class="font-medium">📅 Pas livrée à sa date ({{ dayLabel(s.carrier_reschedule.missed_day) }}){{ s.carrier_reschedule.in_hand ? ', colis chez ' + s.carrier.name : '' }}. Choisissez une nouvelle date : {{ s.carrier.name }} la retrouvera dans son application et sera prévenu.</p>
@@ -382,7 +418,22 @@ async function whatsapp(s) {
               <span v-if="q.fee !== null" class="font-semibold">{{ money(q.fee) }}</span>
             </label>
           </fieldset>
-          <Field id="ship-origin" label="Départ du colis">
+          <fieldset v-if="returning.length" class="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+            <legend class="label px-1">Colis en retour avec le même article</legend>
+            <p class="text-xs text-amber-900">Il peut partir chez ce client au lieu de vous revenir : pas de ramassage, pas de frais de retour.</p>
+            <label class="flex cursor-pointer items-center gap-3 text-sm">
+              <input v-model="form.reuse_tracking_code" type="radio" value="" class="accent-emerald-700" />
+              <span>Non, envoyer un nouveau colis</span>
+            </label>
+            <label v-for="p in returning" :key="p.tracking_code" class="flex cursor-pointer items-center gap-3 text-sm">
+              <input v-model="form.reuse_tracking_code" type="radio" :value="p.tracking_code" class="accent-emerald-700" />
+              <span class="min-w-0 flex-1">
+                <span class="block font-medium">{{ p.tracking_code }}<template v-if="p.content"> · {{ p.content }}</template></span>
+                <span class="block text-xs text-slate-600">{{ [p.status_label, p.recipient_name, p.zone].filter(Boolean).join(' · ') }}</span>
+              </span>
+            </label>
+          </fieldset>
+          <Field v-if="!form.reuse_tracking_code" id="ship-origin" label="Départ du colis">
             <select id="ship-origin" v-model="form.origin_location_id" class="input">
               <option v-for="l in locations" :key="l.id" :value="l.id">{{ l.name }}</option>
             </select>
@@ -449,7 +500,15 @@ async function whatsapp(s) {
         <Field v-if="current.carrier_actions.edit === 'all' && current.fee_payer === 'store'" id="ce-amount" label="Montant à encaisser (F)">
           <input id="ce-amount" v-model.number="edit.items_amount" class="input" type="number" min="0" />
         </Field>
-        <button class="btn-brand w-full" :disabled="busy">Enregistrer chez {{ current.carrier?.name }}</button>
+        <div v-if="preview" class="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <p class="font-semibold">Ce que cette modification change chez {{ current.carrier?.name }}</p>
+          <p v-for="c in preview.changes" :key="c.field">{{ c.label }} : {{ c.from ?? '—' }} → {{ c.to ?? '—' }}</p>
+          <p v-if="preview.fees.from !== preview.fees.to">Prix de la livraison : {{ money(preview.fees.from) }} → <strong>{{ money(preview.fees.to) }}</strong></p>
+          <p v-if="preview.cod.from !== preview.cod.to">À encaisser par le livreur : {{ money(preview.cod.from) }} → <strong>{{ money(preview.cod.to) }}</strong></p>
+          <p v-if="preview.needs_approval">⏳ {{ current.carrier?.name }} devra valider cette modification : la course reste comme avant en attendant.</p>
+        </div>
+        <button class="btn-brand w-full" :disabled="busy">{{ preview ? 'Confirmer la modification' : `Enregistrer chez ${current.carrier?.name}` }}</button>
+        <button v-if="preview" type="button" class="btn-secondary w-full" @click="preview = null">Revoir ma saisie</button>
       </form>
     </Modal>
 

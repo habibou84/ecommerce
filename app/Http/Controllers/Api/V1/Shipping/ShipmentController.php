@@ -9,8 +9,10 @@ use App\Models\Courier;
 use App\Models\Order;
 use App\Models\Shipment;
 use App\Models\StockLocation;
+use App\Services\Shipping\CarrierConnections;
 use App\Services\Shipping\CarrierException;
 use App\Services\Shipping\DeliveryAdvisor;
+use App\Services\Shipping\Drivers\DeliveryAppDriver;
 use App\Services\Shipping\ShipmentDesk;
 use App\Services\Shipping\ShipmentPresenter;
 use Illuminate\Http\JsonResponse;
@@ -69,6 +71,24 @@ class ShipmentController extends Controller
         ]);
     }
 
+    /**
+     * Colis en retour chez l'entreprise choisie qui contiennent un article de la commande : à réutiliser pour cette
+     * livraison. L'entreprise injoignable n'empêche pas l'envoi : aucun colis proposé.
+     */
+    public function returningParcels(Request $request, int $order): JsonResponse
+    {
+        $data = $request->validate(['carrier_connection_id' => ['required', 'integer']]);
+        $model = Order::with('items.product')->findOrFail($order);
+
+        try {
+            $parcels = $this->desk->returningParcels($model, CarrierConnection::findOrFail($data['carrier_connection_id']));
+        } catch (CarrierException) {
+            $parcels = [];
+        }
+
+        return response()->json(['data' => $parcels]);
+    }
+
     public function store(Request $request, int $order): JsonResponse
     {
         $data = $request->validate([
@@ -77,7 +97,8 @@ class ShipmentController extends Controller
             'origin_location_id' => ['nullable', 'integer'],
             'fee_payer' => ['nullable', Rule::in(['store', 'customer'])],
             'note' => ['nullable', 'string', 'max:255'],
-        ], [], ['carrier_connection_id' => 'entreprise de livraison', 'courier_id' => 'livreur']);
+            'reuse_tracking_code' => ['nullable', 'string', 'max:40'],
+        ], [], ['carrier_connection_id' => 'entreprise de livraison', 'courier_id' => 'livreur', 'reuse_tracking_code' => 'colis en retour']);
 
         $model = Order::findOrFail($order);
         $shipment = isset($data['courier_id'])
@@ -125,6 +146,38 @@ class ShipmentController extends Controller
     }
 
     /**
+     * Étiquettes des entreprises de livraison pour plusieurs commandes : une page à imprimer par entreprise.
+     * Les commandes sans course chez une entreprise connectée sont comptées dans « skipped ».
+     */
+    public function carrierLabels(Request $request, CarrierConnections $connections): JsonResponse
+    {
+        $data = $request->validate(['order_ids' => ['required', 'array', 'min:1', 'max:100'], 'order_ids.*' => ['integer']]);
+        $ids = array_values(array_unique($data['order_ids']));
+
+        // La dernière course de chaque commande, dans l'ordre demandé
+        $shipments = Shipment::with('connection')->whereIn('order_id', $ids)->orderBy('id')->get()->keyBy('order_id');
+        $byCarrier = collect($ids)->map(fn (int $id) => $shipments->get($id))
+            ->filter(fn (?Shipment $s) => $s?->carrier_tracking_code && $s->connection && $connections->driver($s->connection) instanceof DeliveryAppDriver)
+            ->groupBy('carrier_connection_id');
+
+        $links = [];
+        $missing = 0;
+        foreach ($byCarrier as $group) {
+            $connection = $group->first()->connection;
+            $batch = $connections->driver($connection)->labelBatch($connection, $group->pluck('carrier_tracking_code')->all());
+            $missing += $batch === null ? $group->count() : count($batch['missing']);
+            if ($batch !== null && $batch['url']) {
+                $links[] = ['carrier' => $connection->name, 'url' => $batch['url'], 'count' => $batch['count']];
+            }
+        }
+
+        return response()->json(['data' => [
+            'links' => $links,
+            'skipped' => count($ids) - $byCarrier->flatten(1)->count() + $missing,
+        ]]);
+    }
+
+    /**
      * Étiquette de la course chez l'entreprise de livraison (lien signé, valable 7 jours) : redemandée quand elle
      * expire bientôt.
      */
@@ -148,9 +201,23 @@ class ShipmentController extends Controller
     /**
      * Course chez l'entreprise de livraison : modification (champs choisis, ou reprise de la commande modifiée).
      */
-    public function updateAtCarrier(Request $request, int $shipment): JsonResponse
+    /**
+     * Aperçu d'une modification chez l'entreprise (contrat 1.18) : rien n'est enregistré. « supported » faux quand
+     * l'entreprise ne sait pas le dire.
+     */
+    public function previewAtCarrier(Request $request, int $shipment): JsonResponse
     {
-        $data = $request->validate([
+        $preview = $this->desk->previewAtCarrier(Shipment::findOrFail($shipment), collect($this->carrierFields($request))->except('from_order')->all());
+
+        return response()->json(['data' => $preview === null ? ['supported' => false] : ['supported' => true, ...$preview]]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function carrierFields(Request $request): array
+    {
+        return $request->validate([
             'from_order' => ['sometimes', 'boolean'],
             'recipient_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'recipient_phone' => ['sometimes', 'string', 'max:30'],
@@ -161,6 +228,11 @@ class ShipmentController extends Controller
             'items_amount' => ['sometimes', 'integer', 'min:0', 'max:100000000'],
             'is_fragile' => ['sometimes', 'boolean'],
         ], [], ['delivery_scheduled_date' => 'date de livraison', 'items_amount' => 'montant à encaisser', 'recipient_phone' => 'téléphone']);
+    }
+
+    public function updateAtCarrier(Request $request, int $shipment): JsonResponse
+    {
+        $data = $this->carrierFields($request);
         $model = Shipment::findOrFail($shipment);
 
         $model = $request->boolean('from_order')

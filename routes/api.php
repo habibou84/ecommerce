@@ -72,6 +72,7 @@ use App\Http\Controllers\Api\V1\Orders\DeliveryRatesController;
 use App\Http\Controllers\Api\V1\Orders\ExpeditionController;
 use App\Http\Controllers\Api\V1\Orders\MessageTextController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
+use App\Http\Controllers\Api\V1\Orders\OrderImportController;
 use App\Http\Controllers\Api\V1\Orders\ParcelLabelController;
 use App\Http\Controllers\Api\V1\Orders\ReturnController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
@@ -84,6 +85,7 @@ use App\Http\Controllers\Api\V1\Reports\StatsController;
 use App\Http\Controllers\Api\V1\SetupGuideController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierBalanceController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierController;
+use App\Http\Controllers\Api\V1\Shipping\CarrierMoneyController;
 use App\Http\Controllers\Api\V1\Shipping\ReturnHandoverController;
 use App\Http\Controllers\Api\V1\Shipping\ShipmentController;
 use App\Http\Controllers\Api\V1\Shipping\ShippingRuleController;
@@ -464,6 +466,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('orders/{order}/parcel-labels', [ParcelLabelController::class, 'attach'])->whereNumber('order')->middleware('throttle:60,1')->name('orders.parcel-labels.attach');
                 Route::delete('orders/{order}/parcel-labels/{label}', [ParcelLabelController::class, 'detach'])->whereNumber(['order', 'label'])->name('orders.parcel-labels.detach');
                 Route::post('parcel-labels/batches', [ParcelLabelController::class, 'batch'])->middleware('throttle:10,1')->name('parcel-labels.batches');
+                // Courses sans catalogue : une course rapide, ou un fichier CSV ou Excel (aperçu puis création)
+                Route::post('orders/quick', [OrderImportController::class, 'quick'])->middleware('throttle:60,1')->name('orders.quick');
+                Route::get('orders/import/template', [OrderImportController::class, 'template'])->name('orders.import.template');
+                Route::post('orders/import', [OrderImportController::class, 'store'])->middleware('throttle:20,1')->name('orders.import');
                 Route::post('orders/parse', [OrderController::class, 'parse'])->name('orders.parse');
                 Route::post('orders/draft', [OrderController::class, 'draft'])->middleware('throttle:30,1')->name('orders.draft');
                 // Saisie : qui peut livrer ce quartier et à quel prix, zones et tarifs d'une entreprise de livraison
@@ -541,22 +547,38 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::patch('carrier-zones/{zone}', [CarrierController::class, 'updateZone'])->whereNumber('zone')->name('carrier-zones.update');
                 Route::delete('carrier-zones/{zone}', [CarrierController::class, 'destroyZone'])->whereNumber('zone')->name('carrier-zones.destroy');
                 Route::post('carriers/{carrier}/sync', [CarrierController::class, 'sync'])->whereNumber('carrier')->middleware('throttle:10,1')->name('carriers.sync');
+                Route::get('carriers/{carrier}/report', [CarrierController::class, 'report'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.report');
+                Route::get('carriers/{carrier}/company-settings', [CarrierController::class, 'companySettings'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.company-settings');
+                Route::put('carriers/{carrier}/pickup-location', [CarrierController::class, 'savePickupLocation'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.pickup-location');
+                Route::put('carriers/{carrier}/report-schedule', [CarrierController::class, 'saveReportSchedule'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.report-schedule');
                 Route::get('carriers/{carrier}/stock', [CarrierController::class, 'stock'])->whereNumber('carrier')->middleware('throttle:10,1')->name('carriers.stock');
                 Route::post('carriers/{carrier}/hubs', [CarrierController::class, 'linkHub'])->whereNumber('carrier')->name('carriers.hubs');
+                Route::post('carriers/{carrier}/stock/products', [CarrierController::class, 'declareProduct'])->whereNumber('carrier')->middleware('throttle:60,1')->name('carriers.stock.products');
+                Route::get('carriers/{carrier}/stock/movements', [CarrierController::class, 'stockMovements'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.stock.movements');
                 Route::get('carrier-payouts', [CarrierController::class, 'payouts'])->name('carriers.payouts');
                 Route::get('carrier-balances', [CarrierBalanceController::class, 'index'])->name('carriers.balances');
                 Route::get('carrier-balances/{carrier}', [CarrierBalanceController::class, 'show'])->whereNumber('carrier')->name('carriers.balances.show');
                 Route::get('carrier-balances/{carrier}/export', [CarrierBalanceController::class, 'export'])->whereNumber('carrier')->name('carriers.balances.export');
                 Route::post('carriers/{carrier}/payouts', [CarrierBalanceController::class, 'storePayout'])->whereNumber('carrier')->name('carriers.payouts.store');
+                // Contrat 1.16 : solde tenu par l'entreprise de livraison et moyens de paiement du marchand chez elle
+                Route::controller(CarrierMoneyController::class)->middleware('throttle:30,1')->group(function () {
+                    Route::get('carriers/{carrier}/money', 'show')->whereNumber('carrier')->name('carriers.money');
+                    Route::post('carriers/{carrier}/payment-methods', 'store')->whereNumber('carrier')->name('carriers.payment-methods.store');
+                    Route::patch('carriers/{carrier}/payment-methods/{method}', 'update')->whereNumber(['carrier', 'method'])->name('carriers.payment-methods.update');
+                    Route::delete('carriers/{carrier}/payment-methods/{method}', 'destroy')->whereNumber(['carrier', 'method'])->name('carriers.payment-methods.destroy');
+                    Route::post('carriers/{carrier}/payment-methods/{method}/preferred', 'prefer')->whereNumber(['carrier', 'method'])->name('carriers.payment-methods.prefer');
+                });
             });
             Route::middleware('permission:'.Permission::ShipmentsManage->value)->group(function () {
                 Route::get('carriers/active', [CarrierController::class, 'index'])->name('carriers.active');
                 Route::get('shipments', [ShipmentController::class, 'index'])->name('shipments.index');
                 Route::get('orders/{order}/shipping-quotes', [ShipmentController::class, 'quotes'])->whereNumber('order')->name('shipments.quotes');
+                Route::get('orders/{order}/returning-parcels', [ShipmentController::class, 'returningParcels'])->whereNumber('order')->middleware('throttle:60,1')->name('shipments.returning-parcels');
                 Route::post('orders/{order}/shipments', [ShipmentController::class, 'store'])->whereNumber('order')->name('shipments.store');
                 Route::post('shipments/{shipment}/cancel', [ShipmentController::class, 'cancel'])->whereNumber('shipment')->name('shipments.cancel');
                 // Actions sur la course chez l'entreprise de livraison (Delivery App)
                 Route::patch('shipments/{shipment}/carrier', [ShipmentController::class, 'updateAtCarrier'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.carrier-update');
+                Route::post('shipments/{shipment}/carrier-preview', [ShipmentController::class, 'previewAtCarrier'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.carrier-preview');
                 Route::post('shipments/{shipment}/decision', [ShipmentController::class, 'decide'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.decision');
                 Route::post('shipments/{shipment}/reschedule', [ShipmentController::class, 'reschedule'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.reschedule');
                 Route::post('shipments/{shipment}/return-request', [ShipmentController::class, 'requestReturn'])->whereNumber('shipment')->middleware('throttle:30,1')->name('shipments.return-request');
@@ -567,6 +589,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('shipments/{shipment}/message', [ShipmentController::class, 'message'])->whereNumber('shipment')->name('shipments.message');
                 Route::post('shipments/{shipment}/assign', [ShipmentController::class, 'assign'])->whereNumber('shipment')->name('shipments.assign');
                 Route::get('shipments/{shipment}/proof', [ShipmentController::class, 'proof'])->whereNumber('shipment')->name('shipments.proof');
+                Route::post('shipments/carrier-labels', [ShipmentController::class, 'carrierLabels'])->middleware('throttle:30,1')->name('shipments.carrier-labels');
                 Route::get('shipments/{shipment}/label', [ShipmentController::class, 'label'])->whereNumber('shipment')->name('shipments.label');
                 // Contrat 1.14 : colis retournés rapportés par un livreur de Jibiat, à confirmer
                 Route::get('return-handovers', [ReturnHandoverController::class, 'index'])->middleware('throttle:30,1')->name('return-handovers.index');

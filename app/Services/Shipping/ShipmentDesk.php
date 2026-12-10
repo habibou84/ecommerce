@@ -140,7 +140,36 @@ class ShipmentDesk
     }
 
     /**
-     * @param  array{origin_location_id?: ?int, note?: ?string, fee_payer?: ?string}  $options
+     * Colis en retour chez cette entreprise qui contiennent un article de la commande : l'un d'eux peut partir chez
+     * ce client au lieu de revenir à la boutique (pas de ramassage, pas de frais de retour).
+     *
+     * @return list<array{tracking_code: string, reference: ?string, content: ?string, recipient_name: ?string, zone: ?string, status_label: ?string}>
+     */
+    public function returningParcels(Order $order, CarrierConnection $connection): array
+    {
+        $driver = $this->connections->driver($connection);
+        if (! $driver instanceof DeliveryAppDriver || $connection->store_id !== $order->store_id) {
+            return [];
+        }
+        $labels = $order->items->map(fn ($i) => Str::limit($i->label(), 250))->unique()->values()->all();
+        if ($labels === []) {
+            return [];
+        }
+
+        return collect($driver->returningParcels($connection, $labels))
+            ->filter(fn ($p) => is_array($p) && is_string($p['tracking_code'] ?? null) && $p['tracking_code'] !== '')
+            ->map(fn (array $p) => [
+                'tracking_code' => $p['tracking_code'],
+                'reference' => $p['merchant_reference'] ?? null,
+                'content' => $p['content'] ?? null,
+                'recipient_name' => $p['recipient_name'] ?? null,
+                'zone' => $p['zone'] ?? null,
+                'status_label' => $p['status_label'] ?? null,
+            ])->values()->all();
+    }
+
+    /**
+     * @param  array{origin_location_id?: ?int, note?: ?string, fee_payer?: ?string, reuse_tracking_code?: ?string}  $options
      */
     public function create(Order $order, CarrierConnection $connection, array $options, ?User $actor): Shipment
     {
@@ -152,6 +181,7 @@ class ShipmentDesk
         $origin = $this->origin($order, $connection, $options['origin_location_id'] ?? null);
         $feePayer = in_array($options['fee_payer'] ?? null, ['store', 'customer'], true) ? $options['fee_payer'] : $connection->setting('fee_payer', 'store');
         $due = $order->amountDue();
+        $reuse = $connection->isApi() && filled($options['reuse_tracking_code'] ?? null) ? mb_strtoupper(trim($options['reuse_tracking_code'])) : null;
 
         $shipment = Shipment::create([
             'store_id' => $order->store_id,
@@ -173,7 +203,12 @@ class ShipmentDesk
         $shipment->setRelation('order', $order)->setRelation('connection', $connection);
 
         try {
-            $remote = $this->connections->driver($connection)->create($connection, $shipment, $this->payload($shipment, $order, $connection, $origin, $feePayer, $due));
+            $payload = $this->payload($shipment, $order, $connection, $origin, $feePayer, $due);
+            // Colis en retour réutilisé (contrat 1.19) : la course part avec lui, sans ramassage
+            if ($reuse !== null) {
+                $payload['reuse_tracking_code'] = $reuse;
+            }
+            $remote = $this->connections->driver($connection)->create($connection, $shipment, $payload);
         } catch (CarrierException $e) {
             if (! $e->uncertain || ! $connection->isApi()) {
                 $shipment->delete();
@@ -192,7 +227,7 @@ class ShipmentDesk
             throw $e instanceof BusinessRuleException ? $e : CarrierException::unreachable($connection->name);
         }
 
-        $this->created($shipment, $order, $remote, $actor, $connection, 'Course créée chez '.$connection->name);
+        $this->created($shipment, $order, $remote, $actor, $connection, 'Course créée chez '.$connection->name.($reuse !== null ? " avec le colis en retour {$reuse} (pas de ramassage)" : ''));
 
         return $shipment->fresh(['order', 'connection']);
     }
@@ -429,13 +464,7 @@ class ShipmentDesk
     public function updateAtCarrier(Shipment $shipment, array $fields, ?User $actor): Shipment
     {
         [$connection, $driver] = $this->carrierLink($shipment);
-        if ($shipment->status === ShipmentStatus::OutForDelivery) {
-            throw new BusinessRuleException('Le livreur est en route vers le client : la course ne se modifie plus.');
-        }
-        $fields = array_intersect_key($fields, $shipment->status->hasLeft() ? array_flip(self::DELIVERY_ONLY) : self::CARRIER_FIELDS);
-        if ($fields === []) {
-            throw new BusinessRuleException('Rien à modifier : le colis est déjà récupéré, seule la livraison se modifie.');
-        }
+        $fields = $this->editableFields($shipment, $fields);
 
         $remote = $driver->update($connection, $shipment, $fields);
         $changed = implode(', ', array_map(fn (string $k) => self::CARRIER_FIELDS[$k], array_keys($fields)));
@@ -443,9 +472,13 @@ class ShipmentDesk
 
         // L'entreprise peut faire valider la modification par son agence (réglage « prix » par défaut) : elle répond
         // alors avec la course inchangée. Rien n'est changé ici tant qu'elle n'est pas acceptée.
-        if (! $remote->reflects($fields)) {
+        // Elle le dit elle-même depuis le contrat 1.18 (« pending_change ») ; une version plus ancienne se devine.
+        $waiting = $remote->pendingChange !== null ? is_array($remote->pendingChange) : ! $remote->reflects($fields);
+        if ($waiting) {
             $shipment->refresh()->forceFill(['carrier_pending_change' => [
                 'fields' => $fields, 'labels' => $changed, 'requested_at' => now()->toIso8601String(),
+                'fees' => is_array($remote->pendingChange) ? ($remote->pendingChange['fees'] ?? null) : null,
+                'cod' => is_array($remote->pendingChange) ? ($remote->pendingChange['cod'] ?? null) : null,
             ]])->save();
             $this->event($shipment, $shipment->status, $remote->rawStatus, 'user', 'Modification envoyée à '.$connection->name.', en attente de validation par l\'entreprise : '.$changed, $actor);
 
@@ -456,6 +489,39 @@ class ShipmentDesk
         $this->event($shipment->fresh(), $shipment->fresh()->status, $remote->rawStatus, 'user', 'Course modifiée chez '.$connection->name.' : '.$changed, $actor);
 
         return $shipment->fresh();
+    }
+
+    /**
+     * Ce que la modification changerait chez l'entreprise, sans rien enregistrer : tarif, montant à encaisser et
+     * validation par son agence. Null : l'entreprise ne sait pas le dire (version plus ancienne).
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>|null
+     */
+    public function previewAtCarrier(Shipment $shipment, array $fields): ?array
+    {
+        [$connection, $driver] = $this->carrierLink($shipment);
+
+        return $driver->previewUpdate($connection, $shipment, $this->editableFields($shipment, $fields));
+    }
+
+    /**
+     * Champs encore modifiables chez l'entreprise selon l'avancement de la course.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    private function editableFields(Shipment $shipment, array $fields): array
+    {
+        if ($shipment->status === ShipmentStatus::OutForDelivery) {
+            throw new BusinessRuleException('Le livreur est en route vers le client : la course ne se modifie plus.');
+        }
+        $fields = array_intersect_key($fields, $shipment->status->hasLeft() ? array_flip(self::DELIVERY_ONLY) : self::CARRIER_FIELDS);
+        if ($fields === []) {
+            throw new BusinessRuleException('Rien à modifier : le colis est déjà récupéré, seule la livraison se modifie.');
+        }
+
+        return $fields;
     }
 
     /**
@@ -485,6 +551,9 @@ class ShipmentDesk
             return;
         }
         $carrier = $shipment->connection?->name ?? 'L\'entreprise de livraison';
+        // Contrat 1.18 : l'entreprise dit qu'il n'y a plus rien en attente et la course n'a pas changé : refusée
+        // (rattrape un webhook de refus perdu)
+        $refused = $refused || ($remote->pendingChange === false && ! $remote->reflects($pending['fields'] ?? []));
         if ($refused) {
             $shipment->forceFill(['carrier_pending_change' => null])->save();
             $text = 'Modification refusée par '.$carrier.' ('.$pending['labels'].')'.($note ? ' : '.$note : '');
@@ -890,6 +959,14 @@ class ShipmentDesk
     {
         // Expédition : déposée à la gare, la commande reste « expédiée » jusqu'à ce que le client récupère le colis
         if ($order->isExpedition()) {
+            // L'entreprise dit avec quelle compagnie le colis est parti (contrat 1.17) : le dépôt à la gare est noté
+            // et le client prévenu, comme quand la boutique le saisit ; ces frais sont retenus sur son reversement
+            if ($order->expedition_dropped_at === null && filled($remote->shipping['carrier'] ?? null)) {
+                $order = app(Expeditions::class)->record($order, [
+                    'company' => (string) $remote->shipping['carrier'], 'fee' => (int) ($remote->shippingFee ?? 0),
+                    'ticket' => $remote->shipping['reference'] ?? null, 'by_carrier' => true,
+                ], null, $actor);
+            }
             if ($order->status->canTransitionTo(OrderStatus::Shipped)) {
                 $this->orders->transition($order, OrderStatus::Shipped, $actor, ['note' => 'Livraison '.$shipment->reference().' : déposée à la gare']);
             }
@@ -971,6 +1048,8 @@ class ShipmentDesk
             'delivery_place' => $zone ? null : $order->place?->commonCode(),
             'delivery_address' => $order->shipping_address,
             'delivery_landmark' => $order->shipping_landmark,
+            // Expédition (contrat 1.17) : ville de destination, la course s'arrête à la gare
+            'shipping_city' => $zone?->is_shipping && $order->isExpedition() ? $order->expeditionCity?->name : null,
             'delivery_scheduled_date' => $order->scheduled_date && $order->scheduled_date->isFuture() ? $order->scheduled_date->toDateString() : null,
             'delivery_time_slot' => $order->time_slot,
             'pickup_hub_id' => $fromHub && $origin->remote_hub_id ? (int) $origin->remote_hub_id : null,

@@ -380,6 +380,20 @@ async function labels() {
   labelTip.value = true
 }
 
+// Étiquettes des entreprises de livraison : une page à imprimer par entreprise, pour les commandes déjà confiées
+const carrierLabels = ref(null)
+const withCarrier = computed(() => selectedOrders.value.filter((o) => o.shipment_id && o.tracking_code))
+async function printCarrierLabels() {
+  busy.value = true
+  try {
+    carrierLabels.value = (await http.post('/shipments/carrier-labels', { order_ids: withCarrier.value.map((o) => o.id) })).data.data
+  } catch (e) {
+    window.alert(errorMessage(e))
+  } finally {
+    busy.value = false
+  }
+}
+
 async function exportList() {
   await download(`/orders/export?${new URLSearchParams(params()).toString()}`, 'commandes.csv')
 }
@@ -407,6 +421,7 @@ async function exportList() {
       <button type="button" class="btn-ghost hidden sm:inline-flex" @click="exportList">Exporter (Excel)</button>
       <RouterLink v-if="canManage" to="/gestion/commandes/retours" class="btn-ghost hidden xl:inline-flex">Retours</RouterLink>
       <RouterLink v-if="canManage" to="/gestion/commandes/plusieurs" class="btn-secondary ml-auto hidden lg:inline-flex">Plusieurs commandes</RouterLink>
+      <RouterLink v-if="canManage" to="/gestion/commandes/courses" class="btn-secondary hidden lg:inline-flex">Course rapide · Import</RouterLink>
       <RouterLink v-if="canManage" to="/gestion/commandes/nouvelle" class="btn-brand hidden lg:inline-flex"><Icon name="plus" :size="18" />Nouvelle commande</RouterLink>
     </div>
 
@@ -469,6 +484,7 @@ async function exportList() {
       <span class="font-semibold">{{ selected.size }} sélectionnée(s)</span>
       <button v-if="canAssign" type="button" class="rounded-lg bg-white/10 px-3 py-1.5 hover:bg-white/20 disabled:opacity-40" :disabled="busy || !eligible(can.assign).length" :title="eligible(can.assign).length ? '' : 'Aucune des commandes choisies ne peut être confiée (déjà confiée, livrée, retrait ou paiement attendu)'" @click="openAssign(eligible(can.assign).map((o) => o.id))">Confier à un livreur · {{ of(eligible(can.assign).length) }}</button>
       <button type="button" class="rounded-lg bg-white/10 px-3 py-1.5 hover:bg-white/20" :disabled="busy" @click="labels">Imprimer les étiquettes</button>
+      <button v-if="canAssign && withCarrier.length" type="button" class="rounded-lg bg-white/10 px-3 py-1.5 hover:bg-white/20" :disabled="busy" @click="printCarrierLabels">Étiquettes de l'entreprise · {{ of(withCarrier.length) }}</button>
       <button v-if="canManage" type="button" class="rounded-lg bg-white/10 px-3 py-1.5 hover:bg-white/20" :disabled="busy" @click="statusOpen = true">Changer le statut</button>
       <button v-if="canManage" type="button" class="rounded-lg bg-white/10 px-3 py-1.5 hover:bg-white/20 disabled:opacity-40" :disabled="busy || !eligible(can.whatsapp).length" :title="eligible(can.whatsapp).length ? '' : 'Message prévu seulement pour les commandes à confirmer ou en route'" @click="sendWhatsapp">Envoyer un WhatsApp · {{ of(eligible(can.whatsapp).length) }}</button>
       <button type="button" class="ml-auto text-white/70 hover:text-white" @click="selected = new Set(); selecting = false">Tout désélectionner</button>
@@ -650,6 +666,16 @@ async function exportList() {
     </Modal>
 
     <DelivererPicker v-if="assignIds" :model-value="assignChoice" :options="options" @update:model-value="assignTo" @close="assignIds = null" />
+
+    <Modal v-if="carrierLabels" title="Étiquettes de l'entreprise de livraison" @close="carrierLabels = null">
+      <p v-if="!carrierLabels.links.length" class="text-sm text-slate-600">Aucune de ces commandes n'a d'étiquette chez une entreprise connectée.</p>
+      <ul v-else class="space-y-2">
+        <li v-for="l in carrierLabels.links" :key="l.url">
+          <a :href="l.url" target="_blank" rel="noopener" class="btn-brand block w-full text-center">{{ l.carrier }} · {{ l.count }} étiquette{{ l.count > 1 ? 's' : '' }}</a>
+        </li>
+      </ul>
+      <p v-if="carrierLabels.skipped && carrierLabels.links.length" class="mt-3 text-sm text-slate-500">{{ carrierLabels.skipped }} commande(s) sans étiquette : course annulée, refusée ou non confiée.</p>
+    </Modal>
 
     <Modal v-if="statusOpen" :title="`Changer le statut de ${selected.size} commande(s)`" @close="statusOpen = false">
       <div class="space-y-4">

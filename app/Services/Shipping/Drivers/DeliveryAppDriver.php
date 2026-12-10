@@ -19,7 +19,7 @@ class DeliveryAppDriver implements CarrierDriver
     public const CLIENT_APP = 'jibiat-marchand';
 
     /** Portées demandées à la clé du marchand */
-    public const SCOPES = ['orders:read', 'orders:write', 'webhooks:write', 'payouts:read', 'stock:read'];
+    public const SCOPES = ['orders:read', 'orders:write', 'webhooks:write', 'payouts:read', 'payouts:write', 'stock:read', 'stock:write'];
 
     public function account(CarrierConnection $connection): array
     {
@@ -64,7 +64,7 @@ class DeliveryAppDriver implements CarrierDriver
                         ];
                     }
                 }
-                $products[] = ['remote_id' => (string) $p['id'], 'sku' => $p['sku'] ?? null, 'name' => (string) $p['name'], 'hubs' => $hubs];
+                $products[] = ['remote_id' => (string) $p['id'], 'sku' => $p['sku'] ?? null, 'name' => (string) $p['name'], 'hubs' => $hubs, 'is_low' => (bool) ($p['is_low'] ?? false)];
             }
             if ($page >= (int) $response->json('meta.last_page', 1)) {
                 break;
@@ -72,6 +72,107 @@ class DeliveryAppDriver implements CarrierDriver
         }
 
         return $products;
+    }
+
+    /**
+     * Statistiques du marchand chez l'entreprise (contrat 1.21) : point de la période et qualité des livraisons.
+     * Entreprise plus ancienne, sans la qualité (404) : « deliveries » est null.
+     *
+     * @return array{summary: array<string, mixed>, deliveries: array<string, mixed>|null}
+     */
+    public function reports(CarrierConnection $connection, string $from, string $to): array
+    {
+        $period = ['from' => $from, 'to' => $to];
+        $summary = $this->send($connection, fn (PendingRequest $http) => $http->get('reports/summary', $period));
+        $deliveries = $this->send($connection, fn (PendingRequest $http) => $http->get('reports/deliveries', $period), allowMissing: true);
+
+        return [
+            'summary' => (array) $summary->json('data'),
+            'deliveries' => $deliveries->status() === 404 ? null : (array) $deliveries->json('data'),
+        ];
+    }
+
+    /**
+     * Produit déclaré chez l'entreprise (contrat 1.20) : créé sans stock, elle enregistre le dépôt à la réception.
+     *
+     * @param  array{name: string, sku: string, price?: ?int, weight_kg?: ?float}  $data
+     * @return array<string, mixed>
+     */
+    public function declareProduct(CarrierConnection $connection, array $data): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $http->post('products', array_filter($data, fn ($v) => $v !== null)))->json('data');
+    }
+
+    /**
+     * Derniers mouvements du stock chez l'entreprise (contrat 1.20). Entreprise plus ancienne (404) : null.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function stockMovements(CarrierConnection $connection, int $limit = 50): ?array
+    {
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->get('stock/movements', ['per_page' => $limit]), allowMissing: true);
+
+        return $response->status() === 404 ? null : array_values((array) $response->json('data', []));
+    }
+
+    /**
+     * Réglages du marchand chez l'entreprise (contrat 1.22) : lieu de ramassage par défaut et rythme du point.
+     * Entreprise plus ancienne (404) : la partie manquante est null.
+     *
+     * @return array{pickup: array<string, mixed>|null, schedule: array<string, mixed>|null}
+     */
+    public function companySettings(CarrierConnection $connection): array
+    {
+        $pickup = $this->send($connection, fn (PendingRequest $http) => $http->get('pickup-location'), allowMissing: true);
+        $schedule = $this->send($connection, fn (PendingRequest $http) => $http->get('report-schedule'), allowMissing: true);
+
+        return [
+            'pickup' => $pickup->status() === 404 ? null : (array) $pickup->json('data'),
+            'schedule' => $schedule->status() === 404 ? null : (array) $schedule->json('data'),
+        ];
+    }
+
+    /**
+     * Lieu de ramassage par défaut chez l'entreprise. La zone ne change que si « zone_id » reprend la zone détectée.
+     *
+     * @param  array{address?: ?string, landmark?: ?string, lat?: ?float, lng?: ?float, accuracy?: ?int, zone_id?: ?int}  $data
+     * @return array<string, mixed>
+     */
+    public function savePickupLocation(CarrierConnection $connection, array $data): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $http->put('pickup-location', array_filter($data, fn ($v) => $v !== null)))->json('data');
+    }
+
+    /**
+     * Rythme du point envoyé par l'entreprise (quotidien, hebdomadaire) et numéro WhatsApp qui le reçoit.
+     *
+     * @param  array{phone?: ?string, reports?: array<string, array<string, mixed>>}  $data
+     * @return array<string, mixed>
+     */
+    public function saveReportSchedule(CarrierConnection $connection, array $data): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $http->put('report-schedule', array_filter($data, fn ($v) => $v !== null)))->json('data');
+    }
+
+    /**
+     * Étiquettes de plusieurs courses sur une seule page de l'entreprise (contrat 1.22, 100 codes au plus).
+     * Entreprise plus ancienne (404) : null.
+     *
+     * @param  list<string>  $trackingCodes
+     * @return array{url: ?string, count: int, missing: list<string>}|null
+     */
+    public function labelBatch(CarrierConnection $connection, array $trackingCodes): ?array
+    {
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->post('labels', ['tracking_codes' => array_values($trackingCodes)]), allowMissing: true);
+        if ($response->status() === 404) {
+            return null;
+        }
+
+        return [
+            'url' => Shipment::webUrl($response->json('data.url')),
+            'count' => (int) $response->json('data.count', 0),
+            'missing' => array_values((array) $response->json('data.missing', [])),
+        ];
     }
 
     public function quote(CarrierConnection $connection, array $draft): ?int
@@ -140,6 +241,21 @@ class DeliveryAppDriver implements CarrierDriver
         $response = $this->send($connection, fn (PendingRequest $http) => $http->patch($this->orderPath($shipment), $fields));
 
         return RemoteShipment::fromDeliveryApp($response->json('data'));
+    }
+
+    /**
+     * Aperçu d'une modification chez l'entreprise, sans rien enregistrer (contrat 1.18) : changements, tarif et montant
+     * à encaisser avant et après, validation nécessaire. Une entreprise plus ancienne répond 404 : null.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array{changes: list<array<string, mixed>>, fees: array{from: int, to: int}, cod: array{from: int, to: int}, needs_approval: bool}|null
+     */
+    public function previewUpdate(CarrierConnection $connection, Shipment $shipment, array $fields): ?array
+    {
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->post($this->orderPath($shipment).'/edit-preview', $fields), allowMissing: true);
+        $data = $response->json('data');
+
+        return $response->status() === 404 || ! is_array($data) || ! isset($data['fees'], $data['cod']) ? null : $data;
     }
 
     /**
@@ -252,6 +368,21 @@ class DeliveryAppDriver implements CarrierDriver
     }
 
     /**
+     * Colis en retour chez l'entreprise, pas encore rendus, qui contiennent ces articles (contrat 1.19) : l'un d'eux
+     * peut partir avec une nouvelle course (reuse_tracking_code). Entreprise plus ancienne (404) : aucun.
+     *
+     * @param  list<string>  $labels
+     * @return list<array<string, mixed>>
+     */
+    public function returningParcels(CarrierConnection $connection, array $labels): array
+    {
+        $query = ['items' => array_map(fn (string $label) => ['label' => $label], array_values($labels))];
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->get('returning-parcels', $query), allowMissing: true);
+
+        return $response->status() === 404 ? [] : array_values((array) $response->json('data', []));
+    }
+
+    /**
      * « Tout reçu » (confirm) ou « Il en manque » (dispute).
      *
      * @return array<string, mixed>
@@ -261,6 +392,55 @@ class DeliveryAppDriver implements CarrierDriver
         $action = $allReceived ? 'confirm' : 'dispute';
 
         return (array) $this->send($connection, fn (PendingRequest $http) => $http->post('return-handovers/'.rawurlencode($reference).'/'.$action))->json('data');
+    }
+
+    /**
+     * Ce que l'entreprise doit au marchand d'après son propre relevé (contrat 1.16) : solde, mouvements pas encore
+     * reversés et moyens de paiement. Une entreprise plus ancienne, sans ces adresses, répond 404 : null.
+     *
+     * @return array{balance: array<string, mixed>, entries: list<array<string, mixed>>, methods: list<array<string, mixed>>, max: int}|null
+     */
+    public function money(CarrierConnection $connection): ?array
+    {
+        $balance = $this->send($connection, fn (PendingRequest $http) => $http->get('balance'), allowMissing: true);
+        if ($balance->status() === 404) {
+            return null;
+        }
+        $entries = $this->send($connection, fn (PendingRequest $http) => $http->get('balance/entries', ['unpaid' => 1, 'per_page' => 100]), allowMissing: true);
+        $methods = $this->send($connection, fn (PendingRequest $http) => $http->get('payment-methods'), allowMissing: true);
+
+        return [
+            'balance' => (array) $balance->json('data'),
+            'entries' => array_values((array) $entries->json('data', [])),
+            'methods' => array_values((array) $methods->json('data', [])),
+            'max' => (int) $methods->json('meta.max', 6),
+        ];
+    }
+
+    /**
+     * Ajoute (sans identifiant) ou modifie un moyen de paiement chez l'entreprise.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function savePaymentMethod(CarrierConnection $connection, ?int $id, array $data): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $id === null
+            ? $http->post('payment-methods', $data)
+            : $http->patch("payment-methods/{$id}", $data))->json('data');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function preferPaymentMethod(CarrierConnection $connection, int $id): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $http->post("payment-methods/{$id}/preferred"))->json('data');
+    }
+
+    public function removePaymentMethod(CarrierConnection $connection, int $id): void
+    {
+        $this->send($connection, fn (PendingRequest $http) => $http->delete("payment-methods/{$id}"));
     }
 
     public function paidPayouts(CarrierConnection $connection, ?\DateTimeInterface $since = null): array
