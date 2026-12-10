@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\V1\Console\ConsoleCreditsController;
 use App\Http\Controllers\Api\V1\Console\ConsoleFeaturesController;
 use App\Http\Controllers\Api\V1\Console\ConsoleHealthController;
 use App\Http\Controllers\Api\V1\Console\ConsoleHelpController;
+use App\Http\Controllers\Api\V1\Console\ConsoleJibiatLinkController;
 use App\Http\Controllers\Api\V1\Console\ConsoleMaterielController;
 use App\Http\Controllers\Api\V1\Console\ConsolePaymentsController;
 use App\Http\Controllers\Api\V1\Console\ConsolePlaceReportController;
@@ -106,6 +107,7 @@ use App\Http\Controllers\Api\V1\StoreGroupController;
 use App\Http\Controllers\Api\V1\SupportSessionController;
 use App\Http\Controllers\Api\V1\VerificationController;
 use App\Http\Middleware\VerifyPartnerSignature;
+use App\Services\Platform\JibiatLink;
 use Illuminate\Support\Facades\Route;
 
 // ── api.jibiat-marchand.com : cartes Membre Premium demandées par les entreprises de Jibiat (serveur à serveur) ──
@@ -278,6 +280,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::delete('payments/wave-qr', [ConsolePaymentsController::class, 'removeQr'])->name('payments.qr.remove');
             Route::get('payments/pending', [ConsolePaymentsController::class, 'pending'])->name('payments.pending');
             Route::post('payments/{invoice}/decide', [ConsolePaymentsController::class, 'decide'])->whereNumber('invoice')->name('payments.decide');
+            // Liaison avec Jibiat (livraison) : secrets partagés et adresses, sans toucher au fichier .env
+            Route::get('jibiat-link', [ConsoleJibiatLinkController::class, 'show'])->name('jibiat-link');
+            Route::put('jibiat-link', [ConsoleJibiatLinkController::class, 'update'])->middleware('throttle:20,1')->name('jibiat-link.update');
+            Route::delete('jibiat-link/{field}', [ConsoleJibiatLinkController::class, 'reset'])->whereIn('field', [...JibiatLink::SECRETS, ...JibiatLink::ADDRESSES])->name('jibiat-link.reset');
             Route::get('referrals', [ConsoleReferralController::class, 'index'])->name('referrals');
             Route::put('referrals/settings', [ConsoleReferralController::class, 'settings'])->name('referrals.settings');
             Route::post('referrals/{partner}/pay', [ConsoleReferralController::class, 'pay'])->where('partner', '[a-z0-9-]{1,80}')->name('referrals.pay');

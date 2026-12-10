@@ -9,6 +9,7 @@ use App\Models\Store;
 use App\Models\User;
 use App\Services\Billing\PlanLimits;
 use App\Services\Catalog\DeliveryAppImporter;
+use App\Services\Platform\JibiatLink;
 use App\Services\Shipping\Drivers\DeliveryAppDriver;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -23,7 +24,7 @@ use Throwable;
  */
 class CarrierDirectory
 {
-    private const CACHE_KEY = 'carrier-directory';
+    public const CACHE_KEY = 'carrier-directory';
 
     private const STATE_TTL = 1800;
 
@@ -81,7 +82,7 @@ class CarrierDirectory
         $body = array_filter(['delivery_place' => $placeCode, 'pickup_place' => $pickupCode, 'fragile' => $fragile, 'weight_kg' => $weightKg, 'slugs' => $listed->keys()->values()->all()], fn ($v) => $v !== null);
         $quotes = Cache::remember('carrier-directory-quotes:'.md5(json_encode($body)), now()->addMinutes(10), function () use ($body) {
             try {
-                $response = Http::acceptJson()->timeout(6)->post(rtrim((string) config('platform.delivery_app_directory_url'), '/').'/quotes', $body);
+                $response = Http::acceptJson()->timeout(6)->post(app(JibiatLink::class)->directoryUrl().'/quotes', $body);
 
                 return $response->successful() && is_array($response->json('data')) ? $response->json('data') : [];
             } catch (Throwable $e) {
@@ -124,7 +125,7 @@ class CarrierDirectory
         }
 
         try {
-            $response = Http::acceptJson()->timeout(8)->get(config('platform.delivery_app_directory_url'));
+            $response = Http::acceptJson()->timeout(8)->get(app(JibiatLink::class)->directoryUrl());
             $data = $response->successful() ? $response->json('data') : null;
         } catch (Throwable $e) {
             Log::warning('Annuaire Jibiat injoignable', ['error' => $e->getMessage()]);
