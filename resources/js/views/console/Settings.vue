@@ -19,6 +19,7 @@ const ELSEWHERE = [
   { to: '/console/whatsapp', label: 'WhatsApp du support', detail: 'Numéro relié, inscription par WhatsApp, messages d\'accueil, SMS de secours.' },
   { to: '/console/parrainage', label: 'Parrainage', detail: 'Part des entreprises de livraison et durée.' },
   { to: '/console/cles', label: 'Clés d\'accès', detail: 'Cartes Membre Premium et lots de clés.' },
+  { to: '/console/reglages/jibiat', label: 'Liaison avec Jibiat', detail: 'Secrets partagés (cartes Premium, connexion directe) et adresses de Jibiat.' },
   { to: '/console/fonctions', label: 'Fonctions', detail: 'Chaque fonction masquée, en test ou active.' },
   { to: '/console/equipe', label: 'Équipe de la console', detail: 'Administrateurs, validation en deux étapes, sessions.' },
 ]

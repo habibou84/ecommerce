@@ -103,6 +103,7 @@ Durée : 5 à 10 minutes, surtout pour les paquets, Composer et la compilation d
 | `INSTANCE` | `jibiat-marchand` | Nom de l'installation (dossier, utilisateur, base, Apache…) ; la production : `jibiat-production` |
 | `APP_DIR` | `/var/www/INSTANCE` | Dossier de l'application |
 | `DELIVERY_APP_DOMAINS` | — | Domaine(s) des serveurs Delivery App que les marchands peuvent connecter |
+| `JIBIAT_PREMIUM_SECRET`, `CONNECT_JIBIAT_MARCHAND_SECRET` | — | Secrets partagés avec Jibiat (cartes Premium, connexion directe). Se règlent aussi, comme les domaines, dans la console : Réglages › Liaison avec Jibiat (valeur de la console prioritaire, secrets chiffrés, empreinte à comparer avec celle de la console de Jibiat) |
 
 ## 5. Premiers essais
 
