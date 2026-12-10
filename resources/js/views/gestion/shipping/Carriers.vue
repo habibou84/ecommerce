@@ -144,6 +144,28 @@ const percent = (rate) => (rate === null || rate === undefined ? '—' : `${Math
 const hours = (h) => (h === null || h === undefined ? '—' : `${Math.round(h)} h`)
 const money = (amount) => (amount === null || amount === undefined ? '—' : `${new Intl.NumberFormat('fr-FR').format(amount)} F`)
 
+// Liste compacte : une seule entreprise ouverte à la fois, dans chaque liste
+const openCarrier = ref(null)
+const openDirectory = ref(null)
+const needsAttention = (c) => c.status !== 'active' || Boolean(c.unmapped_count) || Boolean(c.last_error)
+function summary(c) {
+  if (c.unmapped_count) return `${c.unmapped_count} lieu(x) sans zone`
+  return c.driver === 'delivery_app' ? `${c.zones_count} zones` : 'Par WhatsApp'
+}
+function technical(c) {
+  if (c.driver !== 'delivery_app') return `Sans API${c.contact_phone ? ` · ${c.contact_phone}` : ''} : vous mettez le statut à jour vous-même.`
+  return `Compte ${c.merchant_name ?? ''} · clé ${c.api_key_prefix}…${c.webhook_auto ? ' · statuts reçus en direct' : ''}`
+}
+// Résultats en une ligne courte (le détail complet s'ouvre au toucher)
+function shortStats(d) {
+  const parts = d.stats.success_rate === null ? ['Nouvelle'] : [percent(d.stats.success_rate), hours(d.stats.average_delivery_hours)]
+  if (d.price_from !== null && d.price_from !== undefined) parts.push(`dès ${money(d.price_from)}`)
+  // Espaces insécables : « dès 1 500 F » passe à la ligne en entier, jamais coupé
+  return parts.map((part) => part.replace(/\s/g, '\u00a0')).join(' · ')
+}
+// Demande de compte envoyée à l'entreprise, pas encore aboutie
+const waiting = (d) => Boolean(d.direct && d.request && ['pending', 'confirmation'].includes(d.request.status))
+
 async function loadDirectory() {
   try {
     const { data } = await http.get('/carriers/directory')
@@ -407,117 +429,151 @@ const copy = (text) => navigator.clipboard?.writeText(text)
 <template>
   <div class="space-y-4">
     <DeliveryTabs />
-    <div class="flex items-center justify-between gap-3">
-      <p class="text-sm text-slate-600">Courses demandées en un clic, suivies toutes seules.</p>
-      <button class="btn-brand shrink-0" @click="openConnect">+ Entreprise</button>
-    </div>
     <Alert v-if="error && !modal">{{ error }}</Alert>
     <Alert v-if="notice" tone="success">{{ notice }}</Alert>
 
-    <p v-if="carriers && !carriers.length" class="card explain-detail p-6">
-      <b class="explain block">Aucune entreprise connectée.</b>Choisissez-en une ci-dessous : « Connecter ».
-    </p>
+    <!-- Une ligne par entreprise ; les réglages ne s'ouvrent qu'au toucher (écran lisible sur téléphone) -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-base font-semibold">Vos entreprises<span v-if="carriers?.length" class="text-slate-500"> · {{ carriers.length }}</span></h2>
+        <button class="btn-secondary shrink-0" @click="openConnect">+ Ajouter</button>
+      </div>
+      <p v-if="carriers && !carriers.length" class="card explain-detail p-4">
+        <b class="explain block">Aucune entreprise connectée.</b>Choisissez-en une ci-dessous : « Connecter ».
+      </p>
+      <div v-else-if="carriers" class="card divide-y divide-slate-200 overflow-hidden text-sm">
+        <article v-for="c in carriers" :key="c.id">
+          <button type="button" class="flex min-h-16 w-full items-center gap-3 px-3.5 py-2.5 text-left" :aria-expanded="openCarrier === c.id" @click="openCarrier = openCarrier === c.id ? null : c.id">
+            <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-700 font-bold text-white" aria-hidden="true">{{ c.name.slice(0, 1).toUpperCase() }}</span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-semibold">{{ c.name }}</span>
+              <span class="block truncate text-xs text-slate-500">
+                <span class="mr-1.5 inline-block h-2 w-2 rounded-full" :class="needsAttention(c) ? 'bg-amber-600' : 'bg-emerald-600'" aria-hidden="true"></span>
+                <span class="font-semibold" :class="needsAttention(c) ? 'text-amber-800' : 'text-emerald-800'">{{ needsAttention(c) ? 'À compléter' : 'Connectée' }}</span>
+                · {{ summary(c) }}
+              </span>
+            </span>
+            <Icon name="chevron" :size="18" class="shrink-0 text-slate-500" :class="openCarrier === c.id ? '-rotate-90' : 'rotate-90'" />
+          </button>
 
-    <article v-for="c in carriers ?? []" :key="c.id" class="card space-y-3 p-4 text-sm">
-      <div class="flex flex-wrap items-center gap-2">
-        <h3 class="text-base font-semibold">{{ c.name }}</h3>
-        <span v-if="c.partner" class="rounded-full bg-sky-600 px-2 py-0.5 text-xs font-semibold text-white">Votre entreprise · vous a invité</span>
-        <span class="rounded-full px-2 py-0.5 text-xs" :class="c.status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'">{{ c.status === 'active' ? 'Connecté' : c.status }}</span>
-        <span class="text-slate-500">{{ c.driver === 'delivery_app' ? `Delivery App · compte ${c.merchant_name ?? ''} · clé ${c.api_key_prefix}…` : `Sans API${c.contact_phone ? ` · ${c.contact_phone}` : ''}` }}</span>
-      </div>
-      <Alert v-if="c.last_error" tone="warning">{{ c.last_error }}</Alert>
+          <div v-if="openCarrier === c.id" class="space-y-3 px-3.5 pb-3.5 pt-1">
+            <span v-if="c.partner" class="inline-block rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">Votre entreprise · vous a invité</span>
+            <Alert v-if="c.last_error" tone="warning">{{ c.last_error }}</Alert>
+            <button v-if="c.unmapped_count" type="button" class="block min-h-11 w-full rounded-lg bg-amber-50 px-3 py-2.5 text-left text-xs text-amber-900" @click="openZones(c)">
+              {{ c.unmapped_count }} lieu(x) sans zone : pas de livraison là-bas. <span class="font-semibold underline">Compléter</span>
+            </button>
+            <div v-if="c.driver === 'delivery_app' && !c.webhook_auto" class="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900">
+              <b class="block">Recevez les statuts en direct.</b>Déclarez cette adresse dans Delivery App (Profil › Intégrations › Webhooks), puis collez le secret :
+              <code class="block break-all py-1">{{ c.webhook_url }}</code>
+              <button class="underline" @click="copy(c.webhook_url)">Copier</button>
+              <input class="input mt-2" placeholder="Secret whsec_…" @change="save(c, { webhook_secret: $event.target.value })" />
+              <span>En attendant, les statuts sont relus toutes les 10 minutes.</span>
+            </div>
 
-      <div v-if="c.driver === 'delivery_app'" class="space-y-1 text-slate-600">
-        <p>
-          {{ c.zones_count }} zones ·
-          <button class="underline" :class="{ 'text-amber-800': c.unmapped_count }" @click="openZones(c)">{{ c.unmapped_count ? `${c.unmapped_count} lieu(x) sans zone` : 'correspondance des zones' }}</button>
-          · <button class="underline" @click="openStock(c)">stock chez l'entreprise</button>
-          · <button class="underline" @click="openReport(c)">statistiques</button>
-          · <button class="underline" @click="openCompany(c)">ramassage et point</button>
-        </p>
-        <p v-if="c.webhook_auto">✓ Statuts reçus en direct (webhook créé automatiquement)<template v-if="c.last_synced_at"> · dernière synchronisation {{ formatDateTime(c.last_synced_at) }}</template></p>
-        <div v-else class="rounded bg-amber-50 p-2 text-amber-900">
-          <b class="block">Recevez les statuts en direct.</b>Déclarez cette adresse dans Delivery App (Profil › Intégrations › Webhooks), puis collez le secret :
-          <code class="block break-all py-1">{{ c.webhook_url }}</code>
-          <button class="underline" @click="copy(c.webhook_url)">Copier</button>
-          <input class="input mt-2" placeholder="Secret whsec_…" @change="save(c, { webhook_secret: $event.target.value })" />
-          <span class="text-sm">En attendant, les statuts sont relus toutes les 10 minutes.</span>
-        </div>
-      </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field :id="`payer-${c.id}`" label="Livraison payée par">
+                <select :id="`payer-${c.id}`" :value="c.settings.fee_payer" class="input min-w-0" @change="save(c, { fee_payer: $event.target.value })">
+                  <option value="store">Vous (le client paie le montant de la commande)</option>
+                  <option value="customer">Le client (tarif de l'entreprise)</option>
+                </select>
+              </Field>
+              <Field :id="`origin-${c.id}`" label="Ramassage par défaut">
+                <select :id="`origin-${c.id}`" :value="c.settings.pickup_location_id" class="input min-w-0" @change="save(c, { pickup_location_id: $event.target.value ? Number($event.target.value) : null })">
+                  <option value="">Emplacement de la commande</option>
+                  <option v-for="l in locations" :key="l.id" :value="l.id">{{ l.name }}</option>
+                </select>
+              </Field>
+            </div>
 
-      <div class="grid gap-3 sm:grid-cols-2">
-        <Field :id="`payer-${c.id}`" label="Livraison payée par">
-          <select :id="`payer-${c.id}`" :value="c.settings.fee_payer" class="input" @change="save(c, { fee_payer: $event.target.value })">
-            <option value="store">Vous (le client paie le montant de la commande)</option>
-            <option value="customer">Le client (tarif de l'entreprise)</option>
-          </select>
-        </Field>
-        <Field :id="`origin-${c.id}`" label="Ramassage par défaut">
-          <select :id="`origin-${c.id}`" :value="c.settings.pickup_location_id" class="input" @change="save(c, { pickup_location_id: $event.target.value ? Number($event.target.value) : null })">
-            <option value="">Emplacement de la commande</option>
-            <option v-for="l in locations" :key="l.id" :value="l.id">{{ l.name }}</option>
-          </select>
-        </Field>
+            <div class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 font-medium">
+              <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left" @click="openZones(c)">
+                Zones et tarifs <span class="font-normal text-slate-500"><template v-if="c.zones_count != null">{{ c.zones_count }} zones </template>›</span>
+              </button>
+              <template v-if="c.driver === 'delivery_app'">
+                <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left" @click="openStock(c)">
+                  Stock chez l'entreprise <span class="font-normal text-slate-500">›</span>
+                </button>
+                <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left" @click="openReport(c)">
+                  Statistiques <span class="font-normal text-slate-500">›</span>
+                </button>
+                <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left" @click="openCompany(c)">
+                  Ramassage et point <span class="font-normal text-slate-500">›</span>
+                </button>
+                <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left disabled:opacity-50" :disabled="busy" @click="sync(c)">
+                  Synchroniser <span v-if="c.last_synced_at" class="truncate text-xs font-normal text-slate-500">{{ formatDateTime(c.last_synced_at) }}</span>
+                </button>
+              </template>
+            </div>
+
+            <div class="flex items-center justify-between gap-3">
+              <p class="min-w-0 flex-1 break-words text-xs text-slate-500">{{ technical(c) }}</p>
+              <button class="btn-ghost shrink-0 px-2 text-red-700" @click="disconnect(c)">Déconnecter</button>
+            </div>
+          </div>
+        </article>
       </div>
-      <div class="flex flex-wrap gap-2">
-        <button class="btn-secondary px-3 py-1.5" @click="openZones(c)">Zones et tarifs</button>
-        <button v-if="c.driver === 'delivery_app'" class="btn-secondary px-3 py-1.5" :disabled="busy" @click="sync(c)">Synchroniser</button>
-        <button class="btn-ghost ml-auto px-3 py-1.5 text-red-600" @click="disconnect(c)">Déconnecter</button>
-      </div>
-    </article>
+    </section>
 
     <section class="space-y-3">
       <div>
-        <h2 class="text-base font-semibold">Trouver une entreprise de livraison</h2>
-        <p class="text-sm text-slate-600">Elles livrent avec Jibiat : leurs résultats sur 90 jours.</p>
+        <h2 class="text-base font-semibold">Trouver une entreprise</h2>
+        <p class="text-sm text-slate-600">Elles livrent avec Jibiat : résultats sur 90 jours.</p>
       </div>
       <p v-if="directory === null" class="text-sm text-slate-500">Chargement de l'annuaire…</p>
-      <p v-else-if="!directoryAvailable" class="explain-detail card p-4">Annuaire indisponible. Connectez-vous avec une clé API (« + Entreprise »).</p>
+      <p v-else-if="!directoryAvailable" class="explain-detail card p-4">Annuaire indisponible. Connectez-vous avec une clé API (« + Ajouter »).</p>
       <p v-else-if="!directory.length" class="explain-detail card p-4">Aucune entreprise dans l'annuaire pour l'instant.</p>
       <template v-else>
       <p v-if="partner && !partner.connected" class="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">
         Connectez <strong>{{ partner.name }}</strong> en un clic.
       </p>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <article v-for="d in shownDirectory" :key="d.slug" class="card flex flex-col gap-3 p-4 text-sm" :class="{ 'ring-2 ring-sky-500': d.partner }">
-          <div class="flex items-center gap-3">
-            <img v-if="d.logo_url" :src="d.logo_url" alt="" class="h-11 w-11 rounded-lg object-contain">
-            <span v-else class="grid h-11 w-11 place-items-center rounded-lg bg-emerald-700 font-bold text-white" aria-hidden="true">{{ d.name.slice(0, 1).toUpperCase() }}</span>
-            <div class="min-w-0">
-              <h3 class="truncate text-base font-semibold">{{ d.name }}</h3>
-              <p class="truncate text-slate-500">{{ d.cities.join(', ') || 'Côte d\'Ivoire' }}<template v-if="d.ships_inland"> · expédition vers l'intérieur</template></p>
-            </div>
-            <span v-if="d.partner" class="ml-auto shrink-0 rounded-full bg-sky-600 px-2 py-0.5 text-xs font-semibold text-white">Vous a invité</span>
-            <span v-else-if="d.near" class="ml-auto shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">Près de vous</span>
+      <div class="card divide-y divide-slate-200 overflow-hidden text-sm">
+        <article v-for="d in shownDirectory" :key="d.slug">
+          <div class="flex items-center gap-2 pr-3">
+            <button type="button" class="flex min-h-[4.75rem] min-w-0 flex-1 items-center gap-3 py-2.5 pl-3.5 text-left" :aria-expanded="openDirectory === d.slug" @click="openDirectory = openDirectory === d.slug ? null : d.slug">
+              <img v-if="d.logo_url" :src="d.logo_url" alt="" class="h-10 w-10 shrink-0 rounded-lg object-contain">
+              <span v-else class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-700 font-bold text-white" aria-hidden="true">{{ d.name.slice(0, 1).toUpperCase() }}</span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-semibold">{{ d.name }}</span>
+                <span class="block truncate text-xs text-slate-500">{{ d.cities.join(', ') || 'Côte d\'Ivoire' }}<template v-if="d.ships_inland"> · vers l'intérieur</template></span>
+                <span class="block text-xs font-medium">{{ shortStats(d) }}</span>
+              </span>
+            </button>
+            <span v-if="d.connected" class="flex shrink-0 items-center gap-1 text-xs font-semibold text-emerald-800"><Icon name="check" :size="16" />Connectée</span>
+            <span v-else-if="waiting(d)" class="shrink-0 text-xs font-semibold text-amber-800">En attente</span>
+            <button v-else-if="d.direct" class="btn-brand shrink-0 px-3.5" :disabled="connecting === d.slug || busy" @click="workWith(d)">{{ connecting === d.slug ? 'Envoi…' : 'Connecter' }}</button>
+            <button v-else class="btn-brand shrink-0 px-3.5" :disabled="connecting === d.slug || busy" @click="connectFromDirectory(d)">{{ connecting === d.slug ? 'Ouverture…' : 'Connecter' }}</button>
           </div>
-          <p v-if="d.pitch" class="text-slate-700">{{ d.pitch }}</p>
-          <dl class="grid grid-cols-3 gap-2 text-center">
-            <div class="rounded-lg bg-slate-50 p-2"><dt class="text-xs text-slate-500">Réussite</dt><dd class="font-semibold">{{ percent(d.stats.success_rate) }}</dd></div>
-            <div class="rounded-lg bg-slate-50 p-2"><dt class="text-xs text-slate-500">Délai moyen</dt><dd class="font-semibold">{{ hours(d.stats.average_delivery_hours) }}</dd></div>
-            <div class="rounded-lg bg-slate-50 p-2"><dt class="text-xs text-slate-500">Dès</dt><dd class="font-semibold">{{ money(d.price_from) }}</dd></div>
-          </dl>
-          <p class="explain-detail">{{ d.stats.deliveries_90d }} colis livrés en 90 jours<template v-if="d.stats.success_rate === null"> · chiffres affichés dès 20 courses</template><template v-if="d.accepts === 'request'"> · ouverture de compte sur demande</template></p>
-          <span v-if="d.connected" class="mt-auto rounded-lg bg-emerald-50 py-2 text-center font-medium text-emerald-800">✓ Déjà connectée</span>
-          <template v-else-if="d.direct && d.request && ['pending', 'confirmation'].includes(d.request.status)">
-            <p class="mt-auto rounded-lg bg-amber-50 p-2 text-amber-900">
+
+          <!-- Demande en cours ou refusée : toujours visible, sans avoir à ouvrir la ligne -->
+          <div v-if="!d.connected && waiting(d)" class="space-y-2 px-3.5 pb-3">
+            <p class="rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
               <template v-if="d.request.status === 'confirmation'">Confirmez sur WhatsApp : vous avez déjà un compte chez {{ d.name }}.</template>
               <template v-else>Demande envoyée : {{ d.name }} doit ouvrir votre compte<template v-if="d.request.decide_before"> (réponse avant le {{ new Date(d.request.decide_before).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }})</template>.</template>
             </p>
             <div class="flex gap-2">
               <button class="btn-ghost flex-1" :disabled="connecting === d.slug" @click="refreshRequest(d)">{{ connecting === d.slug ? '…' : 'Actualiser' }}</button>
-              <button class="btn-ghost flex-1 text-red-600" @click="cancelRequest(d)">Annuler</button>
+              <button class="btn-ghost flex-1 text-red-700" @click="cancelRequest(d)">Annuler</button>
             </div>
-          </template>
-          <template v-else-if="d.direct">
-            <p v-if="d.request && ['declined', 'expired', 'failed'].includes(d.request.status)" class="mt-auto rounded-lg bg-red-50 p-2 text-red-800">
-              {{ d.request.status === 'expired' ? `${d.name} n'a pas répondu à temps.` : d.request.status === 'failed' ? 'Compte ouvert, mais la connexion a échoué.' : `${d.name} n'a pas ouvert votre compte.` }}<template v-if="d.request.reason"> {{ d.request.reason }}</template>
-            </p>
-            <button class="btn-brand mt-auto" :disabled="connecting === d.slug || busy" @click="workWith(d)">{{ connecting === d.slug ? 'Envoi…' : `Travailler avec ${d.name}` }}</button>
-            <p class="explain-detail text-center">Votre compte est ouvert sans quitter Jibiat Marchand<template v-if="d.accepts === 'request'"> (validé par l'entreprise)</template>.</p>
-          </template>
-          <button v-else class="btn-brand mt-auto" :disabled="connecting === d.slug || busy" @click="connectFromDirectory(d)">{{ connecting === d.slug ? 'Ouverture…' : 'Connecter' }}</button>
+          </div>
+          <p v-else-if="!d.connected && d.direct && d.request && ['declined', 'expired', 'failed'].includes(d.request.status)" class="mx-3.5 mb-3 rounded-lg bg-red-50 p-2 text-xs text-red-800">
+            {{ d.request.status === 'expired' ? `${d.name} n'a pas répondu à temps.` : d.request.status === 'failed' ? 'Compte ouvert, mais la connexion a échoué.' : `${d.name} n'a pas ouvert votre compte.` }}<template v-if="d.request.reason">{{ ` ${d.request.reason}` }}</template>
+          </p>
+
+          <div v-if="openDirectory === d.slug" class="space-y-2.5 px-3.5 pb-3.5">
+            <span v-if="d.partner" class="inline-block rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">Vous a invité</span>
+            <span v-else-if="d.near" class="inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">Près de vous</span>
+            <p v-if="d.pitch" class="break-words text-slate-700">{{ d.pitch }}</p>
+            <dl class="grid grid-cols-3 gap-2 text-center">
+              <div class="rounded-lg bg-slate-50 p-2"><dt class="text-xs text-slate-500">Réussite</dt><dd class="font-semibold">{{ percent(d.stats.success_rate) }}</dd></div>
+              <div class="rounded-lg bg-slate-50 p-2"><dt class="text-xs text-slate-500">Délai moyen</dt><dd class="font-semibold">{{ hours(d.stats.average_delivery_hours) }}</dd></div>
+              <div class="rounded-lg bg-slate-50 p-2"><dt class="text-xs text-slate-500">Dès</dt><dd class="font-semibold">{{ money(d.price_from) }}</dd></div>
+            </dl>
+            <p class="explain-detail">{{ d.stats.deliveries_90d }} colis livrés en 90 jours<template v-if="d.stats.success_rate === null"> · chiffres affichés dès 20 courses</template><template v-if="d.accepts === 'request'"> · ouverture de compte sur demande</template></p>
+            <p v-if="d.direct && !d.connected" class="explain-detail">Votre compte est ouvert sans quitter Jibiat Marchand<template v-if="d.accepts === 'request'"> (validé par l'entreprise)</template>.</p>
+          </div>
         </article>
       </div>
+      <p class="text-center text-xs text-slate-500">Touchez une entreprise pour voir le détail.</p>
       <!-- Boutique invitée par une entreprise : les autres entreprises ne sont montrées que si on les demande -->
       <button v-if="partner && !showOthers && directory.length > 1" type="button" class="btn-ghost w-full" @click="showOthers = true">Voir les autres entreprises de l'annuaire ({{ directory.length - 1 }})</button>
       </template>
