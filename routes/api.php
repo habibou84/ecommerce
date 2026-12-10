@@ -562,6 +562,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('carriers/active', [CarrierController::class, 'index'])->name('carriers.active');
                 Route::get('shipments', [ShipmentController::class, 'index'])->name('shipments.index');
                 Route::get('orders/{order}/shipping-quotes', [ShipmentController::class, 'quotes'])->whereNumber('order')->name('shipments.quotes');
+                Route::get('orders/{order}/returning-parcels', [ShipmentController::class, 'returningParcels'])->whereNumber('order')->middleware('throttle:60,1')->name('shipments.returning-parcels');
                 Route::post('orders/{order}/shipments', [ShipmentController::class, 'store'])->whereNumber('order')->name('shipments.store');
                 Route::post('shipments/{shipment}/cancel', [ShipmentController::class, 'cancel'])->whereNumber('shipment')->name('shipments.cancel');
                 // Actions sur la course chez l'entreprise de livraison (Delivery App)

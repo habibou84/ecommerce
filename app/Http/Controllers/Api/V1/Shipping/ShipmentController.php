@@ -69,6 +69,24 @@ class ShipmentController extends Controller
         ]);
     }
 
+    /**
+     * Colis en retour chez l'entreprise choisie qui contiennent un article de la commande : à réutiliser pour cette
+     * livraison. L'entreprise injoignable n'empêche pas l'envoi : aucun colis proposé.
+     */
+    public function returningParcels(Request $request, int $order): JsonResponse
+    {
+        $data = $request->validate(['carrier_connection_id' => ['required', 'integer']]);
+        $model = Order::with('items.product')->findOrFail($order);
+
+        try {
+            $parcels = $this->desk->returningParcels($model, CarrierConnection::findOrFail($data['carrier_connection_id']));
+        } catch (CarrierException) {
+            $parcels = [];
+        }
+
+        return response()->json(['data' => $parcels]);
+    }
+
     public function store(Request $request, int $order): JsonResponse
     {
         $data = $request->validate([
@@ -77,7 +95,8 @@ class ShipmentController extends Controller
             'origin_location_id' => ['nullable', 'integer'],
             'fee_payer' => ['nullable', Rule::in(['store', 'customer'])],
             'note' => ['nullable', 'string', 'max:255'],
-        ], [], ['carrier_connection_id' => 'entreprise de livraison', 'courier_id' => 'livreur']);
+            'reuse_tracking_code' => ['nullable', 'string', 'max:40'],
+        ], [], ['carrier_connection_id' => 'entreprise de livraison', 'courier_id' => 'livreur', 'reuse_tracking_code' => 'colis en retour']);
 
         $model = Order::findOrFail($order);
         $shipment = isset($data['courier_id'])

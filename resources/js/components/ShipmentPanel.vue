@@ -5,7 +5,7 @@ import { useAuthStore } from '../stores/auth'
 import CourierWhatsAppButton from './CourierWhatsAppButton.vue'
 import NewCourierForm from './NewCourierForm.vue'
 import DelivererPicker from './DelivererPicker.vue'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import Alert from './Alert.vue'
 import Field from './Field.vue'
 import Modal from './Modal.vue'
@@ -65,9 +65,22 @@ const quotes = ref(null)
 const locations = ref([])
 const couriers = ref([])
 const suggestion = ref(null)
-const form = reactive({ target: null, carrier_connection_id: null, courier_id: null, origin_location_id: null, fee_payer: '', note: '', status: 'delivered', collected_amount: '', reason: '', reason_code: null, date: '' })
+const form = reactive({ target: null, carrier_connection_id: null, courier_id: null, origin_location_id: null, fee_payer: '', note: '', reuse_tracking_code: '', status: 'delivered', collected_amount: '', reason: '', reason_code: null, date: '' })
 const auth = useAuthStore()
 const current = ref(null)
+// Colis en retour chez l'entreprise choisie qui contiennent un article de la commande : à réutiliser, sans ramassage
+const returning = ref([])
+watch(() => form.target, async (target) => {
+  returning.value = []
+  form.reuse_tracking_code = ''
+  if (modal.value !== 'ship' || !target?.startsWith('carrier:')) return
+  try {
+    const { data } = await http.get(`/orders/${props.order.id}/returning-parcels`, { params: { carrier_connection_id: Number(target.split(':')[1]) } })
+    if (form.target === target) returning.value = data.data
+  } catch {
+    returning.value = []
+  }
+})
 // Livreur créé dans la fenêtre « Faire livrer » : ajouté à la liste et choisi
 const addingCourier = ref(false)
 function courierCreated(c) {
@@ -82,6 +95,7 @@ async function openShip() {
   modal.value = 'ship'
   error.value = ''
   quotes.value = null
+  form.target = null
   try {
     const { data } = await http.get(`/orders/${props.order.id}/shipping-quotes`)
     quotes.value = data.data
@@ -125,6 +139,7 @@ const ship = () => run(() => http.post(`/orders/${props.order.id}/shipments`, {
   origin_location_id: form.origin_location_id,
   fee_payer: form.fee_payer || null,
   note: form.note || null,
+  reuse_tracking_code: (form.target?.startsWith('carrier:') && form.reuse_tracking_code) || null,
 }))
 const reassign = () => run(() => http.post(`/shipments/${current.value.id}/assign`, { courier_id: form.courier_id }))
 const received = (s) => run(() => http.post(`/shipments/${s.id}/status`, { status: 'returned', note: 'Colis reçu à la boutique' }), false)
@@ -403,7 +418,22 @@ async function whatsapp(s) {
               <span v-if="q.fee !== null" class="font-semibold">{{ money(q.fee) }}</span>
             </label>
           </fieldset>
-          <Field id="ship-origin" label="Départ du colis">
+          <fieldset v-if="returning.length" class="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+            <legend class="label px-1">Colis en retour avec le même article</legend>
+            <p class="text-xs text-amber-900">Il peut partir chez ce client au lieu de vous revenir : pas de ramassage, pas de frais de retour.</p>
+            <label class="flex cursor-pointer items-center gap-3 text-sm">
+              <input v-model="form.reuse_tracking_code" type="radio" value="" class="accent-emerald-700" />
+              <span>Non, envoyer un nouveau colis</span>
+            </label>
+            <label v-for="p in returning" :key="p.tracking_code" class="flex cursor-pointer items-center gap-3 text-sm">
+              <input v-model="form.reuse_tracking_code" type="radio" :value="p.tracking_code" class="accent-emerald-700" />
+              <span class="min-w-0 flex-1">
+                <span class="block font-medium">{{ p.tracking_code }}<template v-if="p.content"> · {{ p.content }}</template></span>
+                <span class="block text-xs text-slate-600">{{ [p.status_label, p.recipient_name, p.zone].filter(Boolean).join(' · ') }}</span>
+              </span>
+            </label>
+          </fieldset>
+          <Field v-if="!form.reuse_tracking_code" id="ship-origin" label="Départ du colis">
             <select id="ship-origin" v-model="form.origin_location_id" class="input">
               <option v-for="l in locations" :key="l.id" :value="l.id">{{ l.name }}</option>
             </select>

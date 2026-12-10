@@ -1265,4 +1265,33 @@ class ShippingTest extends TestCase
         $this->storeApi($this->store, 'POST', "shipments/{$shipment->id}/carrier-preview", ['items_amount' => 30000])->assertOk()
             ->assertExactJson(['data' => ['supported' => false]]);
     }
+
+    public function test_a_returning_parcel_leaves_with_the_new_delivery(): void
+    {
+        $connection = $this->connect();
+        $order = $this->confirmedOrder();
+        $parcel = Contract::example('returning-parcel-list')['data'][0];
+
+        // Proposés à l'envoi : les colis en retour chez l'entreprise qui contiennent un article de la commande
+        $this->stub([self::API.'/returning-parcels*' => Http::response(Contract::example('returning-parcel-list'))]);
+        $this->storeApi($this->store, 'GET', "orders/{$order->id}/returning-parcels?carrier_connection_id={$connection->id}")->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.tracking_code', $parcel['tracking_code'])->assertJsonPath('data.0.content', $parcel['content']);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'GET' && str_starts_with($r->url(), self::API.'/returning-parcels')
+            && str_contains(urldecode($r->url()), 'items[0][label]='.$order->items->first()->label()));
+
+        // Choisi : la course est créée avec son code, elle commence « récupérée » chez l'entreprise
+        $this->stub(['POST '.self::API.'/orders' => Http::response(['data' => $this->remoteOrder('picked_up', ['reassigned_from' => $parcel['tracking_code']])], 201)]);
+        $id = $this->storeApi($this->store, 'POST', "orders/{$order->id}/shipments", ['carrier_connection_id' => $connection->id, 'reuse_tracking_code' => strtolower($parcel['tracking_code'])])
+            ->assertCreated()->json('data.id');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/orders' && $r['reuse_tracking_code'] === $parcel['tracking_code']);
+        $shipment = Shipment::findOrFail($id);
+        $this->assertSame(ShipmentStatus::InTransit, $shipment->status);
+        $this->assertStringContainsString('avec le colis en retour '.$parcel['tracking_code'], $shipment->events()->reorder('id')->first()->note);
+
+        // Entreprise plus ancienne ou injoignable : rien à proposer, l'envoi reste possible
+        $this->stub([self::API.'/returning-parcels*' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'GET', "orders/{$order->id}/returning-parcels?carrier_connection_id={$connection->id}")->assertOk()->assertExactJson(['data' => []]);
+        $this->stub([self::API.'/returning-parcels*' => Http::response('', 503)]);
+        $this->storeApi($this->store, 'GET', "orders/{$order->id}/returning-parcels?carrier_connection_id={$connection->id}")->assertOk()->assertExactJson(['data' => []]);
+    }
 }
