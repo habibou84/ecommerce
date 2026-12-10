@@ -8,6 +8,7 @@ use App\Models\CarrierPayout;
 use App\Models\CarrierRequest;
 use App\Models\CarrierZone;
 use App\Models\CarrierZoneMapping;
+use App\Models\ProductVariant;
 use App\Services\Partners\PartnerReferrals;
 use App\Services\Places\Places;
 use App\Services\Shipping\CarrierConnections;
@@ -274,6 +275,27 @@ class CarrierController extends Controller
     public function stock(int $carrier, CarrierStock $stock): JsonResponse
     {
         return response()->json(['data' => $stock->sync(CarrierConnection::findOrFail($carrier))]);
+    }
+
+    /**
+     * Variante déclarée chez l'entreprise avant d'y être déposée (même référence des deux côtés).
+     */
+    public function declareProduct(Request $request, int $carrier, CarrierStock $stock): JsonResponse
+    {
+        $data = $request->validate(['variant_id' => ['required', 'integer']], [], ['variant_id' => 'variante']);
+        $mapping = $stock->declare(CarrierConnection::findOrFail($carrier), ProductVariant::with('product')->findOrFail($data['variant_id']));
+
+        return response()->json(['data' => ['variant_id' => $mapping->variant_id, 'remote_id' => $mapping->remote_product_id, 'sku' => $mapping->remote_sku]], 201);
+    }
+
+    /**
+     * Derniers mouvements du stock chez l'entreprise : dépôts, retraits, inventaires, courses.
+     */
+    public function stockMovements(int $carrier, CarrierStock $stock): JsonResponse
+    {
+        $movements = $stock->movements(CarrierConnection::findOrFail($carrier));
+
+        return response()->json(['data' => $movements ?? [], 'supported' => $movements !== null]);
     }
 
     /**

@@ -19,7 +19,7 @@ class DeliveryAppDriver implements CarrierDriver
     public const CLIENT_APP = 'jibiat-marchand';
 
     /** Portées demandées à la clé du marchand */
-    public const SCOPES = ['orders:read', 'orders:write', 'webhooks:write', 'payouts:read', 'payouts:write', 'stock:read'];
+    public const SCOPES = ['orders:read', 'orders:write', 'webhooks:write', 'payouts:read', 'payouts:write', 'stock:read', 'stock:write'];
 
     public function account(CarrierConnection $connection): array
     {
@@ -64,7 +64,7 @@ class DeliveryAppDriver implements CarrierDriver
                         ];
                     }
                 }
-                $products[] = ['remote_id' => (string) $p['id'], 'sku' => $p['sku'] ?? null, 'name' => (string) $p['name'], 'hubs' => $hubs];
+                $products[] = ['remote_id' => (string) $p['id'], 'sku' => $p['sku'] ?? null, 'name' => (string) $p['name'], 'hubs' => $hubs, 'is_low' => (bool) ($p['is_low'] ?? false)];
             }
             if ($page >= (int) $response->json('meta.last_page', 1)) {
                 break;
@@ -72,6 +72,29 @@ class DeliveryAppDriver implements CarrierDriver
         }
 
         return $products;
+    }
+
+    /**
+     * Produit déclaré chez l'entreprise (contrat 1.20) : créé sans stock, elle enregistre le dépôt à la réception.
+     *
+     * @param  array{name: string, sku: string, price?: ?int, weight_kg?: ?float}  $data
+     * @return array<string, mixed>
+     */
+    public function declareProduct(CarrierConnection $connection, array $data): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $http->post('products', array_filter($data, fn ($v) => $v !== null)))->json('data');
+    }
+
+    /**
+     * Derniers mouvements du stock chez l'entreprise (contrat 1.20). Entreprise plus ancienne (404) : null.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function stockMovements(CarrierConnection $connection, int $limit = 50): ?array
+    {
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->get('stock/movements', ['per_page' => $limit]), allowMissing: true);
+
+        return $response->status() === 404 ? null : array_values((array) $response->json('data', []));
     }
 
     public function quote(CarrierConnection $connection, array $draft): ?int

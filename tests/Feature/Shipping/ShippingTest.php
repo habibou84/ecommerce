@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Enums\ShipmentStatus;
 use App\Models\CarrierConnection;
 use App\Models\CarrierPayout;
+use App\Models\CarrierProductMapping;
 use App\Models\CarrierReturnHandover;
 use App\Models\CarrierZone;
 use App\Models\CashMovement;
@@ -1293,5 +1294,44 @@ class ShippingTest extends TestCase
         $this->storeApi($this->store, 'GET', "orders/{$order->id}/returning-parcels?carrier_connection_id={$connection->id}")->assertOk()->assertExactJson(['data' => []]);
         $this->stub([self::API.'/returning-parcels*' => Http::response('', 503)]);
         $this->storeApi($this->store, 'GET', "orders/{$order->id}/returning-parcels?carrier_connection_id={$connection->id}")->assertOk()->assertExactJson(['data' => []]);
+    }
+
+    public function test_the_store_declares_products_and_follows_its_stock_at_the_carrier(): void
+    {
+        $connection = $this->connect();
+        $connection->forceFill(['scopes' => [...$connection->scopes, 'stock:read']])->save();
+        $this->assertContains('stock.low', CarrierConnections::WEBHOOK_EVENTS);
+        $variant = $this->robe->variants[0];
+        $variant->forceFill(['sku' => 'SAC-CUIR'])->save();
+        $this->stub([
+            self::API.'/hubs' => Http::response(['data' => [['id' => 2, 'name' => 'Entrepôt Cocody', 'zone_id' => 9]]]),
+            'POST '.self::API.'/products' => Http::response(Contract::example('product-created'), 201),
+            self::API.'/products*' => Http::response(Contract::example('product-list')),
+            self::API.'/stock/movements*' => Http::response(Contract::example('stock-movement-list')),
+        ]);
+
+        // L'entreprise ne connaît pas encore cette référence : proposée à la déclaration
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock")->assertOk()
+            ->assertJsonPath('data.products.0.is_low', false)->assertJsonPath('data.to_declare.0.variant_id', $variant->id);
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/stock/products", ['variant_id' => $variant->id])->assertCreated()
+            ->assertJsonPath('data.remote_id', '32')->assertJsonPath('data.sku', 'SAC-CUIR');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/products' && $r['sku'] === 'SAC-CUIR' && $r['name'] === $variant->fullTitle());
+        $this->assertSame('32', CarrierProductMapping::where('variant_id', $variant->id)->value('remote_product_id'));
+
+        // Sans référence, la variante ne peut pas être reconnue chez l'entreprise
+        $this->robe->variants[1]->forceFill(['sku' => null])->save();
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/stock/products", ['variant_id' => $this->robe->variants[1]->id])->assertJsonValidationErrors('variant_id');
+
+        // Mouvements lus chez l'entreprise ; une entreprise plus ancienne ne les donne pas
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock/movements")->assertOk()->assertJsonPath('supported', true)
+            ->assertJsonCount(2, 'data')->assertJsonPath('data.0.type_label', 'Livré')->assertJsonPath('data.0.change', -1)->assertJsonPath('data.1.note', 'Dépôt du lundi');
+        $this->stub([self::API.'/stock/movements*' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock/movements")->assertOk()->assertExactJson(['data' => [], 'supported' => false]);
+
+        // Stock bas à l'entrepôt : l'équipe est prévenue
+        $this->contractWebhook($connection, 'webhook-stock-low')->assertOk();
+        $notice = DatabaseNotification::all()->firstWhere('data.kind', 'low_stock');
+        $this->assertSame('Stock bas chez Rapide Express', $notice->data['title']);
+        $this->assertStringContainsString('Robe wax M : 3 disponibles', $notice->data['body']);
     }
 }

@@ -79,7 +79,9 @@ class CarrierEvents
             'payout.paid' => isset($data['payout']['reference']) ? $this->payouts->import($connection, (string) $data['payout']['reference']) : null,
             // Contrat 1.14 : livreur chez le marchand avec des colis retournés, remise confirmée, contestée…
             'return_handover.updated' => isset($data['return_handover']) ? app(ReturnHandovers::class)->apply($connection, (array) $data['return_handover']) : null,
-            default => null, // ping, stock.low : rien à faire ici
+            // Contrat 1.20 : stock bas à l'entrepôt de l'entreprise, l'équipe est prévenue
+            'stock.low' => isset($data['product']) ? app(CarrierStock::class)->low($connection, (array) $data['product']) : null,
+            default => null, // ping : rien à faire ici
         };
     }
 
