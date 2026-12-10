@@ -15,6 +15,7 @@ use App\Notifications\CarrierRequestNotice;
 use App\Services\Accounts\TeamNotifier;
 use App\Services\Billing\PlanLimits;
 use App\Services\Catalog\DeliveryAppImporter;
+use App\Services\Platform\JibiatLink;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -43,7 +44,7 @@ class CarrierDirectConnect
 
     public static function secret(): string
     {
-        return (string) config('services.jibiat.connect_secret');
+        return (string) app(JibiatLink::class)->connectSecret();
     }
 
     /**

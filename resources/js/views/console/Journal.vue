@@ -34,6 +34,8 @@ const LABELS = {
   failed_job_retry: 'Tâche en échec relancée',
   failed_job_forget: 'Tâche en échec effacée',
   gmail_client: 'Application Google réglée',
+  jibiat_link_updated: 'Liaison avec Jibiat modifiée',
+  jibiat_link_reset: 'Liaison avec Jibiat : valeur du serveur reprise',
   gmail_connected: 'Gmail connecté',
   gmail_disconnected: 'Gmail déconnecté',
 }
