@@ -75,6 +75,24 @@ class DeliveryAppDriver implements CarrierDriver
     }
 
     /**
+     * Statistiques du marchand chez l'entreprise (contrat 1.21) : point de la période et qualité des livraisons.
+     * Entreprise plus ancienne, sans la qualité (404) : « deliveries » est null.
+     *
+     * @return array{summary: array<string, mixed>, deliveries: array<string, mixed>|null}
+     */
+    public function reports(CarrierConnection $connection, string $from, string $to): array
+    {
+        $period = ['from' => $from, 'to' => $to];
+        $summary = $this->send($connection, fn (PendingRequest $http) => $http->get('reports/summary', $period));
+        $deliveries = $this->send($connection, fn (PendingRequest $http) => $http->get('reports/deliveries', $period), allowMissing: true);
+
+        return [
+            'summary' => (array) $summary->json('data'),
+            'deliveries' => $deliveries->status() === 404 ? null : (array) $deliveries->json('data'),
+        ];
+    }
+
+    /**
      * Produit déclaré chez l'entreprise (contrat 1.20) : créé sans stock, elle enregistre le dépôt à la réception.
      *
      * @param  array{name: string, sku: string, price?: ?int, weight_kg?: ?float}  $data

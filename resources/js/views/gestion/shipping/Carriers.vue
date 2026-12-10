@@ -22,6 +22,23 @@ const current = ref(null)
 const zones = ref(null)
 const zoneFilter = ref('unmapped')
 const stock = ref(null)
+// Statistiques tenues par l'entreprise pour cette boutique (7, 30 ou 90 derniers jours)
+const report = ref(null)
+const reportDays = ref(30)
+async function openReport(carrier, days = 30) {
+  current.value = carrier
+  reportDays.value = days
+  report.value = null
+  error.value = ''
+  modal.value = 'report'
+  try {
+    report.value = (await http.get(`/carriers/${carrier.id}/report`, { params: { days } })).data.data
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
+const pct = (v) => (v === null || v === undefined ? '—' : `${Math.round(v)} %`)
+const duration = (m) => (m === null || m === undefined ? '—' : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} j`)
 
 async function load() {
   try {
@@ -333,6 +350,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
           {{ c.zones_count }} zones ·
           <button class="underline" :class="{ 'text-amber-800': c.unmapped_count }" @click="openZones(c)">{{ c.unmapped_count ? `${c.unmapped_count} lieu(x) sans zone` : 'correspondance des zones' }}</button>
           · <button class="underline" @click="openStock(c)">stock chez l'entreprise</button>
+          · <button class="underline" @click="openReport(c)">statistiques</button>
         </p>
         <p v-if="c.webhook_auto">✓ Statuts reçus en direct (webhook créé automatiquement)<template v-if="c.last_synced_at"> · dernière synchronisation {{ formatDateTime(c.last_synced_at) }}</template></p>
         <div v-else class="rounded bg-amber-50 p-2 text-amber-900">
@@ -492,6 +510,48 @@ const copy = (text) => navigator.clipboard?.writeText(text)
           <li v-if="!shownPlaces.length" class="px-3 py-4 text-slate-500">Tous les lieux ont une zone.</li>
         </ul>
         <button class="btn-brand mt-4 w-full" :disabled="busy" @click="saveZones">Enregistrer</button>
+      </template>
+    </Modal>
+
+    <Modal v-if="modal === 'report'" :title="`Vos livraisons chez ${current.name}`" wide @close="modal = null">
+      <div class="mb-3 flex gap-2 text-sm">
+        <button v-for="d in [7, 30, 90]" :key="d" class="rounded-full border px-3 py-1" :class="reportDays === d ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-slate-200'" @click="openReport(current, d)">{{ d }} jours</button>
+      </div>
+      <Alert v-if="error">{{ error }}</Alert>
+      <p v-else-if="!report" class="text-sm text-slate-500">Lecture des statistiques de l'entreprise…</p>
+      <p v-else-if="!report.supported" class="text-sm text-slate-500">Cette entreprise ne donne pas de statistiques.</p>
+      <template v-else>
+        <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Courses</dt><dd class="text-lg font-semibold">{{ report.summary.counts?.total ?? 0 }}</dd></div>
+          <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Livrées</dt><dd class="text-lg font-semibold">{{ report.summary.counts?.delivered ?? 0 }} <span class="text-xs font-normal text-slate-500">{{ pct(report.summary.delivery_rate) }}</span></dd></div>
+          <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Encaissé</dt><dd class="text-lg font-semibold">{{ money(report.summary.amounts?.collected ?? 0) }}</dd></div>
+          <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Net pour vous</dt><dd class="text-lg font-semibold">{{ money(report.summary.amounts?.net_to_merchant ?? 0) }}</dd></div>
+        </dl>
+        <template v-if="report.deliveries">
+          <h4 class="mb-2 mt-4 text-sm font-semibold">Qualité des livraisons</h4>
+          <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <div><dt class="text-xs text-slate-500">Au premier passage</dt><dd class="font-semibold">{{ pct(report.deliveries.first_attempt_rate) }}</dd></div>
+            <div><dt class="text-xs text-slate-500">Le jour même</dt><dd class="font-semibold">{{ pct(report.deliveries.same_day_rate) }}</dd></div>
+            <div><dt class="text-xs text-slate-500">Avant le ramassage</dt><dd class="font-semibold">{{ duration(report.deliveries.delays?.to_pickup) }}</dd></div>
+            <div><dt class="text-xs text-slate-500">Du ramassage au client</dt><dd class="font-semibold">{{ duration(report.deliveries.delays?.pickup_to_delivery) }}</dd></div>
+          </dl>
+          <template v-if="report.deliveries.failure_reasons?.length">
+            <h4 class="mb-2 mt-4 text-sm font-semibold">Pourquoi des livraisons échouent ({{ report.deliveries.failed_attempts }})</h4>
+            <ul class="space-y-1 text-sm">
+              <li v-for="r in report.deliveries.failure_reasons" :key="r.label" class="flex justify-between"><span>{{ r.label }}</span><span class="font-semibold">{{ r.count }}</span></li>
+            </ul>
+          </template>
+          <template v-if="report.deliveries.zones?.length">
+            <h4 class="mb-2 mt-4 text-sm font-semibold">Par commune</h4>
+            <table class="w-full text-sm">
+              <thead class="text-left text-xs text-slate-500"><tr><th class="py-1">Commune</th><th class="text-right">Livrées</th><th class="text-right">Échecs</th><th class="text-right">Réussite</th></tr></thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr v-for="z in report.deliveries.zones" :key="z.name"><td class="py-1.5">{{ z.name }}</td><td class="text-right">{{ z.delivered }}</td><td class="text-right">{{ z.failed }}</td><td class="text-right">{{ pct(z.success_rate) }}</td></tr>
+              </tbody>
+            </table>
+          </template>
+        </template>
+        <p class="explain-detail mt-3">Chiffres tenus par l'entreprise pour vos courses, sur la période choisie.</p>
       </template>
     </Modal>
 

@@ -1334,4 +1334,27 @@ class ShippingTest extends TestCase
         $this->assertSame('Stock bas chez Rapide Express', $notice->data['title']);
         $this->assertStringContainsString('Robe wax M : 3 disponibles', $notice->data['body']);
     }
+
+    public function test_the_store_reads_its_delivery_statistics_at_the_carrier(): void
+    {
+        $connection = $this->connect();
+        $this->stub([
+            self::API.'/reports/summary*' => Http::response(Contract::example('report-summary')),
+            self::API.'/reports/deliveries*' => Http::response(Contract::example('report-deliveries')),
+        ]);
+
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/report?days=7")->assertOk()
+            ->assertJsonPath('data.supported', true)->assertJsonPath('data.days', 7)
+            ->assertJsonPath('data.summary.counts.delivered', 39)->assertJsonPath('data.summary.amounts.net_to_merchant', 520500)
+            ->assertJsonPath('data.deliveries.first_attempt_rate', 87.2)->assertJsonPath('data.deliveries.failure_reasons.0.label', 'Client injoignable')
+            ->assertJsonPath('data.deliveries.zones.1.name', 'Yopougon');
+        Http::assertSent(fn (HttpRequest $r) => str_starts_with($r->url(), self::API.'/reports/deliveries')
+            && str_contains($r->url(), 'from='.today()->subDays(6)->toDateString()) && str_contains($r->url(), 'to='.today()->toDateString()));
+
+        // Entreprise plus ancienne : le point de la période seul
+        $this->stub([self::API.'/reports/deliveries*' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/report")->assertOk()
+            ->assertJsonPath('data.days', 30)->assertJsonPath('data.deliveries', null)->assertJsonPath('data.summary.counts.total', 48);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/report?days=400")->assertJsonValidationErrors('days');
+    }
 }

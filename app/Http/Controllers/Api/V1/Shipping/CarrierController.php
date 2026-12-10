@@ -16,6 +16,7 @@ use App\Services\Shipping\CarrierDirectConnect;
 use App\Services\Shipping\CarrierDirectory;
 use App\Services\Shipping\CarrierEvents;
 use App\Services\Shipping\CarrierStock;
+use App\Services\Shipping\Drivers\DeliveryAppDriver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -267,6 +268,27 @@ class CarrierController extends Controller
         $updated = $events->sync($connection);
 
         return response()->json(['data' => $this->present($connection->refresh()), 'updated' => $updated]);
+    }
+
+    /**
+     * Statistiques tenues par l'entreprise pour cette boutique, sur les 7, 30 ou 90 derniers jours : volumes, argent,
+     * premier passage, délais, motifs d'échec, communes.
+     */
+    public function report(Request $request, int $carrier, CarrierConnections $connections): JsonResponse
+    {
+        $data = $request->validate(['days' => ['nullable', 'integer', Rule::in([7, 30, 90])]]);
+        $connection = CarrierConnection::findOrFail($carrier);
+        $driver = $connections->driver($connection);
+        if (! $driver instanceof DeliveryAppDriver) {
+            return response()->json(['data' => ['supported' => false]]);
+        }
+        $days = (int) ($data['days'] ?? 30);
+
+        return response()->json(['data' => [
+            'supported' => true,
+            'days' => $days,
+            ...$driver->reports($connection, today()->subDays($days - 1)->toDateString(), today()->toDateString()),
+        ]]);
     }
 
     /**
