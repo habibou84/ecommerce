@@ -144,7 +144,8 @@ async function add() {
           <button v-for="p in g.places" :key="p.id" type="button" class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-emerald-50" :class="{ 'bg-emerald-50': modelValue?.id === p.id }" @mousedown.prevent="choose(p)">
             <Icon name="pin" :size="18" :class="modelValue?.id === p.id ? 'text-emerald-700' : 'text-slate-400'" />
             <span class="min-w-0 flex-1">{{ parts(p.label)[0] }}<strong>{{ parts(p.label)[1] }}</strong>{{ parts(p.label)[2] }}<span v-if="p.type === 'commune'" class="ml-1 text-xs text-slate-500">commune</span></span>
-            <span v-if="p.fee !== null && p.fee !== undefined" class="text-sm text-slate-500 tabular-nums">{{ money(p.fee) }}</span>
+            <!-- Prix seulement une fois l'entreprise de livraison choisie : avant, il dépend de qui livre -->
+            <span v-if="carrierId && p.fee !== null && p.fee !== undefined" class="text-sm text-slate-500 tabular-nums">{{ money(p.fee) }}</span>
           </button>
         </template>
       </div>
@@ -158,7 +159,6 @@ async function add() {
           <p v-if="!cities.length" class="px-4 py-2 text-sm text-slate-500">Chargement…</p>
           <button v-for="c in cities" :key="c.id" type="button" class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-sky-50" :class="{ 'bg-sky-50': modelValue?.id === c.id }" @mousedown.prevent="choose(c)">
             <span aria-hidden="true">🚚</span><span class="min-w-0 flex-1">{{ c.label }}</span>
-            <span v-if="c.fee !== null && c.fee !== undefined" class="text-sm text-slate-500 tabular-nums">{{ money(c.fee) }}</span>
           </button>
         </div>
       </template>
