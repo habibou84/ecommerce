@@ -97,7 +97,7 @@ onBeforeUnmount(() => timer && clearInterval(timer))
 
 <template>
   <!-- Liaison par QR code non autorisée pour la boutique (console) : rien n'est proposé -->
-  <section v-if="link && link.enabled" class="card space-y-3 p-4" :class="compact ? 'border-emerald-200' : 'sm:p-5'">
+  <section v-if="link && link.enabled" class="card space-y-3 p-4" :class="compact ? 'border-slate-200' : 'sm:p-5'">
     <div v-if="compact" class="flex flex-wrap items-center justify-between gap-2">
       <h3 class="font-semibold">Recevez vos messages WhatsApp ici</h3>
       <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="STATUS[link.status][1]">{{ STATUS[link.status][0] }}</span>
@@ -112,7 +112,7 @@ onBeforeUnmount(() => timer && clearInterval(timer))
     </div>
     <p v-if="link.status !== 'connected' && compact" class="text-sm text-slate-600">
       Vos messages clients arrivent
-      <template v-if="compact">ici</template><RouterLink v-else to="/gestion/messages" class="font-medium text-emerald-700 underline">dans Messages</RouterLink>.
+      <template v-if="compact">ici</template><RouterLink v-else to="/gestion/messages" class="link-ink">dans Messages</RouterLink>.
     </p>
 
     <!-- Numéro relié -->
@@ -161,7 +161,7 @@ onBeforeUnmount(() => timer && clearInterval(timer))
       <div v-else class="space-y-3">
         <div v-if="link.code" class="space-y-2">
           <p class="text-sm text-slate-600">Code à saisir sur le téléphone :</p>
-          <p class="select-all font-mono text-3xl font-bold tracking-widest text-emerald-800">{{ link.code }}</p>
+          <p class="select-all font-mono text-3xl font-bold tracking-widest text-slate-900">{{ link.code }}</p>
           <ol class="list-decimal space-y-1 pl-5 text-sm text-slate-700">
             <li>Sur le téléphone, WhatsApp vous propose de saisir un code (une notification arrive), ou bien :</li>
             <li>Touchez ⋮ (Android) ou Réglages (iPhone), puis « Appareils connectés », puis « Connecter un appareil ».</li>
@@ -182,7 +182,7 @@ onBeforeUnmount(() => timer && clearInterval(timer))
     </template>
 
     <details v-if="!compact" class="text-xs text-slate-500">
-      <summary class="cursor-pointer">Connexion non officielle : parfaite pour répondre aux clients, pas pour les envois en masse. <span class="font-medium text-emerald-700 underline">En savoir plus</span></summary>
+      <summary class="cursor-pointer">Connexion non officielle : parfaite pour répondre aux clients, pas pour les envois en masse. <span class="link-ink">En savoir plus</span></summary>
       <p class="mt-2 rounded-lg bg-amber-50 p-3 text-amber-900">
         <b class="block">Pas d'envois en masse par ce moyen : WhatsApp peut bloquer le numéro.</b>
         Gardez le téléphone allumé avec Internet. Messages automatiques : numéro officiel (onglet Messages automatiques).
@@ -193,7 +193,7 @@ onBeforeUnmount(() => timer && clearInterval(timer))
     </p>
     <p v-else-if="link.status !== 'connected'" class="explain-detail">
       Connexion non officielle, pour les conversations seulement (pas d'envois en masse).
-      <RouterLink to="/gestion/whatsapp" class="font-medium text-emerald-700 underline">Réglages WhatsApp</RouterLink>
+      <RouterLink to="/gestion/whatsapp" class="link-ink">Réglages WhatsApp</RouterLink>
     </p>
     <Alert v-if="error">{{ error }}</Alert>
   </section>

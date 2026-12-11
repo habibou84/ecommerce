@@ -27,7 +27,7 @@ async function submit() {
 </script>
 
 <template>
-  <form class="space-y-3 rounded-xl border-2 border-emerald-600 bg-emerald-50/50 p-3" @submit.prevent="submit">
+  <form class="space-y-3 rounded-xl border-2 border-slate-200 bg-slate-50 p-3" @submit.prevent="submit">
     <p class="font-semibold">Nouveau livreur</p>
     <div>
       <label for="new-courier-name" class="label">Son nom</label>

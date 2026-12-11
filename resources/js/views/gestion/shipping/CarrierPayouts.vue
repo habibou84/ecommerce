@@ -115,7 +115,7 @@ async function savePayout() {
           <span class="font-semibold" :class="c.amount < 0 ? 'text-red-700' : ''">{{ money(c.amount) }}</span>
         </div>
         <div v-if="c.is_api" class="border-t border-slate-100 px-4 py-2">
-          <button class="text-sm font-medium text-emerald-800 underline" @click="moneyOf = c">Son relevé et comment elle me paie</button>
+          <button class="text-sm link-ink" @click="moneyOf = c">Son relevé et comment elle me paie</button>
         </div>
         <div v-if="detail.id === c.connection_id" class="border-t border-slate-100">
           <p v-if="detail.loading" class="px-4 py-3 text-slate-500">Chargement…</p>

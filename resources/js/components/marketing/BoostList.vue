@@ -121,7 +121,7 @@ const ICON = { product: '🎯', products: '🎠', catalog: '🗂️' }
         <button v-else type="button" class="flex-1 rounded-lg bg-red-600 py-2 text-sm font-bold text-white" :disabled="busy === b.id" @click="act(b, 'stop')">Confirmer l'arrêt</button>
       </div>
       <div v-else class="flex gap-1.5">
-        <button type="button" class="flex-1 rounded-lg bg-emerald-50 py-2 text-sm font-bold text-emerald-800" @click="emit('relaunch', b)">🔁 Relancer le même boost</button>
+        <button type="button" class="flex-1 rounded-lg bg-slate-100 py-2 text-sm font-bold text-slate-900" @click="emit('relaunch', b)">🔁 Relancer le même boost</button>
         <template v-if="deletable(b)">
           <button v-if="confirmDelete !== b.id" type="button" class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-bold" aria-label="Supprimer ce boost" @click="confirmDelete = b.id">🗑</button>
           <button v-else type="button" class="rounded-lg bg-red-600 px-3 py-2 text-sm font-bold text-white" :disabled="busy === b.id" @click="remove(b)">Supprimer</button>

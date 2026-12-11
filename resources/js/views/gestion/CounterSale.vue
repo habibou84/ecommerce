@@ -173,7 +173,7 @@ function reset() {
 
         <p v-if="remaining > 0" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">Vente à crédit : il restera {{ money(remaining) }} à payer. Indiquez le client.</p>
 
-        <button type="button" class="text-sm text-emerald-800 underline" @click="customer.open = !customer.open">
+        <button type="button" class="text-sm link-ink" @click="customer.open = !customer.open">
           {{ customer.open ? 'Sans client' : 'Ajouter le client (facultatif)' }}
         </button>
         <div v-if="customer.open || remaining > 0" class="grid gap-2 sm:grid-cols-2">

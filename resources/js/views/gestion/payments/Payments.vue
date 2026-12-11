@@ -124,7 +124,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
           <span><span class="block text-base font-semibold text-slate-900">{{ label }}</span><span class="explain-detail">{{ help }}</span></span>
         </label>
       </div>
-      <p class="explain-detail">Acompte selon l'article ou le montant de la commande : <RouterLink to="/gestion/acompte" class="font-medium text-emerald-700 underline">Acompte</RouterLink>.</p>
+      <p class="explain-detail">Acompte selon l'article ou le montant de la commande : <RouterLink to="/gestion/acompte" class="link-ink">Acompte</RouterLink>.</p>
       <Field v-if="settings.online_payment === 'deposit'" id="deposit" label="Acompte (% du total)">
         <input id="deposit" v-model.number="settings.deposit_percent" type="number" min="5" max="90" class="input w-32" />
       </Field>
@@ -143,7 +143,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
       <p v-if="!data.accounts.length" class="explain-detail"><b class="explain block">Aucun compte de paiement.</b>Wave est le moins cher ; CinetPay et PayDunya ajoutent Orange, MTN, Moov et cartes.</p>
       <ul class="divide-y divide-slate-100 text-sm">
         <li v-for="a in data.accounts" :key="a.id">
-          <button class="flex w-full flex-wrap items-center gap-2 py-2 text-left hover:text-emerald-700" @click="openAccount(a)">
+          <button class="flex w-full flex-wrap items-center gap-2 py-2 text-left hover:text-slate-900" @click="openAccount(a)">
             <span class="font-medium">{{ a.name }}</span>
             <span v-if="a.mode === 'test'" class="rounded bg-amber-100 px-1.5 text-xs text-amber-900">test</span>
             <span v-if="a.status !== 'active'" class="rounded bg-slate-100 px-1.5 text-xs">désactivé</span>

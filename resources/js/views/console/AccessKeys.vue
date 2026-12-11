@@ -215,7 +215,7 @@ const kindLabel = (b) => ({ founder: '🏅 Membre Premium à vie', partner: `�
             <span class="rounded px-1.5 text-xs" :class="STATE[k.state]?.[1]">{{ STATE[k.state]?.[0] ?? k.state }}</span>
             <span class="min-w-0 flex-1 truncate text-xs text-slate-600">
               <template v-if="k.merchant_name">{{ k.merchant_name }}{{ k.partner_reason === 'automatic' ? ' (gagnée)' : '' }} · </template>
-              <RouterLink v-if="k.store" :to="`/console/boutiques/${k.store.id}`" class="text-emerald-700 underline">{{ k.store.name }}</RouterLink>
+              <RouterLink v-if="k.store" :to="`/console/boutiques/${k.store.id}`" class="link-ink">{{ k.store.name }}</RouterLink>
               <template v-if="k.activated_at"> · le {{ formatDateTime(k.activated_at) }}</template>
               <template v-if="k.expires_at"> · jusqu'au {{ formatDate(k.expires_at) }}</template>
             </span>

@@ -75,7 +75,7 @@ const label = (m) => (m.type === 'image' ? '📷 Photo' : m.body)
         <p class="explain-detail">Elle n'a rien envoyé depuis plus de 24 h : WhatsApp bloque la réponse.</p>
       </div>
       <p v-if="error" class="mt-1 text-sm font-bold text-red-700">{{ error }}</p>
-      <div class="mt-2 flex shrink-0 justify-center gap-4 text-sm font-extrabold text-emerald-700 underline">
+      <div class="mt-2 flex shrink-0 justify-center gap-4 text-sm font-extrabold link-ink">
         <RouterLink v-if="orderId" :to="`/gestion/commandes/${orderId}`">Voir sa commande</RouterLink>
         <RouterLink :to="`/gestion/messages/${message.conversation_id}`">Ouvrir dans Messages ›</RouterLink>
       </div>

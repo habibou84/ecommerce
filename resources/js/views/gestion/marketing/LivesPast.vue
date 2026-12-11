@@ -65,7 +65,7 @@ async function redo(live) {
       </div>
     </template>
 
-    <p v-if="lives && !past.length" class="card p-5 text-center text-slate-500">Pas encore de live terminé. <RouterLink to="/gestion/live" class="font-semibold text-emerald-700">Préparer un live ▸</RouterLink></p>
+    <p v-if="lives && !past.length" class="card p-5 text-center text-slate-500">Pas encore de live terminé. <RouterLink to="/gestion/live" class="link-ink">Préparer un live ▸</RouterLink></p>
 
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <div v-for="l in past" :key="l.id" class="card flex min-w-0 items-center gap-3 p-4">
@@ -76,7 +76,7 @@ async function redo(live) {
         </RouterLink>
         <span class="shrink-0 text-right">
           <b class="block">{{ money(l.summary?.amount ?? 0) }}</b>
-          <button type="button" class="text-xs font-semibold text-emerald-700" :disabled="busy" @click="redo(l)">Refaire ce live</button>
+          <button type="button" class="text-xs link-ink" :disabled="busy" @click="redo(l)">Refaire ce live</button>
         </span>
       </div>
     </div>
@@ -93,7 +93,7 @@ async function redo(live) {
     <RouterLink to="/gestion/mon-offre?onglet=solde" class="card flex items-center gap-3 p-4 text-sm">
       <span class="text-2xl" aria-hidden="true">💳</span>
       <span class="min-w-0 flex-1"><b class="block">Mon solde</b><span class="text-slate-600">Commandes retirées par live, recharges et actions IA.</span></span>
-      <span class="font-bold text-emerald-700">Voir ▸</span>
+      <span class="font-bold text-slate-900">Voir ▸</span>
     </RouterLink>
 
     <MaterielTip category="live" text="Pour des lives nets et bien éclairés :" />

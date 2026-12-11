@@ -115,11 +115,11 @@ const linkProblem = computed(() => LINK_PROBLEMS[route.query.lien] ?? '')
         💬 Me connecter par WhatsApp
       </button>
       <p class="text-center text-sm">
-        <RouterLink to="/gestion/mot-de-passe-oublie" class="text-emerald-700 hover:underline">Mot de passe oublié ?</RouterLink>
+        <RouterLink to="/gestion/mot-de-passe-oublie" class="link-ink">Mot de passe oublié ?</RouterLink>
       </p>
     </form>
     <template #footer>
-      <a v-if="inApp" :href="`${boot.platformUrl.replace(/\/$/, '')}/connexion?app=1&choisir=1`" class="font-medium text-emerald-700 hover:underline">Changer d'espace marchand</a>
+      <a v-if="inApp" :href="`${boot.platformUrl.replace(/\/$/, '')}/connexion?app=1&choisir=1`" class="link-ink">Changer d'espace marchand</a>
       <a v-else :href="boot.platformUrl" class="hover:underline">Jibiat Marchand</a>
     </template>
   </AuthShell>

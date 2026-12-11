@@ -106,7 +106,7 @@ const audienceText = (a) => a.type === 'inactive' ? `Sans commande depuis ${a.da
 
 <template>
   <div class="space-y-4">
-    <RouterLink to="/gestion/whatsapp" class="back-link inline-flex items-center gap-1 text-sm text-emerald-700 hover:underline">← WhatsApp</RouterLink>
+    <RouterLink to="/gestion/whatsapp" class="back-link inline-flex items-center gap-1 text-sm link-ink">← WhatsApp</RouterLink>
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="max-w-2xl">
         <p class="explain">Écrivez sur WhatsApp à vos anciens clients.</p>
@@ -126,7 +126,7 @@ const audienceText = (a) => a.type === 'inactive' ? `Sans commande depuis ${a.da
           <span class="font-semibold">{{ c.title }}</span>
           <span class="rounded px-2 py-0.5 text-xs" :class="c.status === 'sent' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'">{{ c.status === 'sent' ? 'Envoyée' : 'Brouillon' }}</span>
           <span class="text-slate-500">{{ audienceText(c.audience) }}</span>
-          <button v-if="c.status === 'draft'" class="ml-auto text-emerald-700" @click="edit(c)">Modifier / envoyer</button>
+          <button v-if="c.status === 'draft'" class="ml-auto link-ink" @click="edit(c)">Modifier / envoyer</button>
         </div>
         <p class="text-slate-700">{{ c.message }}</p>
         <div v-if="c.results" class="grid grid-cols-2 gap-2 sm:grid-cols-5">

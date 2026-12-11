@@ -40,10 +40,10 @@ const signed = (amount) => (amount > 0 ? '+' : '') + money(amount)
           <span class="whitespace-nowrap font-semibold" :class="l.amount < 0 ? 'text-red-700' : ''">{{ l.amount ? signed(l.amount) : '—' }}</span>
         </li>
       </ul>
-      <div class="flex items-center gap-2 bg-emerald-50 px-4 py-3.5">
+      <div class="flex items-center gap-2 bg-slate-100 px-4 py-3.5">
         <span class="min-w-0 flex-1">
           <span class="block font-bold">Solde de la période</span>
-          <span class="block text-xs text-emerald-900">dont espèces : {{ signed(flows.cash) }}</span>
+          <span class="block text-xs text-slate-700">dont espèces : {{ signed(flows.cash) }}</span>
         </span>
         <span class="whitespace-nowrap text-lg font-bold" :class="flows.total < 0 ? 'text-red-700' : 'text-emerald-800'">{{ signed(flows.total) }}</span>
       </div>

@@ -175,7 +175,7 @@ async function removeQr() {
               {{ money(i.amount) }} · {{ i.payer_phone }}
               <span v-if="i.claimed_at" class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">Déclaré payé {{ formatDateTime(i.claimed_at) }}</span>
             </p>
-            <p class="text-slate-600"><RouterLink :to="`/console/boutiques/${i.store.id}`" class="text-emerald-800 hover:underline">{{ i.store.name }}</RouterLink><template v-if="i.payer_name"> · {{ i.payer_name }}</template> · {{ i.label }}</p>
+            <p class="text-slate-600"><RouterLink :to="`/console/boutiques/${i.store.id}`" class="link-ink">{{ i.store.name }}</RouterLink><template v-if="i.payer_name"> · {{ i.payer_name }}</template> · {{ i.label }}</p>
             <p class="text-xs text-slate-500">{{ i.number }} · {{ formatDateTime(i.created_at) }}<template v-if="i.alerts.length"> · alerte {{ i.alerts.map((a) => CHANNELS[a.channel] ?? 'non envoyée').join(', ') }}</template></p>
           </div>
           <button class="btn-brand" :disabled="busy === i.id" @click="decide(i, 'received')">Reçu : activer</button>
@@ -271,11 +271,11 @@ async function removeQr() {
         <details class="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200" :open="!gmail.configured">
           <summary class="cursor-pointer font-medium">{{ gmail.configured ? 'Application Google (réglée)' : 'Une seule fois : créer l\'application Google (5 minutes)' }}</summary>
           <ol class="mt-3 list-decimal space-y-2 pl-5 text-slate-700">
-            <li>Ouvrez <a href="https://console.cloud.google.com/" target="_blank" rel="noopener" class="text-emerald-700 underline">console.cloud.google.com</a> avec votre compte Gmail et créez un projet (par exemple « Jibiat Marchand »).</li>
+            <li>Ouvrez <a href="https://console.cloud.google.com/" target="_blank" rel="noopener" class="link-ink">console.cloud.google.com</a> avec votre compte Gmail et créez un projet (par exemple « Jibiat Marchand »).</li>
             <li>API et services › Bibliothèque : activez « Gmail API ».</li>
             <li>API et services › Écran de consentement OAuth : type « Externe », nom « Jibiat Marchand », votre adresse ; ajoutez votre Gmail comme utilisateur test, puis touchez « Publier l'application » (sinon la connexion expire au bout de 7 jours).</li>
             <li>API et services › Identifiants › Créer des identifiants › « ID client OAuth », type « Application Web ». Dans « URI de redirection autorisés », collez :
-              <span class="mt-1 flex flex-wrap items-center gap-2"><code class="rounded bg-white px-2 py-1 ring-1 ring-slate-200">{{ gmail.redirect_uri }}</code><button type="button" class="text-emerald-700 underline" @click="copyRedirect">{{ copied ? 'Copié ✓' : 'Copier' }}</button></span>
+              <span class="mt-1 flex flex-wrap items-center gap-2"><code class="rounded bg-white px-2 py-1 ring-1 ring-slate-200">{{ gmail.redirect_uri }}</code><button type="button" class="link-ink" @click="copyRedirect">{{ copied ? 'Copié ✓' : 'Copier' }}</button></span>
             </li>
             <li>Copiez l'« ID client » et le « Code secret du client » ci-dessous, puis « Se connecter avec Google ». Google affichera peut-être « Google n'a pas validé cette application » : c'est normal pour votre propre application, touchez « Paramètres avancés » puis « Accéder à Jibiat Marchand ».</li>
           </ol>

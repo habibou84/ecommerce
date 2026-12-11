@@ -168,7 +168,7 @@ async function deactivate(courier) {
             <span class="block font-medium">{{ c.name }} <span class="font-normal text-slate-500"><template v-if="c.phone_display">· {{ c.phone_display }} </template>· {{ data.vehicles[c.vehicle_type] }}</span></span>
             <!-- Livreur inscrit au lien commun : pièce d'identité fournie ou non -->
             <span v-if="c.profile" class="block text-xs">
-              <a v-if="c.profile.id_document_url" :href="c.profile.id_document_url" target="_blank" class="text-emerald-700 underline">🪪 Pièce d'identité</a>
+              <a v-if="c.profile.id_document_url" :href="c.profile.id_document_url" target="_blank" class="link-ink">🪪 Pièce d'identité</a>
               <span v-else-if="c.profile.has_id_document" class="text-emerald-700">🪪 Pièce d'identité fournie</span>
               <span v-else class="text-amber-800">⚠ Pas de pièce d'identité</span>
             </span>
@@ -176,7 +176,7 @@ async function deactivate(courier) {
               {{ c.places.map((p) => p.label).join(', ') || 'Partout' }} · {{ c.pay_rule?.name ?? 'sans règle de paie' }}
               <template v-if="c.active_missions"> · {{ c.active_missions }} mission(s) en cours</template>
             </span>
-            <a v-if="c.location" :href="mapUrl(c.location)" target="_blank" class="block text-emerald-700 hover:underline"><Icon name="pin" :size="16" class="mr-1 inline-block align-[-3px]" />Position {{ ago(c.location.at) }}</a>
+            <a v-if="c.location" :href="mapUrl(c.location)" target="_blank" class="block link-ink"><Icon name="pin" :size="16" class="mr-1 inline-block align-[-3px]" />Position {{ ago(c.location.at) }}</a>
           </span>
           <span v-if="c.status === 'invited'" class="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Invité</span>
           <span v-else-if="c.status === 'requested'" class="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">En attente de sa réponse</span>
@@ -246,7 +246,7 @@ async function deactivate(courier) {
         <div v-for="p in directory?.data ?? []" :key="p.id" class="space-y-2 rounded-lg border border-slate-200 p-3">
           <div class="flex items-center gap-3">
             <img v-if="p.photo_url" :src="p.photo_url" alt="" class="h-12 w-12 rounded-full object-cover" />
-            <span v-else class="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-lg" aria-hidden="true">🛵</span>
+            <span v-else class="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-lg" aria-hidden="true">🛵</span>
             <span class="min-w-0 flex-1">
               <span class="block font-medium">{{ p.name }} <span class="font-normal text-slate-500">· {{ p.vehicle }}</span></span>
               <span class="block truncate text-slate-500">{{ p.places.join(', ') || 'Communes non précisées' }}</span>

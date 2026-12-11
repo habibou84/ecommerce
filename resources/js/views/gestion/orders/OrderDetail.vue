@@ -176,7 +176,7 @@ async function addNote() {
 
 <template>
   <div v-if="order" class="space-y-5 pb-16 sm:pb-0">
-    <RouterLink to="/gestion/commandes" class="back-link text-sm text-slate-500 hover:text-emerald-700">← Commandes</RouterLink>
+    <RouterLink to="/gestion/commandes" class="back-link text-sm text-slate-500 hover:text-slate-900">← Commandes</RouterLink>
 
     <div class="flex flex-wrap items-center gap-3">
       <h2 class="text-2xl font-bold">{{ order.reference }}</h2>
@@ -288,7 +288,7 @@ async function addNote() {
       <aside class="space-y-4">
         <section class="card space-y-2 p-4 text-sm">
           <h3 class="font-semibold">Client</h3>
-          <RouterLink v-if="order.customer_id && auth.can('customers.view')" :to="`/gestion/clients/${order.customer_id}`" class="block font-medium hover:text-emerald-700">{{ order.customer_name || 'Sans nom' }}</RouterLink>
+          <RouterLink v-if="order.customer_id && auth.can('customers.view')" :to="`/gestion/clients/${order.customer_id}`" class="block font-medium hover:text-slate-900">{{ order.customer_name || 'Sans nom' }}</RouterLink>
           <p v-else class="font-medium">{{ order.customer_name || 'Client au comptoir' }}</p>
           <p>{{ order.customer_phone_display }}</p>
           <p v-if="order.customer" class="text-slate-500">

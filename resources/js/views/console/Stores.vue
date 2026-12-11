@@ -128,7 +128,7 @@ async function apply() {
         <tbody class="divide-y divide-slate-100">
           <tr v-for="s in result.data" :key="s.id" class="hover:bg-slate-50">
             <td class="pl-4"><input type="checkbox" class="accent-emerald-700" :checked="checked.has(s.id)" :aria-label="`Cocher ${s.name}`" @change="toggle(s)" /></td>
-            <td class="px-2 py-2"><RouterLink :to="`/console/boutiques/${s.id}`" class="font-medium text-emerald-800 hover:underline">{{ s.name }}</RouterLink><span class="block text-xs text-slate-500">{{ s.slug }}</span></td>
+            <td class="px-2 py-2"><RouterLink :to="`/console/boutiques/${s.id}`" class="link-ink">{{ s.name }}</RouterLink><span class="block text-xs text-slate-500">{{ s.slug }}</span></td>
             <td>{{ s.owner_name }}<span class="block text-xs text-slate-500">{{ s.owner_phone }}</span></td>
             <td>{{ s.plan }}<span v-if="s.subscription_status === 'trialing'" class="text-xs text-slate-500"> (essai)</span></td>
             <td><span class="rounded px-2 py-0.5 text-xs" :class="TONES[s.status]">{{ s.status_label }}</span></td>

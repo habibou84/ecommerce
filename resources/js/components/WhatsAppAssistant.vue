@@ -95,7 +95,7 @@ function warning() {
     </p>
 
     <details class="text-sm">
-      <summary class="cursor-pointer font-medium text-emerald-700">Comment ça marche</summary>
+      <summary class="cursor-pointer link-ink">Comment ça marche</summary>
       <ul class="mt-2 list-disc space-y-1 pl-5 text-slate-600">
         <li>Réponse environ 45 secondes après le dernier message du client, avec « en train d'écrire ».</li>
         <li>Rien pendant 30 minutes après une réponse de votre équipe.</li>

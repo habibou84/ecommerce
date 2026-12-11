@@ -40,7 +40,7 @@ const SHORT = { order_confirmation: 'Demande de confirmation', courier_on_the_wa
 
 <template>
   <div v-if="official && sales" class="space-y-4 pb-24 sm:pb-0">
-    <p class="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+    <p class="flex items-start gap-2 rounded-xl bg-slate-100 p-3 text-sm text-slate-700">
       <Icon name="help" :size="18" class="mt-0.5 shrink-0" />
       <span>Dès que vous répondez à un client, depuis l'application ou depuis votre téléphone, les assistants se taisent pour lui.</span>
     </p>
@@ -75,7 +75,7 @@ const SHORT = { order_confirmation: 'Demande de confirmation', courier_on_the_wa
       <h2 class="text-lg font-extrabold">Messages envoyés</h2>
       <div class="mt-2 flex flex-wrap gap-1.5 text-sm" role="radiogroup" aria-label="Filtrer les messages">
         <button v-for="[key, text] in FILTERS" :key="key" type="button" role="radio" :aria-checked="filter === key" class="rounded-full px-3 py-1 font-medium"
-                :class="filter === key ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'" @click="filter = key">{{ text }}</button>
+                :class="filter === key ? 'chip-on' : 'bg-slate-100 text-slate-700'" @click="filter = key">{{ text }}</button>
       </div>
       <ul class="mt-2 divide-y divide-slate-100">
         <li v-for="m in messages" :key="m.id" class="flex items-center gap-3 py-3 text-sm">
@@ -84,12 +84,12 @@ const SHORT = { order_confirmation: 'Demande de confirmation', courier_on_the_wa
             <span class="block text-xs text-slate-500">{{ m.to }} · {{ formatDateTime(m.created_at) }}<template v-if="m.error"> · <span class="text-red-700">{{ m.error_help || m.error }}</span></template></span>
           </span>
           <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium" :class="(STATUS[m.status] ?? STATUS.sent)[1]">{{ (STATUS[m.status] ?? [m.status])[0] }}</span>
-          <RouterLink v-if="m.related_type === 'order'" :to="`/gestion/commandes/${m.related_id}`" class="shrink-0 text-slate-400 hover:text-emerald-700" aria-label="Voir la commande"><Icon name="chevron" :size="16" /></RouterLink>
+          <RouterLink v-if="m.related_type === 'order'" :to="`/gestion/commandes/${m.related_id}`" class="shrink-0 text-slate-400 hover:text-slate-900" aria-label="Voir la commande"><Icon name="chevron" :size="16" /></RouterLink>
         </li>
         <li v-if="!messages.length" class="py-6 text-center text-slate-500">
           <template v-if="filter !== 'all'">Aucun message dans ce filtre.</template>
           <template v-else-if="official.account"><b class="explain block">Aucun message envoyé pour l'instant.</b><span class="explain-detail">Le premier partira à la prochaine commande.</span></template>
-          <template v-else><b class="explain block">Votre numéro officiel n'est pas connecté.</b><span class="explain-detail">Ses messages s'afficheront ici.</span> <RouterLink to="/gestion/whatsapp" class="font-medium text-emerald-700 underline">Connecter le numéro</RouterLink></template>
+          <template v-else><b class="explain block">Votre numéro officiel n'est pas connecté.</b><span class="explain-detail">Ses messages s'afficheront ici.</span> <RouterLink to="/gestion/whatsapp" class="link-ink">Connecter le numéro</RouterLink></template>
         </li>
       </ul>
     </section>

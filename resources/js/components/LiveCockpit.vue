@@ -825,7 +825,7 @@ const ago = (iso) => {
       </div>
       <div v-if="live.whatsapp === null" class="rounded-xl bg-white p-3">
         <p class="explain">Votre WhatsApp n'est pas connecté.</p>
-        <p class="explain-detail">Les messages des clientes n'arrivent pas ici. <RouterLink to="/gestion/whatsapp" class="font-bold text-emerald-700 underline">Connecter WhatsApp</RouterLink></p>
+        <p class="explain-detail">Les messages des clientes n'arrivent pas ici. <RouterLink to="/gestion/whatsapp" class="font-bold link-ink">Connecter WhatsApp</RouterLink></p>
       </div>
       <p v-else-if="!messages.length" class="rounded-xl bg-white p-4 text-center text-sm text-slate-500">{{ messageFilter === 'todo' ? 'Aucune question en attente ✓' : 'Les messages des clientes s\'afficheront ici.' }}</p>
       <article v-for="m in messages" :key="m.id" role="button" tabindex="0" class="cursor-pointer rounded-xl bg-white p-2 active:bg-slate-100" :class="needsAction(m) ? 'shadow-[inset_4px_0_0_#dc2626]' : ''" @click="openChat = m" @keydown.enter.self="openChat = m">

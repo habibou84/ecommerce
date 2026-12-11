@@ -34,7 +34,7 @@ function add(variant) {
     <input v-model="search" class="input" placeholder="Ajouter un article : nom, SKU ou code-barres" @input="find" />
     <ul v-if="results.length" class="divide-y divide-slate-100 rounded-lg border border-slate-200">
       <li v-for="v in results" :key="v.id">
-        <button type="button" class="flex w-full justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-emerald-50" @click="add(v)">
+        <button type="button" class="flex w-full justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-slate-50" @click="add(v)">
           <span>+ {{ v.title }} <span class="text-slate-400">{{ v.sku }}</span></span>
           <span class="text-slate-500">{{ v.available }} dispo.</span>
         </button>

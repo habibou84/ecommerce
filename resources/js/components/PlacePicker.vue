@@ -73,12 +73,12 @@ async function add() {
     <input :id="id" v-model="search" class="input" placeholder="Quartier ou commune (ex. Angré, Yop Siporex)" autocomplete="off" @input="onInput" @focus="open = !!results.length" @blur="close" />
     <ul v-if="open && (results.length || search.length >= 2)" class="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
       <li v-for="place in results" :key="place.id">
-        <button type="button" class="w-full px-3 py-2 text-left text-sm hover:bg-emerald-50" @mousedown.prevent="choose(place)">
+        <button type="button" class="w-full px-3 py-2 text-left text-sm hover:bg-slate-50" @mousedown.prevent="choose(place)">
           {{ place.label }} <span v-if="place.type === 'commune'" class="text-xs text-slate-400">commune</span>
         </button>
       </li>
       <li>
-        <button type="button" class="w-full px-3 py-2 text-left text-sm text-emerald-700 hover:bg-emerald-50" @mousedown.prevent="startAdding">Quartier introuvable ? Signaler « {{ search }} »</button>
+        <button type="button" class="w-full px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50" @mousedown.prevent="startAdding">Quartier introuvable ? Signaler « {{ search }} »</button>
       </li>
     </ul>
     <div v-if="adding" class="mt-2 flex flex-wrap gap-2 rounded-lg bg-slate-50 p-2">

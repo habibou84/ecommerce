@@ -138,7 +138,7 @@ defineExpose({ reload: load })
       <h2 class="font-semibold">Mon profil livreur</h2>
       <div class="flex items-center gap-3">
         <img v-if="space.profile.photo_url" :src="space.profile.photo_url" alt="Votre photo" class="h-16 w-16 rounded-full object-cover" />
-        <span v-else class="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-2xl" aria-hidden="true">🙂</span>
+        <span v-else class="flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-2xl" aria-hidden="true">🙂</span>
         <label class="btn-secondary cursor-pointer px-3 py-1.5 text-sm">{{ space.profile.photo_url ? 'Changer la photo' : 'Ajouter ma photo' }}
           <input type="file" accept="image/*" capture="user" class="sr-only" @change="upload('photo', $event)" />
         </label>
@@ -148,7 +148,7 @@ defineExpose({ reload: load })
         <p class="label">Véhicule</p>
         <div class="flex flex-wrap gap-2">
           <button v-for="(label, key) in space.vehicles" :key="key" type="button" class="rounded-full border px-3 py-1.5 text-sm"
-                  :class="space.profile.vehicle_type === key ? 'border-emerald-600 bg-emerald-50 font-medium' : 'border-field'" :disabled="busy" @click="saveProfile({ vehicle_type: key })">{{ label }}</button>
+                  :class="space.profile.vehicle_type === key ? 'chip-on font-medium' : 'border-field'" :disabled="busy" @click="saveProfile({ vehicle_type: key })">{{ label }}</button>
         </div>
       </div>
 
@@ -156,8 +156,8 @@ defineExpose({ reload: load })
         <p class="label">Où je livre</p>
         <div class="flex flex-wrap gap-2">
           <button v-for="c in communes" :key="c.id" type="button" class="rounded-full border px-3 py-1.5 text-sm"
-                  :class="chosen.has(c.id) ? 'border-emerald-600 bg-emerald-50 font-medium' : 'border-field'" :disabled="busy" @click="togglePlace(c.id)">{{ c.name }}</button>
-          <button v-for="p in otherPlaces" :key="p.id" type="button" class="rounded-full border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-sm font-medium" :disabled="busy" @click="togglePlace(p.id)">{{ p.name }} ✕</button>
+                  :class="chosen.has(c.id) ? 'chip-on font-medium' : 'border-field'" :disabled="busy" @click="togglePlace(c.id)">{{ c.name }}</button>
+          <button v-for="p in otherPlaces" :key="p.id" type="button" class="rounded-full border chip-on px-3 py-1.5 text-sm font-medium" :disabled="busy" @click="togglePlace(p.id)">{{ p.name }} ✕</button>
         </div>
         <input v-model="search" class="input mt-2" placeholder="Ajouter un quartier ou une autre commune" />
         <div v-if="found.length" class="mt-1 flex flex-wrap gap-2">

@@ -402,7 +402,7 @@ async function redo() {
   <Teleport to="body" :disabled="!fullscreen">
   <div :class="fullscreen ? 'fixed inset-0 z-[45] overflow-y-auto overscroll-contain bg-[#0b1120]' : ''">
   <div class="space-y-4" :class="fullscreen ? 'mx-auto max-w-3xl px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-28' : ''">
-    <RouterLink v-if="!fullscreen" to="/gestion/live" class="back-link inline-flex items-center gap-1 text-sm text-emerald-700 hover:underline">← Tous les lives</RouterLink>
+    <RouterLink v-if="!fullscreen" to="/gestion/live" class="back-link inline-flex items-center gap-1 text-sm link-ink">← Tous les lives</RouterLink>
     <Alert v-if="error">{{ error }}</Alert>
     <Alert v-if="notice" tone="success">{{ notice }}</Alert>
     <p v-if="!live" class="text-sm text-slate-500">Chargement…</p>
@@ -432,7 +432,7 @@ async function redo() {
         <Modal v-if="sheet" :title="SUPPORTS.find(([k]) => k === sheet).slice(1).join(' ')" @close="sheet = null">
           <div class="space-y-3">
             <video v-if="SUPPORT_HELP[sheet].video" :key="sheet" :src="SUPPORT_HELP[sheet].video" :poster="SUPPORT_HELP[sheet].poster" class="aspect-video w-full rounded-2xl bg-slate-900" controls playsinline preload="metadata" />
-            <p class="rounded-xl bg-emerald-50 p-3 text-base font-semibold text-emerald-900">{{ SUPPORT_HELP[sheet].why }}</p>
+            <p class="rounded-xl bg-slate-100 p-3 text-base font-semibold text-slate-900">{{ SUPPORT_HELP[sheet].why }}</p>
             <template v-if="sheet === 'pin'">
               <ol class="space-y-2 text-base">
                 <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-900 text-sm font-black text-white">1</span><span>Choisissez le format, puis <b>téléchargez</b> l'étiquette.</span></li>
@@ -455,7 +455,7 @@ async function redo() {
             <b v-if="live.whatsapp" class="text-emerald-700">✓ {{ live.whatsapp_phone || 'Connecté' }}</b>
             <RouterLink v-else to="/gestion/whatsapp?onglet=messages" class="font-bold text-amber-700 underline">Connecter</RouterLink>
           </p>
-          <p class="flex items-center justify-between py-2.5"><span class="text-slate-600">Lien du live</span><button type="button" class="font-bold text-emerald-700" @click="share = true">📤 Partager</button></p>
+          <p class="flex items-center justify-between py-2.5"><span class="text-slate-600">Lien du live</span><button type="button" class="link-ink font-bold" @click="share = true">📤 Partager</button></p>
         </div>
         <button v-if="live.status === 'live'" type="button" class="w-full rounded-2xl bg-slate-900 py-3 text-base font-extrabold text-white" :disabled="busy" @click="end">⏹ Terminer le live</button>
       </template>
@@ -513,12 +513,12 @@ async function redo() {
         <section class="card p-4">
           <h3 class="font-extrabold">Et maintenant ?</h3>
           <div class="mt-2 grid gap-2 sm:grid-cols-2">
-            <RouterLink to="/gestion/commandes?status=to_ship" class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-emerald-600">
+            <RouterLink to="/gestion/commandes?status=to_ship" class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-slate-400">
               <ColorIcon name="colis" :size="38" />
               <span class="min-w-0 flex-1 text-sm"><b class="block">Faire livrer les commandes</b><span class="text-slate-500">{{ live.summary.orders }} commande{{ live.summary.orders > 1 ? 's' : '' }} du live<template v-if="live.summary.pending"> · {{ live.summary.pending }} quartier(s) attendu(s)</template></span></span>
               <Icon name="chevron" :size="16" class="text-slate-400" />
             </RouterLink>
-            <button type="button" class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 text-left hover:border-emerald-600" :disabled="busy" @click="redo">
+            <button type="button" class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 text-left hover:border-slate-400" :disabled="busy" @click="redo">
               <ColorIcon name="live" :size="38" />
               <span class="min-w-0 flex-1 text-sm"><b class="block">Refaire un live avec ces articles</b><span class="text-slate-500">même ordre, mêmes prix, à vérifier avant de lancer</span></span>
               <Icon name="chevron" :size="16" class="text-slate-400" />
@@ -537,7 +537,7 @@ async function redo() {
               <b class="shrink-0">{{ money(sold(i) * i.price) }}</b>
             </li>
           </ul>
-          <button v-if="clients.length" type="button" class="mt-2 text-sm font-semibold text-emerald-700" @click="showAll = !showAll">{{ showAll ? 'Masquer' : 'Voir' }} les {{ live.reservations.length }} réservations</button>
+          <button v-if="clients.length" type="button" class="mt-2 text-sm link-ink" @click="showAll = !showAll">{{ showAll ? 'Masquer' : 'Voir' }} les {{ live.reservations.length }} réservations</button>
         </section>
       </template>
 
@@ -545,7 +545,7 @@ async function redo() {
       <section v-if="live.status === 'draft' && pane === 'live'" class="space-y-2">
         <div class="flex items-center justify-between px-0.5">
           <h3 class="text-lg font-extrabold">Articles</h3>
-          <button type="button" class="text-sm font-semibold text-emerald-700" @click="openAdding">+ Ajouter</button>
+          <button type="button" class="text-sm link-ink" @click="openAdding">+ Ajouter</button>
         </div>
         <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           <div v-for="i in live.items" :key="i.id" class="card flex min-w-0 items-center gap-3 p-3" :class="live.featured_item_id === i.id ? 'border-2 border-ocre-600 ring-4 ring-ocre-100' : ''">
@@ -615,7 +615,7 @@ async function redo() {
                 <span class="rounded bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{{ r.code }}</span>
                 <span class="min-w-0 flex-1 text-slate-600">{{ SOURCE[r.source] }}<template v-if="r.shipping_address"> · {{ r.shipping_address }}</template></span>
                 <span class="rounded-full px-2 py-0.5 text-xs" :class="STATUS[r.status][1]">{{ STATUS[r.status][0] }}</span>
-                <RouterLink v-if="r.order" :to="`/gestion/commandes/${r.order.id}`" class="text-xs font-medium text-emerald-700 underline">{{ r.order.reference }}</RouterLink>
+                <RouterLink v-if="r.order" :to="`/gestion/commandes/${r.order.id}`" class="text-xs link-ink">{{ r.order.reference }}</RouterLink>
                 <button v-if="['reserved', 'waiting'].includes(r.status)" type="button" class="text-xs font-medium text-red-600" :disabled="busy" @click="act(`reservations/${r.id}/cancel`)">Annuler</button>
               </li>
               <li v-if="c.phone" class="pt-1 text-xs text-slate-500">{{ phoneDisplay(c.phone) }} · <a :href="`https://wa.me/${c.phone.replace(/\D/g, '')}`" target="_blank" rel="noopener" class="font-medium text-emerald-700 underline">WhatsApp</a></li>

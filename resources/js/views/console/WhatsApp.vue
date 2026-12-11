@@ -242,7 +242,7 @@ const title = computed(() => current.value ? (current.value.contact_name ? `${cu
       </div>
 
       <!-- Par QR code (comme WhatsApp Web) : disponible tout de suite -->
-      <div class="space-y-3 rounded-lg border border-emerald-200 p-3">
+      <div class="space-y-3 rounded-lg border border-slate-200 p-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h4 class="font-semibold">Par QR code, comme WhatsApp Web</h4>
           <span v-if="account.qr_status === 'pending'" class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">En attente du téléphone</span>
@@ -272,7 +272,7 @@ const title = computed(() => current.value ? (current.value.contact_name ? `${cu
                 <p class="explain">Saisissez ce code sur le téléphone.</p>
                 <p class="explain-detail">« Appareils connectés » › « Connecter un appareil » › « Connecter avec le numéro de téléphone à la place ».</p>
               </div>
-              <p class="select-all font-mono text-3xl font-bold tracking-widest text-emerald-800">{{ live.code }}</p>
+              <p class="select-all font-mono text-3xl font-bold tracking-widest text-slate-900">{{ live.code }}</p>
               <button type="button" class="btn-ghost px-2" :disabled="busy" @click="pair">Recevoir un autre code</button>
             </div>
             <form v-else class="flex flex-wrap gap-2" @submit.prevent="pair">
@@ -304,7 +304,7 @@ const title = computed(() => current.value ? (current.value.contact_name ? `${cu
 
       <!-- Configuration manuelle : identifiants copiés depuis Meta -->
       <h4 class="font-semibold">Ou configuration manuelle (identifiants Meta)</h4>
-      <button v-if="!manualOpen" type="button" class="text-emerald-700 underline" @click="manualOpen = true">Saisir les identifiants à la main</button>
+      <button v-if="!manualOpen" type="button" class="link-ink" @click="manualOpen = true">Saisir les identifiants à la main</button>
       <form v-else class="space-y-3" @submit.prevent="saveManual">
         <ol class="list-decimal space-y-1 pl-5 text-slate-600">
           <li>Dans WhatsApp Manager (business.facebook.com) › Paramètres du numéro : copiez l'<strong>identifiant du numéro</strong> et l'<strong>identifiant du compte WhatsApp Business</strong>.</li>
@@ -358,10 +358,10 @@ const title = computed(() => current.value ? (current.value.contact_name ? `${cu
           <p v-if="!conversations.length" class="p-4 text-sm text-slate-500">Aucun message pour l'instant.</p>
           <ul class="max-h-[65vh] divide-y divide-slate-100 overflow-y-auto text-sm">
             <li v-for="c in conversations" :key="c.id">
-              <button class="w-full px-3 py-2 text-left hover:bg-slate-50" :class="current?.id === c.id ? 'bg-emerald-50' : ''" @click="open(c)">
+              <button class="w-full px-3 py-2 text-left hover:bg-slate-50" :class="current?.id === c.id ? 'bg-slate-100 text-slate-900' : ''" @click="open(c)">
                 <span class="flex items-center gap-2"><span class="flex-1 truncate font-medium">{{ c.contact_name ?? c.contact }}</span>
                   <span v-if="c.help_requested" class="rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">Aide demandée</span>
-                  <span v-if="c.unread_count" class="rounded-full bg-emerald-700 px-1.5 text-xs text-white">{{ c.unread_count }}</span></span>
+                  <span v-if="c.unread_count" class="rounded-full bg-ocre-700 px-1.5 text-xs text-white">{{ c.unread_count }}</span></span>
                 <span class="block truncate text-slate-500">{{ c.last_preview }}</span>
                 <span class="block text-xs text-slate-400">{{ formatDateTime(c.last_message_at) }}</span>
               </button>

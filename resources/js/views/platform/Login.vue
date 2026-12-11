@@ -93,7 +93,7 @@ async function openStore(store) {
       <button
         v-for="store in account.stores"
         :key="store.id"
-        class="flex w-full items-center justify-between rounded-lg border border-slate-200 px-4 py-3 text-left hover:border-emerald-600 disabled:opacity-60"
+        class="flex w-full items-center justify-between rounded-lg border border-slate-200 px-4 py-3 text-left hover:border-slate-400 disabled:opacity-60"
         :disabled="!store.is_open"
         @click="openStore(store)"
       >
@@ -101,7 +101,7 @@ async function openStore(store) {
           <span class="block font-medium">{{ store.name }}</span>
           <span class="block text-sm text-slate-500">{{ store.url.replace(/^https?:\/\//, '').replace(/\/$/, '') }}</span>
         </span>
-        <span class="text-sm" :class="store.is_open ? 'text-emerald-700' : 'text-slate-500'">{{ store.is_open ? 'Ouvrir →' : store.status_label }}</span>
+        <span class="text-sm" :class="store.is_open ? 'text-slate-900' : 'text-slate-500'">{{ store.is_open ? 'Ouvrir →' : store.status_label }}</span>
       </button>
     </div>
 
@@ -129,12 +129,12 @@ async function openStore(store) {
         💬 Me connecter par WhatsApp
       </button>
       <p class="text-center text-sm">
-        <RouterLink to="/mot-de-passe-oublie" class="text-emerald-700 hover:underline">Mot de passe oublié ?</RouterLink>
+        <RouterLink to="/mot-de-passe-oublie" class="link-ink">Mot de passe oublié ?</RouterLink>
       </p>
     </form>
 
     <template #footer>
-      Pas encore d'espace marchand ? <RouterLink to="/creer-ma-boutique" class="font-medium text-emerald-700 hover:underline">Créer mon espace marchand</RouterLink>
+      Pas encore d'espace marchand ? <RouterLink to="/creer-ma-boutique" class="link-ink">Créer mon espace marchand</RouterLink>
     </template>
   </AuthShell>
 </template>

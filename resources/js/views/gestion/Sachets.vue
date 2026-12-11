@@ -202,7 +202,7 @@ const TONE = { awaiting_deposit: 'bg-amber-100 text-amber-900', in_production: '
         <div v-if="totalQuantity" class="space-y-1 rounded-xl bg-slate-50 px-3 py-2 text-sm">
           <div v-for="l in lines" :key="l.format" class="flex justify-between"><span>{{ l.quantity }} sachets {{ l.format }} × {{ money(l.unit) }}</span><span>{{ money(l.total) }}</span></div>
           <div class="flex justify-between border-t border-slate-200 pt-1 font-semibold"><span>Total ({{ totalQuantity }} sachets)</span><span class="text-lg font-extrabold">{{ money(total) }}</span></div>
-          <div class="flex justify-between text-emerald-800"><span>Acompte à la commande ({{ data.deposit_rate }} %)</span><b>{{ money(deposit) }}</b></div>
+          <div class="flex justify-between text-slate-900"><span>Acompte à la commande ({{ data.deposit_rate }} %)</span><b>{{ money(deposit) }}</b></div>
           <p v-if="missing" class="text-amber-800">Encore {{ missing }} sachets pour atteindre le minimum.</p>
         </div>
       </section>

@@ -77,7 +77,7 @@ async function save() {
         <p class="explain-detail">Dans tous les cas, le client reçoit un rappel sur WhatsApp s'il n'a pas payé 20 h après sa commande.</p>
       </section>
       <div class="flex items-center gap-3">
-        <RouterLink to="/gestion/catalogue" class="text-sm font-medium text-emerald-700 underline">Acompte d'un article : sur sa fiche</RouterLink>
+        <RouterLink to="/gestion/catalogue" class="text-sm link-ink">Acompte d'un article : sur sa fiche</RouterLink>
         <span v-if="saved" class="ml-auto text-sm text-emerald-700">Enregistré ✓</span>
         <button class="btn-brand" :class="{ 'ml-auto': !saved }" :disabled="saving" @click="save">{{ saving ? 'Enregistrement…' : 'Enregistrer' }}</button>
       </div>

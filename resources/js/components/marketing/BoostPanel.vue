@@ -168,32 +168,32 @@ async function copy(text, key) {
             <img v-if="p.image" :src="p.image" alt="" class="aspect-square w-full object-cover" loading="lazy">
             <span v-else class="grid aspect-square w-full place-items-center bg-slate-100 text-2xl" aria-hidden="true">📷</span>
             <span class="block truncate px-1.5 pt-1 text-xs font-bold">{{ p.title }}</span>
-            <span class="block px-1.5 pb-1.5 text-xs font-bold text-emerald-700">{{ p.sold ? `${p.sold} vendu${p.sold > 1 ? 's' : ''}` : 'nouveau' }}</span>
+            <span class="block px-1.5 pb-1.5 text-xs font-bold text-slate-900">{{ p.sold ? `${p.sold} vendu${p.sold > 1 ? 's' : ''}` : 'nouveau' }}</span>
           </button>
         </div>
         <p v-if="!data.products.length" class="explain-detail mt-2">Ajoutez des produits à votre catalogue pour les booster.</p>
 
         <!-- Les 4 étapes pour booster le produit choisi -->
-        <div v-if="picked" class="mt-3 space-y-2 rounded-2xl bg-emerald-50 p-3 text-sm">
+        <div v-if="picked" class="mt-3 space-y-2 rounded-2xl bg-slate-50 p-3 text-sm">
           <p class="font-black">Booster « {{ picked.title }} »</p>
           <div class="flex items-center gap-2 rounded-xl bg-white p-2.5">
-            <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-700 text-xs font-black text-white">1</span>
+            <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-black text-white">1</span>
             <span class="min-w-0 flex-1"><b>Le lien suivi</b><span class="block truncate text-xs text-slate-500">{{ picked.link }}</span></span>
             <button type="button" class="shrink-0 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-extrabold text-white" @click="copy(picked.link, 'link')">{{ copied === 'link' ? 'Copié ✓' : 'Copier' }}</button>
           </div>
           <div class="flex items-start gap-2 rounded-xl bg-white p-2.5">
-            <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-700 text-xs font-black text-white">2</span>
+            <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-black text-white">2</span>
             <span class="min-w-0 flex-1"><b>Le texte de la pub</b><span class="block whitespace-pre-line text-xs text-slate-600">{{ picked.text }}</span></span>
             <button type="button" class="shrink-0 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-extrabold text-white" @click="copy(picked.text, 'text')">{{ copied === 'text' ? 'Copié ✓' : 'Copier' }}</button>
           </div>
           <div v-if="picked.image_large" class="flex items-center gap-2 rounded-xl bg-white p-2.5">
-            <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-700 text-xs font-black text-white">3</span>
+            <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-black text-white">3</span>
             <span class="min-w-0 flex-1"><b>La photo</b><span class="block text-xs text-slate-500">à mettre dans la pub</span></span>
             <a :href="picked.image_large" download class="shrink-0 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-extrabold text-white">Télécharger</a>
           </div>
           <div class="rounded-xl bg-white p-2.5">
             <div class="flex items-center gap-2">
-              <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-700 text-xs font-black text-white">4</span>
+              <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-black text-white">4</span>
               <b class="min-w-0 flex-1">Créer la pub chez Meta</b>
             </div>
             <p class="mt-1 text-xs text-slate-600">Collez le lien et le texte, ajoutez la photo, choisissez votre budget.</p>
@@ -221,7 +221,7 @@ async function copy(text, key) {
       <section class="rounded-2xl bg-white p-4 shadow-soft">
         <h3 class="text-base font-black">Prix</h3>
         <p class="explain mt-1">Connexion et suivi gratuits ; la pub est payée à Meta.</p>
-        <p class="explain-detail">Chaque commande venue d'un boost compte dans <RouterLink to="/gestion/mon-offre?onglet=solde" class="font-bold text-emerald-700 underline">votre solde</RouterLink>, comme une commande en live.</p>
+        <p class="explain-detail">Chaque commande venue d'un boost compte dans <RouterLink to="/gestion/mon-offre?onglet=solde" class="font-bold link-ink">votre solde</RouterLink>, comme une commande en live.</p>
       </section>
     </template>
 

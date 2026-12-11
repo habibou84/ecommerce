@@ -100,7 +100,7 @@ async function done() {
       </Field>
       <button class="btn-brand w-full" :disabled="busy || code.length < 6">{{ busy ? '…' : 'Ouvrir la console' }}</button>
       <div class="flex flex-wrap justify-between gap-2 text-sm">
-        <button type="button" class="text-emerald-700 hover:underline" :disabled="busy" @click="submit('email')">Renvoyer un code</button>
+        <button type="button" class="link-ink" :disabled="busy" @click="submit('email')">Renvoyer un code</button>
         <button type="button" class="text-slate-600 hover:underline" :disabled="busy" @click="submit('phone')">Vérifier plutôt par mon numéro</button>
       </div>
     </form>
@@ -109,7 +109,7 @@ async function done() {
       <Field id="phone" label="Numéro de téléphone" :error="errors.phone"><input id="phone" v-model="form.phone" class="input" type="tel" autocomplete="tel" required autofocus /></Field>
       <Field id="password" label="Mot de passe" :error="errors.password"><PasswordInput id="password" v-model="form.password" class="input" autocomplete="current-password" required /></Field>
       <button class="btn-brand w-full" :disabled="busy">{{ busy ? '…' : 'Continuer' }}</button>
-      <p class="text-center text-sm"><RouterLink to="/console/mot-de-passe-oublie" class="text-emerald-700 hover:underline">Mot de passe oublié ? (ou premier accès)</RouterLink></p>
+      <p class="text-center text-sm"><RouterLink to="/console/mot-de-passe-oublie" class="link-ink">Mot de passe oublié ? (ou premier accès)</RouterLink></p>
     </form>
   </AuthShell>
 </template>

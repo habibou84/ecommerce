@@ -123,7 +123,7 @@ const waveMissing = computed(() => settings.value?.wave && !data.value?.methods.
         <div class="flex flex-wrap items-center gap-2">
           <b>{{ o.number }}</b>
           <span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="TONE[o.status]">{{ o.status_label }}</span>
-          <RouterLink v-if="o.store" :to="`/console/boutiques/${o.store.id}`" class="text-emerald-700 hover:underline">{{ o.store.name }}</RouterLink>
+          <RouterLink v-if="o.store" :to="`/console/boutiques/${o.store.id}`" class="link-ink">{{ o.store.name }}</RouterLink>
           <span class="text-slate-500">{{ formatDateTime(o.created_at) }}</span>
           <span class="ml-auto text-base font-bold">{{ money(o.total) }}</span>
         </div>

@@ -290,7 +290,7 @@ const META_STEPS = [
         <WhatsAppHelp />
         <p class="border-t border-slate-100 pt-3 text-xs text-slate-500">
           Vous avez déjà vos identifiants Meta ?
-          <button type="button" class="font-medium text-emerald-700 underline" @click="openAdvanced">Connexion avancée</button>
+          <button type="button" class="link-ink" @click="openAdvanced">Connexion avancée</button>
         </p>
       </template>
       <div v-else class="flex flex-wrap items-center gap-3">
@@ -345,7 +345,7 @@ const META_STEPS = [
                 <span class="block text-xs text-slate-500">{{ when(key) }}</span>
                 <span class="mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium" :class="badge(key)[1]">{{ badge(key)[0] }}</span>
               </button>
-              <RouterLink v-if="data.events[key].manual" to="/gestion/marketing/relances" class="text-xs font-medium text-emerald-700 hover:underline">Relances</RouterLink>
+              <RouterLink v-if="data.events[key].manual" to="/gestion/marketing/relances" class="text-xs link-ink">Relances</RouterLink>
               <ToggleSwitch v-else :model-value="isOn(key)" :label="label(key)" :disabled="busy === key || account.status === 'disabled'" @update:model-value="toggle(key, $event)" />
             </div>
 
@@ -370,7 +370,7 @@ const META_STEPS = [
               </form>
               <p v-else class="text-xs text-slate-500">
                 Modèle chez Meta : <span class="font-mono">{{ templateName(key) || 'aucun' }}</span> ·
-                <button type="button" class="font-medium text-emerald-700 underline" @click="editing[key] = templateName(key)">Modifier</button>
+                <button type="button" class="link-ink" @click="editing[key] = templateName(key)">Modifier</button>
               </p>
             </div>
           </li>
@@ -385,10 +385,10 @@ const META_STEPS = [
           <summary class="cursor-pointer font-semibold">Créer votre accès chez Meta, étape par étape (environ 30 minutes)</summary>
           <ol class="mt-3 space-y-3">
             <li v-for="(step, i) in META_STEPS" :key="step.title" class="flex gap-3">
-              <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-800">{{ i + 1 }}</span>
+              <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-200 text-xs font-semibold text-slate-900">{{ i + 1 }}</span>
               <div class="min-w-0">
                 <p class="font-medium">{{ step.title }}</p>
-                <a :href="step.url" target="_blank" rel="noopener" class="font-medium text-emerald-700 hover:underline">{{ step.link }} ↗</a>
+                <a :href="step.url" target="_blank" rel="noopener" class="link-ink">{{ step.link }} ↗</a>
                 <ul class="mt-1 list-disc space-y-0.5 pl-5 text-slate-600">
                   <li v-for="item in step.items" :key="item">{{ item }}</li>
                 </ul>

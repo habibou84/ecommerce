@@ -58,7 +58,7 @@ function onKey(e) {
         v-for="s in suggestions.filter((s) => !modelValue.some((v) => v.toLowerCase() === s.toLowerCase())).slice(0, 8)"
         :key="s"
         type="button"
-        class="rounded-md border border-dashed border-field px-2 py-0.5 text-xs text-slate-600 hover:border-emerald-600 hover:text-emerald-700"
+        class="rounded-md border border-dashed border-field px-2 py-0.5 text-xs text-slate-600 hover:border-slate-400 hover:text-slate-900"
         @click="add(s)"
       >
         + {{ s }}

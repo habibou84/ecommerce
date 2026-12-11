@@ -455,7 +455,7 @@ function open(to) {
           <div class="mt-3 flex border-b border-slate-200" role="tablist" aria-label="Commandes du jour">
             <button v-for="tab in DAY_TABS" :key="tab.value" type="button" role="tab" :aria-selected="dayTab === tab.value"
                     class="-mb-px inline-flex min-h-11 flex-1 items-center justify-center gap-1 whitespace-nowrap border-b-[2.5px] text-sm font-extrabold"
-                    :class="dayTab === tab.value ? (tab.alert && orderCounts?.failed ? 'border-red-700 text-red-800' : 'border-emerald-700 text-emerald-800') : tab.alert && orderCounts?.failed ? 'border-transparent text-red-700' : 'border-transparent text-slate-600'"
+                    :class="dayTab === tab.value ? (tab.alert && orderCounts?.failed ? 'border-red-700 text-red-800' : 'border-emerald-700 text-slate-900') : tab.alert && orderCounts?.failed ? 'border-transparent text-red-700' : 'border-transparent text-slate-600'"
                     @click="dayTab = tab.value">
               {{ tab.label }}<span v-if="orderCounts" class="rounded-md px-1.5 text-xs font-bold" :class="tab.alert && orderCounts.failed ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'">{{ tabCount(orderCounts, tab.value) }}</span>
             </button>
@@ -466,7 +466,7 @@ function open(to) {
             <p v-else-if="!orders.length" class="rounded-2xl bg-white p-4 text-center text-sm text-slate-500 shadow-soft">{{ dayPeriod === 'today' ? (dayTab ? 'Aucune commande ici aujourd\'hui.' : 'Aucune commande à livrer aujourd\'hui.') : 'Aucune commande pour ce jour.' }}</p>
             <DayOrderCard v-for="o in orders ?? []" :key="o.id" :order="o" :options="deliveryOptions" @changed="loadOrders(true)" @message="showNotice" />
           </div>
-          <RouterLink v-if="canOpen('/gestion/commandes')" :to="{ path: '/gestion/commandes', query: { period: dayPeriod, from: dayPeriod === 'custom' ? dayDate : undefined, status: dayTab || undefined } }" class="mt-2 block py-2 text-center text-sm font-bold text-emerald-700">{{ ordersMore ? `Voir les ${ordersMore} autres dans la liste complète ›` : 'Ouvrir la liste complète ›' }}</RouterLink>
+          <RouterLink v-if="canOpen('/gestion/commandes')" :to="{ path: '/gestion/commandes', query: { period: dayPeriod, from: dayPeriod === 'custom' ? dayDate : undefined, status: dayTab || undefined } }" class="mt-2 block py-2 text-center text-sm font-bold link-ink">{{ ordersMore ? `Voir les ${ordersMore} autres dans la liste complète ›` : 'Ouvrir la liste complète ›' }}</RouterLink>
         </template>
 
         <!-- LIVRAISONS : ce qui attend, colis dehors, livreurs, automatisation, paie -->
@@ -615,7 +615,7 @@ function open(to) {
             </span>
             <span v-if="offer.orders !== null" class="flex shrink-0 flex-col items-end gap-1 text-xs font-extrabold tabular-nums">
               <span class="rounded-full px-2 py-0.5" :class="offer.soldeLevel === 'red' ? 'bg-red-50 text-red-700' : offer.soldeLevel ? 'bg-ocre-50 text-ocre-800' : 'bg-emerald-50 text-emerald-700'"><span aria-hidden="true">🧾 </span>{{ offer.orders }}<span class="sr-only"> commandes</span></span>
-              <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700"><span aria-hidden="true">✨ </span>{{ offer.ai }}<span class="sr-only"> actions IA</span></span>
+              <span class="rounded-full bg-slate-100 px-2 py-0.5 text-slate-900"><span aria-hidden="true">✨ </span>{{ offer.ai }}<span class="sr-only"> actions IA</span></span>
             </span>
             <span class="text-xl text-slate-400" aria-hidden="true">›</span>
           </RouterLink>

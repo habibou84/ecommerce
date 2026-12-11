@@ -155,7 +155,7 @@ const editable = (member) => !member.is_owner && member.user_id !== auth.user?.i
               <option v-for="role in invitableRoles()" :key="role.value" :value="role.value">{{ role.label }}</option>
             </select>
           </div>
-          <button v-if="!differentRoles" type="button" class="text-sm text-emerald-700 underline" @click="differentRoles = true; otherStores.forEach((s) => (storeRoles[s.id] = form.role))">Rôle différent par boutique</button>
+          <button v-if="!differentRoles" type="button" class="text-sm link-ink" @click="differentRoles = true; otherStores.forEach((s) => (storeRoles[s.id] = form.role))">Rôle différent par boutique</button>
           <p v-if="formErrors.stores" class="text-sm text-red-600">{{ formErrors.stores }}</p>
         </fieldset>
         <p class="text-sm text-slate-500 sm:col-span-2">{{ roles.find((r) => r.value === form.role)?.description }}</p>

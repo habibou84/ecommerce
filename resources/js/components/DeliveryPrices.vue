@@ -111,7 +111,7 @@ async function saveWave() {
   }
 }
 
-const pill = (on) => ['shrink-0 whitespace-nowrap rounded-xl border-2 px-2.5 py-1 text-base font-black tabular-nums', on ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-field font-bold text-slate-500']
+const pill = (on) => ['shrink-0 whitespace-nowrap rounded-xl border-2 px-2.5 py-1 text-base font-black tabular-nums', on ? 'border-slate-200 bg-slate-100 text-slate-900' : 'border-field font-bold text-slate-500']
 </script>
 
 <template>
@@ -120,7 +120,7 @@ const pill = (on) => ['shrink-0 whitespace-nowrap rounded-xl border-2 px-2.5 py-
     <p v-if="!rates && !error" class="py-10 text-center text-slate-500">Chargement…</p>
 
     <template v-if="rates">
-      <p v-if="!rates.home" class="rounded-2xl bg-white p-4 text-base">Choisissez d'abord la ville de votre boutique dans <RouterLink to="/gestion/livraisons/tarifs" class="font-bold text-emerald-700 underline">Tarifs de livraison</RouterLink>.</p>
+      <p v-if="!rates.home" class="rounded-2xl bg-white p-4 text-base">Choisissez d'abord la ville de votre boutique dans <RouterLink to="/gestion/livraisons/tarifs" class="font-bold link-ink">Tarifs de livraison</RouterLink>.</p>
       <template v-else>
         <!-- Prix de la ville -->
         <section class="rounded-2xl bg-white p-4">
@@ -138,7 +138,7 @@ const pill = (on) => ['shrink-0 whitespace-nowrap rounded-xl border-2 px-2.5 py-
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
               <div class="min-w-0 flex-1">
                 <p class="truncate text-base font-bold">{{ c.name }}</p>
-                <button v-if="c.has_children" type="button" class="text-sm font-bold text-emerald-700" @click="toggleCommune(c)">
+                <button v-if="c.has_children" type="button" class="text-sm font-bold link-ink" @click="toggleCommune(c)">
                   {{ opened[c.id] ? '▾' : '▸' }} Quartiers<template v-if="opened[c.id]?.length"> ({{ opened[c.id].length }}<template v-if="apart(c)"> · {{ apart(c) }} à part</template>)</template>
                 </button>
               </div>
@@ -215,7 +215,7 @@ const pill = (on) => ['shrink-0 whitespace-nowrap rounded-xl border-2 px-2.5 py-
           <button type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100" aria-label="Fermer" @click="sheet = null">✕</button>
         </div>
         <div class="mt-3 grid grid-cols-3 gap-2">
-          <button v-for="c in chips" :key="c" type="button" class="rounded-xl py-3 text-base font-black tabular-nums" :class="sheet.value === c ? 'bg-emerald-700 text-white' : 'bg-slate-100'" :disabled="busy" @click="choose(c)">{{ c.toLocaleString('fr-FR') }}</button>
+          <button v-for="c in chips" :key="c" type="button" class="rounded-xl py-3 text-base font-black tabular-nums" :class="sheet.value === c ? 'chip-on' : 'bg-slate-100'" :disabled="busy" @click="choose(c)">{{ c.toLocaleString('fr-FR') }}</button>
         </div>
         <form class="mt-2 flex items-center gap-2" @submit.prevent="other !== '' && choose(Number(other))">
           <input v-model="other" type="number" inputmode="numeric" min="0" placeholder="Autre prix" class="min-w-0 flex-1 rounded-xl border-2 border-field px-3 py-2.5 text-base font-bold" aria-label="Autre prix">

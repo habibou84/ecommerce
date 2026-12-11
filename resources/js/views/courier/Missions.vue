@@ -273,7 +273,7 @@ const OUTCOME_LABEL = { delivered: 'Livrée', failed: 'Échec', returned: 'Rappo
       <button type="button" class="relative h-11 w-11 shrink-0 rounded-lg bg-slate-100 text-xl" aria-label="Jour suivant" @click="goTo(addDays(day, 1))">
         ›<span v-if="isToday && hasTomorrow" class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
       </button>
-      <button v-if="!isToday" type="button" class="shrink-0 rounded-lg px-2 py-2 text-sm font-semibold text-emerald-700" @click="goTo(today())">Aujourd'hui</button>
+      <button v-if="!isToday" type="button" class="shrink-0 rounded-lg px-2 py-2 text-sm link-ink" @click="goTo(today())">Aujourd'hui</button>
     </div>
 
     <!-- Bilan du jour -->
@@ -306,7 +306,7 @@ const OUTCOME_LABEL = { delivered: 'Livrée', failed: 'Échec', returned: 'Rappo
     <div class="grid grid-cols-3 gap-1 rounded-xl bg-slate-200 p-1 text-sm font-semibold" role="tablist">
       <button v-for="[k, label] in TABS" :key="k" type="button" role="tab" :aria-selected="tab === k" class="rounded-lg px-1 py-1.5 leading-tight"
               :class="tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'" @click="pick(k)">
-        <span class="block font-display text-lg" :class="tab === k ? 'text-emerald-700' : 'text-slate-800'">{{ lists[k].length }}</span>{{ label }}
+        <span class="block font-display text-lg" :class="tab === k ? 'text-slate-900' : 'text-slate-800'">{{ lists[k].length }}</span>{{ label }}
       </button>
     </div>
     <Alert v-if="notice" tone="success">{{ notice }}</Alert>
@@ -369,7 +369,7 @@ const OUTCOME_LABEL = { delivered: 'Livrée', failed: 'Échec', returned: 'Rappo
       <p v-else class="px-1 text-sm text-slate-500">Touchez un numéro pour voir la course.</p>
       <div v-if="noPoint.length" class="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-600">
         <p class="font-medium">{{ noPoint.length }} arrêt(s) sans position sur la carte</p>
-        <RouterLink v-for="{ m, n } in noPoint" :key="`np-${m.id}`" :to="`/livreur/missions/${m.id}`" class="block truncate text-emerald-700">{{ n }} · {{ m.place || 'Quartier ?' }} · {{ m.customer_name }}</RouterLink>
+        <RouterLink v-for="{ m, n } in noPoint" :key="`np-${m.id}`" :to="`/livreur/missions/${m.id}`" class="block truncate link-ink">{{ n }} · {{ m.place || 'Quartier ?' }} · {{ m.customer_name }}</RouterLink>
       </div>
     </template>
 
@@ -435,7 +435,7 @@ const OUTCOME_LABEL = { delivered: 'Livrée', failed: 'Échec', returned: 'Rappo
             <button class="btn-secondary px-3 py-1" :disabled="i === shown.length - 1" aria-label="Descendre" @click.stop="move(i, 1)">↓</button>
           </span>
           <!-- Appel direct du client, sans ouvrir la livraison -->
-          <a v-else-if="m.customer_phone && !isPast" :href="`tel:${m.customer_phone}`" class="flex h-12 w-12 shrink-0 items-center justify-center self-center rounded-full bg-emerald-50 text-xl"
+          <a v-else-if="m.customer_phone && !isPast" :href="`tel:${m.customer_phone}`" class="flex h-12 w-12 shrink-0 items-center justify-center self-center rounded-full bg-slate-100 text-xl"
              :aria-label="`Appeler ${m.customer_name || 'le client'}`" @click.stop>📞</a>
         </div>
       </template>

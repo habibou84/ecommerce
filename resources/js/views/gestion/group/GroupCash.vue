@@ -48,7 +48,7 @@ const LINES = [
           <thead class="text-left text-xs text-slate-500"><tr><th class="py-1">Boutique</th><th v-for="[key, label] in LINES" :key="key" class="text-right">{{ label }}</th></tr></thead>
           <tbody class="divide-y divide-slate-100">
             <tr v-for="s in data.stores" :key="s.id">
-              <td class="py-1.5"><a :href="s.url" class="font-medium text-emerald-800 underline">{{ s.name }}</a></td>
+              <td class="py-1.5"><a :href="s.url" class="link-ink">{{ s.name }}</a></td>
               <td v-for="[key] in LINES" :key="key" class="text-right">{{ money(s[key]) }}</td>
             </tr>
           </tbody>
@@ -59,7 +59,7 @@ const LINES = [
         <div class="flex flex-wrap items-center gap-2">
           <h3 class="mr-auto font-semibold">Entrées et sorties</h3>
           <button v-for="[value, label] in PERIODS" :key="value" class="rounded-full border px-3 py-1"
-                  :class="period === value ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-field bg-white'"
+                  :class="period === value ? 'chip-on' : 'border-field bg-white'"
                   @click="period = value; load()">{{ label }}</button>
         </div>
         <ul class="divide-y divide-slate-100">

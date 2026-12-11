@@ -132,7 +132,7 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
   <!-- Avant de partager l'écran -->
   <div v-if="!started" class="min-h-screen bg-slate-50 px-4 py-6">
     <div class="mx-auto max-w-md space-y-3">
-      <button type="button" class="text-sm text-emerald-700" @click="router.push(`/gestion/live/${id}`)">← Retour au live</button>
+      <button type="button" class="text-sm link-ink" @click="router.push(`/gestion/live/${id}`)">← Retour au live</button>
       <h1 class="text-2xl font-extrabold">Mode présentation</h1>
       <div>
         <p class="explain">La page à montrer à l'écran pendant votre live TikTok.</p>

@@ -61,7 +61,7 @@ async function close() {
         <span class="flex-1">Export du {{ formatDateTime(e.created_at) }}</span>
         <span v-if="e.status === 'pending'" class="text-slate-500">En préparation…</span>
         <span v-else-if="e.status === 'failed'" class="text-red-600">Échec</span>
-        <button v-else class="text-emerald-700 underline" @click="download(`/store-data/exports/${e.id}/download`, 'donnees.zip')">Télécharger ({{ size(e.size) }})</button>
+        <button v-else class="link-ink" @click="download(`/store-data/exports/${e.id}/download`, 'donnees.zip')">Télécharger ({{ size(e.size) }})</button>
       </li>
     </ul>
     <button class="btn-secondary" :disabled="exports.some((e) => e.status === 'pending')" @click="requestExport">Exporter toutes mes données</button>

@@ -266,7 +266,7 @@ watch(tab, (t) => t === 'screen' && loadLink().catch(() => {}), { immediate: tru
 
     <div v-if="!screenOnly" class="grid grid-cols-2 border-b border-slate-200" role="tablist">
       <button v-for="[value, label] in [['products', '🛍️ Produits'], ['screen', '📺 Écran']]" :key="value" type="button" role="tab" :aria-selected="tab === value"
-              class="-mb-px border-b-[3px] py-3 text-base font-extrabold" :class="tab === value ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-500'" @click="tab = value">
+              class="-mb-px border-b-[3px] py-3 text-base font-extrabold" :class="tab === value ? 'border-emerald-700 text-slate-900' : 'border-transparent text-slate-500'" @click="tab = value">
         {{ label }}
       </button>
     </div>
@@ -281,7 +281,7 @@ watch(tab, (t) => t === 'screen' && loadLink().catch(() => {}), { immediate: tru
           <span class="mx-auto mb-1.5 grid h-11 w-11 place-items-center rounded-xl text-2xl" :class="mode === value ? 'bg-emerald-700' : 'bg-slate-100'" aria-hidden="true">{{ icon }}</span>{{ label }}
         </button>
       </div>
-      <p class="rounded-xl bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-900">{{ hint }}</p>
+      <p class="rounded-xl bg-slate-100 px-3 py-2.5 text-sm font-semibold text-slate-900">{{ hint }}</p>
 
       <!-- Show du live : moments à lancer sur l'écran, et ses réglages -->
       <LiveShowRemote :id="id" :settings="display?.live?.show?.settings" :state="display?.live?.show?.state" @changed="loadDisplay" />
@@ -290,7 +290,7 @@ watch(tab, (t) => t === 'screen' && loadLink().catch(() => {}), { immediate: tru
       <template v-if="mode === 'product' && items.length">
         <div class="flex items-center justify-between px-0.5">
           <p class="text-xs font-extrabold uppercase tracking-wide text-slate-500">Produits du live · {{ items.length }}</p>
-          <p v-if="items.length > 3" class="text-xs font-bold text-emerald-700">Glissez →</p>
+          <p v-if="items.length > 3" class="text-xs font-bold text-slate-900">Glissez →</p>
         </div>
         <div ref="strip" class="-mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
           <button v-for="i in items" :key="i.id" type="button" :data-item="i.id" :disabled="busy"
@@ -398,7 +398,7 @@ watch(tab, (t) => t === 'screen' && loadLink().catch(() => {}), { immediate: tru
 
       <div class="flex items-center justify-between px-0.5">
         <p class="text-xs font-extrabold uppercase tracking-wide text-slate-500">Produits du live<template v-if="items.length"> · {{ items.length }}</template></p>
-        <button type="button" class="text-sm font-semibold text-emerald-700" @click="emit('add')">+ Ajouter</button>
+        <button type="button" class="text-sm link-ink" @click="emit('add')">+ Ajouter</button>
       </div>
       <p v-if="!items.length && display" class="card p-4 text-sm text-slate-500">Aucun produit dans ce live : touchez « + Ajouter ».</p>
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -438,7 +438,7 @@ watch(tab, (t) => t === 'screen' && loadLink().catch(() => {}), { immediate: tru
               <button type="button" class="btn-ghost text-red-600" @click="remove(s)">{{ s.online ? 'Déconnecter' : 'Retirer' }}</button>
             </div>
           </div>
-          <button type="button" class="mt-3 w-full rounded-xl border-2 border-dashed border-emerald-600 py-3 text-base font-extrabold text-emerald-800" @click="addAnother">+ Relier un autre écran</button>
+          <button type="button" class="mt-3 w-full rounded-xl border-2 border-dashed border-slate-300 py-3 text-base font-extrabold text-slate-900" @click="addAnother">+ Relier un autre écran</button>
 
           <!-- Anciens écrans : repliés -->
           <div v-if="oldTvs.length" class="mt-3 border-t border-slate-200 pt-2">
@@ -461,7 +461,7 @@ watch(tab, (t) => t === 'screen' && loadLink().catch(() => {}), { immediate: tru
             <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-900 font-black text-white">1</span>
             <div class="min-w-0">
               <p class="text-base font-bold">Sur votre télé connectée ou votre tablette, ouvrez :</p>
-              <p class="mt-1 break-words rounded-xl bg-emerald-50 px-3 py-2 text-2xl font-black text-emerald-800">{{ host }}/ecran</p>
+              <p class="mt-1 break-words rounded-xl bg-slate-100 px-3 py-2 text-2xl font-black text-slate-900">{{ host }}/ecran</p>
             </div>
           </div>
           <div class="flex gap-3">

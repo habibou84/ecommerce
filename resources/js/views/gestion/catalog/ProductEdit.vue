@@ -530,8 +530,8 @@ const margin = computed(() => {
 
   <form v-else class="space-y-5 pb-40 lg:pb-24" @submit.prevent="save">
     <div class="flex flex-wrap items-center gap-2">
-      <RouterLink to="/gestion/catalogue" class="back-link text-sm text-slate-500 hover:text-emerald-700">← Mes produits</RouterLink>
-      <a v-if="product && form.status === 'active' && form.is_visible_online" :href="product.url" target="_blank" class="ml-auto text-sm text-slate-500 hover:text-emerald-700">Voir sur le site ↗</a>
+      <RouterLink to="/gestion/catalogue" class="back-link text-sm text-slate-500 hover:text-slate-900">← Mes produits</RouterLink>
+      <a v-if="product && form.status === 'active' && form.is_visible_online" :href="product.url" target="_blank" class="ml-auto text-sm text-slate-500 hover:text-slate-900">Voir sur le site ↗</a>
       <button v-if="product && form.status === 'active' && form.is_visible_online" type="button" class="btn-secondary px-3 py-1.5" :disabled="sharing" @click="openShare"><Icon name="share" :size="16" class="mr-1 inline-block align-[-3px]" />Partager</button>
       <button v-if="product && form.status === 'active' && form.is_visible_online && auth.can('store.manage') && platformOn(auth, 'social_meta|social_tiktok')" type="button" class="btn-secondary px-3 py-1.5" @click="publishing = true"><Icon name="megaphone" :size="16" class="mr-1 inline-block align-[-3px]" />Publier sur les réseaux</button>
       <!-- Supprimer, Dupliquer : dans le menu ⋯ (la bande du bas ne garde que « Enregistrer ») -->
@@ -546,7 +546,7 @@ const margin = computed(() => {
 
     <div v-if="error" data-form-error><Alert>{{ error }}</Alert></div>
 
-    <section v-if="ai.enabled && !props.id && canEdit" class="card space-y-3 border-emerald-200 bg-emerald-50/60 p-4 sm:p-6">
+    <section v-if="ai.enabled && !props.id && canEdit" class="card space-y-3 border-slate-200 bg-slate-50 p-4 sm:p-6">
       <div>
         <h2 class="font-semibold"><Icon name="sparkles" :size="18" class="mr-1 inline-block align-[-3px]" />Remplir la fiche avec une photo</h2>
         <p class="text-sm text-slate-600">Une photo : l'assistant remplit la fiche. Vous mettez le prix.</p>
@@ -688,7 +688,7 @@ const margin = computed(() => {
 
           <div v-if="variantRows.length" class="space-y-3">
             <!-- Prix et stock du produit : pris par toutes les variantes (case vide = même prix) -->
-            <div class="grid grid-cols-2 gap-3 rounded-lg bg-emerald-50/60 p-3">
+            <div class="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3">
               <Field id="price" label="Prix (pour toutes)" :error="errors.price">
                 <input id="price" v-model="defaults.price" class="input" type="number" min="0" inputmode="numeric" placeholder="15000" />
               </Field>
@@ -814,14 +814,14 @@ const margin = computed(() => {
             <label class="flex flex-wrap items-center gap-2 text-sm"><input v-model="form.deposit_type" type="radio" value="fixed" /> Un montant fixe par pièce
               <input v-if="form.deposit_type === 'fixed'" v-model="form.deposit_value" type="number" min="1" class="input w-28 py-1" aria-label="Montant" /><span v-if="form.deposit_type === 'fixed'">F</span>
             </label>
-            <p class="explain-detail">Demandé en boutique en ligne, en live et sur WhatsApp. Pour toute la boutique : <RouterLink to="/gestion/acompte" class="font-medium text-emerald-700 underline">Acompte</RouterLink>.</p>
+            <p class="explain-detail">Demandé en boutique en ligne, en live et sur WhatsApp. Pour toute la boutique : <RouterLink to="/gestion/acompte" class="link-ink">Acompte</RouterLink>.</p>
           </div>
         </div>
       </section>
 
       <BundleEditor v-if="props.id && !hasVariants" :product-id="props.id" />
       <section v-else-if="props.id && isBundle" class="card p-4 text-sm sm:p-6">
-        🎁 Ce pack a des tailles au choix : changez ses articles et son prix dans <RouterLink to="/gestion/packs" class="font-medium text-emerald-700 underline">Packs</RouterLink>.
+        🎁 Ce pack a des tailles au choix : changez ses articles et son prix dans <RouterLink to="/gestion/packs" class="link-ink">Packs</RouterLink>.
       </section>
 
       <section v-if="props.id" class="card space-y-3 p-4 sm:p-6">
@@ -840,7 +840,7 @@ const margin = computed(() => {
           <p v-if="tiersErrors[`tiers.${i}.price`] || tiersErrors[`tiers.${i}.min_quantity`]" class="w-full text-red-700">{{ tiersErrors[`tiers.${i}.price`] || tiersErrors[`tiers.${i}.min_quantity`] }}</p>
         </div>
         <div class="flex items-center gap-2">
-          <button type="button" class="btn-ghost text-emerald-700" @click="tiers.push({ min_quantity: (tiers.at(-1)?.min_quantity ?? 1) + 1, price: '' })">+ Palier</button>
+          <button type="button" class="btn-ghost text-slate-900" @click="tiers.push({ min_quantity: (tiers.at(-1)?.min_quantity ?? 1) + 1, price: '' })">+ Palier</button>
         </div>
         <div class="space-y-2 border-t border-slate-100 pt-3">
           <p class="text-sm font-medium">Comment je vends cet article</p>

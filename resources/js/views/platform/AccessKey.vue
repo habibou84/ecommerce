@@ -51,8 +51,8 @@ const signupUrl = (k) => `/creer-ma-boutique?cle=${k.code}${k.offered_by ? `&par
     </form>
 
     <div v-else class="space-y-5">
-      <div class="rounded-2xl p-5 text-center" :class="key.premium ? 'bg-slate-950 text-white' : 'bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200'">
-        <p class="text-xs font-semibold tracking-widest" :class="key.premium ? 'text-amber-200' : 'text-emerald-700'">JIBIAT MARCHAND</p>
+      <div class="rounded-2xl p-5 text-center" :class="key.premium ? 'bg-slate-950 text-white' : 'bg-slate-50 text-slate-900 ring-1 ring-slate-200'">
+        <p class="text-xs font-semibold tracking-widest" :class="key.premium ? 'text-amber-200' : 'text-slate-500'">JIBIAT MARCHAND</p>
         <p v-if="key.premium" class="mt-2 text-2xl font-bold text-amber-300">{{ key.badge }}</p>
         <p v-if="key.offered_by" class="mt-1 text-sm text-slate-300">Offerte par <strong class="text-white">{{ key.offered_by.name }}</strong></p>
         <p class="mt-2 text-lg font-semibold">{{ offer(key) }}</p>

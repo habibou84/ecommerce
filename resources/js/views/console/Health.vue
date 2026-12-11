@@ -57,7 +57,7 @@ const BACKUP = {
       <div class="card p-4 text-sm">
         <p class="font-semibold" :class="health.mail.ready ? 'text-emerald-700' : 'text-red-700'">{{ health.mail.ready ? '✓' : '✗' }} E-mails</p>
         <p class="text-slate-600">{{ health.mail.gmail ? `Gmail : ${health.mail.gmail}` : health.mail.ready ? 'Serveur d\'e-mail réglé' : 'Aucun envoi d\'e-mail réglé' }}</p>
-        <RouterLink v-if="!health.mail.gmail" to="/console/paiements" class="text-xs text-emerald-700 underline">Connecter Gmail</RouterLink>
+        <RouterLink v-if="!health.mail.gmail" to="/console/paiements" class="text-xs link-ink">Connecter Gmail</RouterLink>
       </div>
       <div class="card p-4 text-sm">
         <p class="font-semibold">{{ health.sms.ready ? '✓' : '–' }} SMS · {{ health.whatsapp.connected ? '✓' : '–' }} WhatsApp du support</p>

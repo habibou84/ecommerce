@@ -101,7 +101,7 @@ const companiesTotal = computed(() => (point.value?.companies ?? []).reduce((s, 
 <template>
   <Modal title="Faire le point" @close="emit('close')">
     <div class="space-y-4">
-      <div class="rounded-2xl bg-emerald-900 px-4 py-3.5 text-white">
+      <div class="rounded-2xl bg-slate-900 px-4 py-3.5 text-white">
         <p class="text-sm font-semibold text-emerald-200">On vous doit</p>
         <p class="font-display text-3xl font-extrabold tracking-tight">{{ point ? money(point.total) : '…' }}</p>
         <p v-if="point && point.total" class="text-sm text-emerald-100">
@@ -145,7 +145,7 @@ const companiesTotal = computed(() => (point.value?.companies ?? []).reduce((s, 
               </ul>
               <p class="flex justify-between border-t border-slate-200 pt-2 text-sm font-extrabold"><span>Il doit vous remettre</span><span>{{ money(expected) }}</span></p>
               <div class="mt-3 flex flex-wrap gap-1.5">
-                <button v-for="m in METHODS" :key="m.value" type="button" class="rounded-xl border px-3 py-1.5 text-sm font-semibold" :class="open.method === m.value ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700'" @click="open.method = m.value">{{ m.label }}</button>
+                <button v-for="m in METHODS" :key="m.value" type="button" class="rounded-xl border px-3 py-1.5 text-sm font-semibold" :class="open.method === m.value ? 'chip-on' : 'border-slate-200 bg-white text-slate-700'" @click="open.method = m.value">{{ m.label }}</button>
               </div>
               <label class="mt-3 flex items-center gap-3 rounded-xl border border-field bg-white px-3 py-2">
                 <span class="text-sm text-slate-500">Reçu</span>
@@ -187,7 +187,7 @@ const companiesTotal = computed(() => (point.value?.companies ?? []).reduce((s, 
               <template v-if="!c.is_api">
                 <p class="flex justify-between border-t border-slate-200 pt-2 text-sm font-extrabold"><span>À vous reverser<span v-if="fees" class="font-normal text-slate-500"> (frais déduits)</span></span><span>{{ money(expected) }}</span></p>
                 <div class="mt-3 flex flex-wrap gap-1.5">
-                  <button v-for="m in [...METHODS, { value: 'bank', label: 'Virement' }]" :key="m.value" type="button" class="rounded-xl border px-3 py-1.5 text-sm font-semibold" :class="open.method === m.value ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700'" @click="open.method = m.value">{{ m.label }}</button>
+                  <button v-for="m in [...METHODS, { value: 'bank', label: 'Virement' }]" :key="m.value" type="button" class="rounded-xl border px-3 py-1.5 text-sm font-semibold" :class="open.method === m.value ? 'chip-on' : 'border-slate-200 bg-white text-slate-700'" @click="open.method = m.value">{{ m.label }}</button>
                 </div>
                 <label class="mt-3 flex items-center gap-3 rounded-xl border border-field bg-white px-3 py-2">
                   <span class="text-sm text-slate-500">Reçu</span>

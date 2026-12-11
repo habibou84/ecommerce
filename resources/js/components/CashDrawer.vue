@@ -113,7 +113,7 @@ function gap(difference) {
         <Field id="cd-float" label="Fond de caisse (monnaie de départ)" class="flex-1"><input id="cd-float" v-model.number="openingFloat" type="number" min="0" class="input" /></Field>
         <button class="btn-brand">Ouvrir la caisse</button>
       </form>
-      <RouterLink v-if="canHold" to="/gestion/caisse/vente" class="block text-sm text-emerald-800 underline">Vendre sans espèces (Wave, Orange Money…)</RouterLink>
+      <RouterLink v-if="canHold" to="/gestion/caisse/vente" class="block text-sm link-ink">Vendre sans espèces (Wave, Orange Money…)</RouterLink>
     </div>
 
     <!-- Tiroir ouvert -->

@@ -100,7 +100,7 @@ function supportUrl(about) {
           <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ list?.categories[article.category] }}</p>
           <h2 class="mt-1 text-xl font-semibold">{{ article.title }}</h2>
         </div>
-        <p class="rounded-xl bg-emerald-50 p-4 text-base text-emerald-900">{{ article.summary }}</p>
+        <p class="rounded-xl bg-slate-100 p-4 text-base text-slate-700">{{ article.summary }}</p>
 
         <div v-if="article.video">
           <template v-if="article.video.file">
@@ -180,7 +180,7 @@ function supportUrl(about) {
       </template>
 
       <section class="card flex flex-wrap items-center gap-3 p-4 text-sm">
-        <p class="min-w-0 flex-1 basis-48 text-slate-600">Vous ne trouvez pas votre réponse ? <RouterLink to="/gestion/demarrage" class="font-semibold text-emerald-700 underline">Reprenez le guide de démarrage</RouterLink> ou écrivez-nous.</p>
+        <p class="min-w-0 flex-1 basis-48 text-slate-600">Vous ne trouvez pas votre réponse ? <RouterLink to="/gestion/demarrage" class="link-ink">Reprenez le guide de démarrage</RouterLink> ou écrivez-nous.</p>
         <a v-if="boot.supportWhatsapp" :href="supportUrl('')" target="_blank" rel="noopener" class="btn-secondary"><Icon name="whatsapp" :size="16" />Écrire au support</a>
       </section>
     </template>

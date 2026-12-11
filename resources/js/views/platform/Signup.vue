@@ -113,7 +113,7 @@ function done(data) {
         <p>Offre <strong>{{ accessKey.plan }}</strong> {{ accessKey.founder ? 'à vie' : `pendant ${accessKey.months} mois` }}<template v-if="accessKey.offered_by">, puis −{{ Math.round(accessKey.discount_rate * 100) }} %</template> · clé {{ accessKey.code }}</p>
       </div>
       <p v-if="errors.key" class="text-sm text-red-700">{{ errors.key }}</p>
-      <div v-if="partner && !accessKey" class="flex items-center gap-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
+      <div v-if="partner && !accessKey" class="flex items-center gap-3 rounded-xl bg-slate-100 p-3 text-sm text-slate-900 ring-1 ring-slate-200">
         <img v-if="partner.logo_url" :src="partner.logo_url" alt="" class="h-10 w-10 shrink-0 rounded-lg bg-white object-contain" />
         <p>Invité par <strong>{{ partner.name }}</strong> : <strong>{{ partner.trial }}</strong> offerts pour bien démarrer.</p>
       </div>
@@ -162,7 +162,7 @@ function done(data) {
     </form>
 
     <template #footer>
-      Vous avez déjà un espace marchand ? <RouterLink to="/connexion" class="font-medium text-emerald-700 hover:underline">Se connecter</RouterLink>
+      Vous avez déjà un espace marchand ? <RouterLink to="/connexion" class="link-ink">Se connecter</RouterLink>
     </template>
   </AuthShell>
 </template>

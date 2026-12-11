@@ -317,7 +317,7 @@ const showGuide = computed(() => guide.value && guide.value.total > 0 && guide.v
                 <ColorIcon name="moto" :size="36" />
                 <span class="min-w-0 flex-1">
                   <span class="flex items-center gap-2 text-sm font-semibold text-slate-600">Chez mes livreurs<Icon name="chevron" :size="15" class="ml-auto text-slate-400" /></span>
-                  <span class="block text-2xl font-extrabold group-hover:text-emerald-800">{{ money(stats.couriers.cash) }}</span>
+                  <span class="block text-2xl font-extrabold group-hover:text-slate-900">{{ money(stats.couriers.cash) }}</span>
                   <span class="block text-xs text-slate-500">{{ stats.couriers.holders ? `chez ${stats.couriers.holders} livreur${stats.couriers.holders > 1 ? 's' : ''}, pas encore versé` : 'Tout a été versé.' }}</span>
                 </span>
               </RouterLink>
@@ -325,7 +325,7 @@ const showGuide = computed(() => guide.value && guide.value.total > 0 && guide.v
                 <ColorIcon name="camion" :size="36" />
                 <span class="min-w-0 flex-1">
                   <span class="flex items-center gap-2 text-sm font-semibold text-slate-600">Chez les entreprises de livraison<Icon name="chevron" :size="15" class="ml-auto text-slate-400" /></span>
-                  <span class="block text-2xl font-extrabold group-hover:text-emerald-800">{{ money(stats.carriers.amount) }}</span>
+                  <span class="block text-2xl font-extrabold group-hover:text-slate-900">{{ money(stats.carriers.amount) }}</span>
                   <span class="block text-xs text-slate-500">{{ stats.carriers.amount ? 'courses livrées, pas encore reversées' : 'Rien en attente.' }}</span>
                 </span>
               </RouterLink>
@@ -344,14 +344,14 @@ const showGuide = computed(() => guide.value && guide.value.total > 0 && guide.v
 
         <!-- Actions rapides : les gestes de commerçant -->
         <section v-if="quick.length" class="grid gap-2" :class="['grid-cols-1', 'grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4'][quick.length]">
-          <RouterLink v-for="a in quick" :key="a.to" :to="a.to" class="flex flex-col items-center gap-1.5 rounded-[20px] bg-white px-1 py-3 text-center shadow-soft transition active:scale-95 hover:ring-1 hover:ring-emerald-600">
+          <RouterLink v-for="a in quick" :key="a.to" :to="a.to" class="flex flex-col items-center gap-1.5 rounded-[20px] bg-white px-1 py-3 text-center shadow-soft transition active:scale-95 hover:ring-1 hover:ring-slate-400">
             <ColorIcon :name="a.color" :size="44" />
             <span class="text-xs font-semibold leading-tight text-slate-700">{{ a.label }}</span>
           </RouterLink>
         </section>
 
         <!-- Ventes du jour, par canal : on vend partout -->
-        <RouterLink v-if="stats?.orders" to="/gestion/commandes" class="card block p-4 hover:border-emerald-600">
+        <RouterLink v-if="stats?.orders" to="/gestion/commandes" class="card block p-4 hover:border-slate-400">
           <span class="flex items-baseline justify-between gap-2">
             <span class="text-base font-extrabold">Mes ventes du jour</span>
             <span class="text-2xl font-extrabold">{{ money(stats.orders.today_amount) }}</span>
@@ -364,7 +364,7 @@ const showGuide = computed(() => guide.value && guide.value.total > 0 && guide.v
             <span v-for="c in channels" :key="c.source" class="flex items-center gap-2.5">
               <ColorIcon :name="CHANNEL_COLORS[c.source] ?? 'panier'" :size="30" />
               <span class="w-28 shrink-0 truncate text-sm font-semibold text-slate-700">{{ c.label }}</span>
-              <span class="h-2 min-w-0 flex-1 rounded-full bg-slate-100"><span class="block h-full rounded-full bg-gradient-to-r from-emerald-400 to-emerald-700" :style="{ width: `${Math.max(4, (c.amount / channelMax) * 100)}%` }" /></span>
+              <span class="h-2 min-w-0 flex-1 rounded-full bg-slate-100"><span class="block h-full rounded-full bg-emerald-600" :style="{ width: `${Math.max(4, (c.amount / channelMax) * 100)}%` }" /></span>
               <span class="w-[78px] shrink-0 text-right text-sm font-bold">{{ money(c.amount) }}</span>
             </span>
           </span>
@@ -384,7 +384,7 @@ const showGuide = computed(() => guide.value && guide.value.total > 0 && guide.v
               </span>
               <span class="grid h-7 min-w-7 place-items-center rounded-full px-2 text-sm font-bold" :class="t.urgent ? 'bg-ocre-50 text-ocre-800' : 'bg-slate-100 text-slate-800'">{{ t.count }}</span>
             </RouterLink>
-            <button v-if="pendingHidden > 0 && !more" type="button" class="block w-full border-t border-slate-100 px-4 py-2.5 text-left text-sm font-semibold text-emerald-700" @click="toggleMore">
+            <button v-if="pendingHidden > 0 && !more" type="button" class="block w-full border-t border-slate-100 px-4 py-2.5 text-left text-sm link-ink" @click="toggleMore">
               Et {{ pendingHidden }} autre{{ pendingHidden > 1 ? 's' : '' }} ›
             </button>
           </div>
@@ -396,11 +396,11 @@ const showGuide = computed(() => guide.value && guide.value.total > 0 && guide.v
             <ColorIcon name="boutique" :size="46" />
             <div class="min-w-0 flex-1">
               <p class="text-base font-bold">Ma boutique en ligne</p>
-              <a :href="shop.url" target="_blank" rel="noopener" class="block truncate text-sm text-slate-500 hover:text-emerald-700">{{ shopHost }}</a>
+              <a :href="shop.url" target="_blank" rel="noopener" class="block truncate text-sm text-slate-500 hover:text-slate-900">{{ shopHost }}</a>
             </div>
           </div>
           <div class="mt-3 grid grid-cols-3 gap-2 text-center">
-            <div class="rounded-2xl bg-emerald-50 py-2.5"><p class="text-2xl font-extrabold text-emerald-800">{{ shop.today }}</p><p class="text-xs text-slate-600">commande{{ shop.today > 1 ? 's' : '' }} aujourd'hui</p></div>
+            <div class="rounded-2xl bg-slate-100 py-2.5"><p class="text-2xl font-extrabold text-slate-900">{{ shop.today }}</p><p class="text-xs text-slate-600">commande{{ shop.today > 1 ? 's' : '' }} aujourd'hui</p></div>
             <div class="rounded-2xl bg-slate-100 py-2.5"><p class="text-2xl font-extrabold text-slate-800">{{ shop.month }}</p><p class="text-xs text-slate-600">ce mois-ci</p></div>
             <RouterLink to="/gestion/paniers-abandonnes" class="rounded-2xl bg-ocre-50 py-2.5"><p class="text-2xl font-extrabold text-ocre-800">{{ shop.abandoned }}</p><p class="text-xs text-slate-600">panier{{ shop.abandoned > 1 ? 's' : '' }} laissé{{ shop.abandoned > 1 ? 's' : '' }}</p></RouterLink>
           </div>
@@ -417,14 +417,14 @@ const showGuide = computed(() => guide.value && guide.value.total > 0 && guide.v
             <RouterLink v-for="c in chances" :key="c.key" :to="c.to" class="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
               <ColorIcon :name="c.color" :size="42" />
               <span class="min-w-0 flex-1"><span class="block text-base font-semibold">{{ c.label }}</span><span class="block text-sm text-slate-500">{{ c.hint }}</span></span>
-              <span v-if="c.action" class="shrink-0 rounded-xl bg-emerald-50 px-3 py-1.5 text-sm font-bold text-emerald-800">{{ c.action }}</span>
+              <span v-if="c.action" class="shrink-0 rounded-xl bg-slate-100 px-3 py-1.5 text-sm font-bold text-slate-900">{{ c.action }}</span>
               <Icon v-else name="chevron" :size="16" class="text-slate-400" />
             </RouterLink>
           </div>
         </section>
 
         <!-- Le bénéfice du mois (pour qui voit les finances) -->
-        <RouterLink v-if="stats?.profit" to="/gestion/statistiques" class="card flex items-center gap-3 p-4 hover:border-emerald-600">
+        <RouterLink v-if="stats?.profit" to="/gestion/statistiques" class="card flex items-center gap-3 p-4 hover:border-slate-400">
           <ColorIcon name="stats" :size="46" />
           <span class="min-w-0 flex-1">
             <span class="block text-sm text-slate-500">Mon bénéfice du mois</span>
@@ -440,12 +440,12 @@ const showGuide = computed(() => guide.value && guide.value.total > 0 && guide.v
           <div class="min-w-0 flex-1">
             <p class="font-semibold">Bien démarrer : {{ guide.done }} sur {{ guide.total }} étapes faites</p>
             <p v-if="guideNext" class="text-sm text-slate-600">Prochaine étape : {{ guideNext.title }}</p>
-            <div class="mt-2 h-2 max-w-xs overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-emerald-700" :style="{ width: `${(guide.done / guide.total) * 100}%` }" /></div>
+            <div class="mt-2 h-2 max-w-xs overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-emerald-600" :style="{ width: `${(guide.done / guide.total) * 100}%` }" /></div>
           </div>
           <RouterLink :to="guideNext ? `/gestion/demarrage?etape=${guideNext.key}` : '/gestion/demarrage'" class="btn-brand w-full justify-center sm:w-auto">{{ guide.done ? 'Continuer le guide' : 'Commencer le guide' }}</RouterLink>
         </section>
 
-        <button type="button" class="flex w-full items-center justify-center gap-1 py-1 text-sm font-semibold text-emerald-700" :aria-expanded="more" @click="toggleMore">
+        <button type="button" class="flex w-full items-center justify-center gap-1 py-1 text-sm link-ink" :aria-expanded="more" @click="toggleMore">
           {{ more ? 'Voir moins' : 'Tout voir : semaine, conseils' }}<Icon name="chevron" :size="15" :class="more ? '-rotate-90' : 'rotate-90'" />
         </button>
 
@@ -498,7 +498,7 @@ const showGuide = computed(() => guide.value && guide.value.total > 0 && guide.v
         <p v-if="!pending.length" class="mt-3 flex items-center gap-2 text-sm text-emerald-800"><ColorIcon name="livre" :size="24" :tile="false" />Tout est à jour.</p>
         <ul v-if="pending.length" class="mt-3 space-y-1.5">
           <li v-for="t in pending" :key="t.key">
-            <RouterLink :to="t.to" class="flex items-center gap-3 rounded-xl px-2.5 py-2.5" :class="t.urgent ? 'bg-ocre-50 hover:bg-ocre-100' : 'bg-slate-50 hover:bg-emerald-50'">
+            <RouterLink :to="t.to" class="flex items-center gap-3 rounded-xl px-2.5 py-2.5" :class="t.urgent ? 'bg-ocre-50 hover:bg-ocre-100' : 'bg-slate-50 hover:bg-slate-100'">
               <ColorIcon :name="todoColor(t)" :size="38" />
               <span class="min-w-0 flex-1">
                 <span class="block text-sm font-bold text-slate-900">{{ t.label }}</span>
@@ -513,7 +513,7 @@ const showGuide = computed(() => guide.value && guide.value.total > 0 && guide.v
           <button type="button" class="mt-2 flex w-full items-center gap-2 rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50" :aria-expanded="upToDateOpen" @click="upToDateOpen = !upToDateOpen">
             <Icon name="check" :size="16" class="shrink-0 text-emerald-700" />
             <span class="min-w-0 flex-1">{{ upToDate.length }} {{ pending.length ? 'autre' : 'point' }}{{ upToDate.length > 1 ? 's' : '' }} à jour</span>
-            <span class="font-semibold text-emerald-700">{{ upToDateOpen ? 'Masquer' : 'Voir' }}</span>
+            <span class="link-ink">{{ upToDateOpen ? 'Masquer' : 'Voir' }}</span>
           </button>
           <ul v-if="upToDateOpen" class="mt-1 divide-y divide-slate-100">
             <li v-for="t in upToDate" :key="t.key">
