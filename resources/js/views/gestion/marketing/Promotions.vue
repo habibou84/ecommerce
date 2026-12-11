@@ -142,7 +142,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
       </div>
       <ul class="divide-y divide-slate-100 text-sm">
         <li v-for="d in flash" :key="d.id">
-          <button class="flex w-full flex-wrap items-center gap-2 py-2 text-left hover:text-emerald-700" @click="open('flash', d)">
+          <button class="flex w-full flex-wrap items-center gap-2 py-2 text-left hover:text-slate-900" @click="open('flash', d)">
             <span class="font-medium">{{ d.title }}</span>
             <span class="text-slate-500">{{ d.summary }} · {{ d.applies_to === 'all' ? 'tout le catalogue' : d.targets.join(', ') }}</span>
             <span class="rounded px-2 py-0.5 text-xs" :class="STATUS[d.status][1]">{{ STATUS[d.status][0] }}</span>
@@ -163,7 +163,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
       </div>
       <ul class="divide-y divide-slate-100 text-sm">
         <li v-for="d in codes" :key="d.id">
-          <button class="flex w-full flex-wrap items-center gap-2 py-2 text-left hover:text-emerald-700" @click="open('code', d)">
+          <button class="flex w-full flex-wrap items-center gap-2 py-2 text-left hover:text-slate-900" @click="open('code', d)">
             <code class="rounded bg-slate-100 px-2 py-0.5 font-semibold">{{ d.code }}</code>
             <span class="text-slate-500">{{ d.summary }}<template v-if="d.min_subtotal"> dès {{ money(d.min_subtotal) }}</template></span>
             <span class="rounded px-2 py-0.5 text-xs" :class="STATUS[d.status][1]">{{ STATUS[d.status][0] }}</span>

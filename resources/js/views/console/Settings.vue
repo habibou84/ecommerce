@@ -69,7 +69,7 @@ async function setSignup(open) {
       <p class="explain-detail mb-2">Chaque réglage reste sur l'écran qu'il concerne.</p>
       <ul class="divide-y divide-slate-100">
         <li v-for="item in ELSEWHERE" :key="item.to">
-          <RouterLink :to="item.to" class="flex items-center gap-3 py-2 hover:text-emerald-800">
+          <RouterLink :to="item.to" class="flex items-center gap-3 py-2 hover:text-slate-900">
             <span class="min-w-0 flex-1"><span class="block font-medium">{{ item.label }}</span><span class="block text-slate-500">{{ item.detail }}</span></span>
             <span class="text-slate-500" aria-hidden="true">›</span>
           </RouterLink>

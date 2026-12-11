@@ -149,7 +149,7 @@ async function separate(store) {
         </p>
         <p v-else class="text-sm text-slate-600">
           Pour les réunir à une adresse : offre <strong>Business</strong>.
-          <RouterLink to="/gestion/mon-offre" class="text-emerald-700 underline">Voir les offres</RouterLink>
+          <RouterLink to="/gestion/mon-offre" class="link-ink">Voir les offres</RouterLink>
         </p>
       </div>
       <ul class="divide-y divide-slate-100">

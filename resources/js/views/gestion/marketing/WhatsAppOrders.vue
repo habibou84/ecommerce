@@ -143,19 +143,19 @@ async function share() {
 
 <template>
   <div class="mx-auto max-w-2xl space-y-3 pb-8">
-    <RouterLink to="/gestion/whatsapp/ventes" class="back-link inline-flex items-center gap-1 text-sm text-emerald-700 hover:underline">← Assistant des ventes</RouterLink>
+    <RouterLink to="/gestion/whatsapp/ventes" class="back-link inline-flex items-center gap-1 text-sm link-ink">← Assistant des ventes</RouterLink>
     <Alert v-if="error">{{ error }}</Alert>
 
     <!-- ═══ Préparer ═══ -->
     <template v-if="!session || session.status === 'draft'">
-      <section class="rounded-[24px] bg-emerald-700 px-4 py-5 text-white">
+      <section class="rounded-[24px] bg-slate-900 px-4 py-5 text-white">
         <h2 class="text-2xl font-black leading-tight">💬 Commandes WhatsApp</h2>
         <p class="mt-1 text-base font-semibold text-emerald-50">Sans live : vos clients envoient le code (A1, A2…) ou « LISTE » sur WhatsApp, et la commande s'enregistre toute seule.</p>
       </section>
       <section class="card p-4">
         <div class="flex items-center justify-between gap-2">
           <h3 class="font-extrabold">1 · Vos articles</h3>
-          <button type="button" class="text-sm font-bold text-emerald-700" @click="panel = true">{{ products.length ? 'Modifier' : 'Choisir ▸' }}</button>
+          <button type="button" class="text-sm link-ink font-bold" @click="panel = true">{{ products.length ? 'Modifier' : 'Choisir ▸' }}</button>
         </div>
         <p v-if="!products.length" class="explain-detail mt-1">Dans votre catalogue, un live passé ou un nouvel article. Chacun reçoit son code.</p>
         <ul class="mt-2 divide-y divide-slate-100 text-sm">
@@ -169,14 +169,14 @@ async function share() {
       <section class="card p-4">
         <h3 class="font-extrabold">2 · Ouvert pendant</h3>
         <div class="mt-2 grid grid-cols-4 gap-2">
-          <button v-for="[h, label] in DURATIONS" :key="label" type="button" class="rounded-xl py-2 text-sm font-bold" :class="hours === h ? 'bg-emerald-700 text-white' : 'border border-field'" @click="hours = h">{{ label }}</button>
+          <button v-for="[h, label] in DURATIONS" :key="label" type="button" class="rounded-xl py-2 text-sm font-bold" :class="hours === h ? 'chip-on' : 'border border-field'" @click="hours = h">{{ label }}</button>
         </div>
       </section>
       <section v-if="billing?.paid" class="card bg-slate-50 p-4 text-sm text-slate-600">
         <h3 class="font-extrabold text-slate-900">3 · Mon solde</h3>
         <p class="mt-1">Chaque commande prise par WhatsApp compte pour 1, retirée du solde chaque soir.</p>
         <p v-if="billing.month_until" class="mt-1 font-semibold text-emerald-800">Illimité en cours : rien à compter.</p>
-        <p v-else class="mt-1">Solde : <b>{{ billing.orders }} commandes</b> · <RouterLink to="/gestion/mon-offre?onglet=solde" class="font-bold text-emerald-700 underline">Recharger</RouterLink></p>
+        <p v-else class="mt-1">Solde : <b>{{ billing.orders }} commandes</b> · <RouterLink to="/gestion/mon-offre?onglet=solde" class="link-ink font-bold">Recharger</RouterLink></p>
       </section>
       <button type="button" class="btn-brand w-full py-3 text-base" :disabled="busy || !session || !products.length" @click="open">💬 Ouvrir les commandes</button>
     </template>
@@ -215,7 +215,7 @@ async function share() {
         <ul class="mt-2 space-y-1.5 text-sm">
           <li v-for="r in recent" :key="r.id">
             <b>{{ r.customer_name || r.customer_phone || 'Client' }}</b> · {{ r.code }}
-            <RouterLink v-if="r.order" :to="`/gestion/commandes/${r.order.id}`" class="text-emerald-700 underline">{{ r.order.reference }}</RouterLink>
+            <RouterLink v-if="r.order" :to="`/gestion/commandes/${r.order.id}`" class="link-ink">{{ r.order.reference }}</RouterLink>
             <span v-else-if="r.status === 'waiting'" class="text-slate-500">(liste d'attente)</span>
             <span v-else class="text-slate-500">(quartier attendu)</span>
           </li>

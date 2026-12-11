@@ -71,7 +71,7 @@ function later(order, hours) {
     <article v-for="o in orders" :key="o.id" class="card space-y-3 p-4" :class="{ 'border-amber-400': due(o), 'opacity-60': busy === o.id }">
       <div class="flex flex-wrap items-start gap-2">
         <div class="min-w-0 flex-1">
-          <RouterLink :to="`/gestion/commandes/${o.id}`" class="font-semibold hover:text-emerald-700">{{ o.reference }} · {{ o.customer_name || 'Sans nom' }}</RouterLink>
+          <RouterLink :to="`/gestion/commandes/${o.id}`" class="font-semibold hover:text-slate-900">{{ o.reference }} · {{ o.customer_name || 'Sans nom' }}</RouterLink>
           <p class="text-sm text-slate-500">{{ o.customer_phone_display }} · {{ o.shipping_place_label || (o.delivery_method === 'pickup' ? 'Retrait' : 'Adresse à préciser') }} · {{ o.source_label }}</p>
         </div>
         <span class="text-lg font-semibold">{{ money(o.total) }}</span>

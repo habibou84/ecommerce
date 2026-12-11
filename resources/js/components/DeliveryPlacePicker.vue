@@ -141,8 +141,8 @@ async function add() {
           <p v-if="g.title" class="flex items-center justify-between px-4 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-slate-500">
             <span>{{ g.title }}</span><span v-if="g.fee !== null && g.fee !== undefined">{{ money(g.fee) }}</span>
           </p>
-          <button v-for="p in g.places" :key="p.id" type="button" class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-emerald-50" :class="{ 'bg-emerald-50': modelValue?.id === p.id }" @mousedown.prevent="choose(p)">
-            <Icon name="pin" :size="18" :class="modelValue?.id === p.id ? 'text-emerald-700' : 'text-slate-400'" />
+          <button v-for="p in g.places" :key="p.id" type="button" class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50" :class="{ 'bg-slate-100': modelValue?.id === p.id }" @mousedown.prevent="choose(p)">
+            <Icon name="pin" :size="18" :class="modelValue?.id === p.id ? 'text-slate-900' : 'text-slate-400'" />
             <span class="min-w-0 flex-1">{{ parts(p.label)[0] }}<strong>{{ parts(p.label)[1] }}</strong>{{ parts(p.label)[2] }}<span v-if="p.type === 'commune'" class="ml-1 text-xs text-slate-500">commune</span></span>
             <span v-if="p.fee !== null && p.fee !== undefined" class="text-sm text-slate-500 tabular-nums">{{ money(p.fee) }}</span>
           </button>
@@ -164,9 +164,9 @@ async function add() {
       </template>
       <p v-if="carrierId" class="border-t border-slate-100 px-4 py-2.5 text-sm text-slate-500">
         Quartier absent ? {{ carrierName }} ne le dessert pas :
-        <button type="button" class="font-medium text-emerald-700 hover:underline" @mousedown.prevent="open = false; emit('change-deliverer')">choisir un autre livreur</button>
+        <button type="button" class="link-ink" @mousedown.prevent="open = false; emit('change-deliverer')">choisir un autre livreur</button>
       </p>
-      <button v-else-if="search.trim().length >= 2" type="button" class="w-full border-t border-slate-100 px-4 py-2.5 text-left text-sm text-emerald-700 hover:bg-emerald-50" @mousedown.prevent="startAdding">Quartier introuvable ? Signaler « {{ search }} »</button>
+      <button v-else-if="search.trim().length >= 2" type="button" class="w-full border-t border-slate-100 px-4 py-2.5 text-left text-sm text-slate-900 hover:bg-slate-50" @mousedown.prevent="startAdding">Quartier introuvable ? Signaler « {{ search }} »</button>
     </div>
     <div v-if="adding" class="mt-2 flex flex-wrap gap-2 rounded-lg bg-slate-50 p-2">
       <input v-model="newPlace.name" class="input min-w-0 flex-1" placeholder="Nom du quartier" />

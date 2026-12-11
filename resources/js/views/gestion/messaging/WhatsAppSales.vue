@@ -63,7 +63,7 @@ const codes = computed(() => data.value?.codes)
   <div v-if="data" class="space-y-4 pb-24 sm:pb-0">
     <div>
       <p class="explain">Les commandes prises dans WhatsApp s'enregistrent seules.</p>
-      <p class="explain-detail">Chaque commande confirmée compte 1 commande de votre <RouterLink to="/gestion/mon-offre?onglet=solde" class="font-semibold text-emerald-700 underline">solde</RouterLink>.</p>
+      <p class="explain-detail">Chaque commande confirmée compte 1 commande de votre <RouterLink to="/gestion/mon-offre?onglet=solde" class="link-ink">solde</RouterLink>.</p>
     </div>
     <Alert v-if="error">{{ error }}</Alert>
 
@@ -80,8 +80,8 @@ const codes = computed(() => data.value?.codes)
       </div>
     </section>
     <p v-else-if="data.delivery" class="flex flex-wrap items-center gap-x-2 text-sm text-slate-700">
-      <Icon name="truck" :size="16" class="text-emerald-700" />Frais envoyés aux clients : {{ ratesLine }}.
-      <RouterLink to="/gestion/livraisons/tarifs" class="font-semibold text-emerald-700 underline">Modifier</RouterLink>
+      <Icon name="truck" :size="16" class="text-slate-900" />Frais envoyés aux clients : {{ ratesLine }}.
+      <RouterLink to="/gestion/livraisons/tarifs" class="link-ink">Modifier</RouterLink>
     </p>
 
     <div class="grid gap-4 lg:grid-cols-2">
@@ -151,7 +151,7 @@ const codes = computed(() => data.value?.codes)
         </div>
 
         <details class="text-sm">
-          <summary class="cursor-pointer font-semibold text-emerald-700">Plus de détails</summary>
+          <summary class="cursor-pointer link-ink">Plus de détails</summary>
           <ul class="mt-2 list-disc space-y-1.5 pl-5 text-slate-600">
             <li><b>Depuis l'application :</b> dans Conversations, touchez « Envoyer le récap » (le client ne voit pas le mot), puis « Confirmer la commande » s'il dit oui par écrit. Écrire « récap » ou « confirmé » marche aussi.</li>
             <li><b>Le client commande plusieurs articles :</b> écrivez « récap » une fois qu'il a tout donné. S'il en ajoute un après, écrivez « récap » à nouveau : la même commande est mise à jour.</li>

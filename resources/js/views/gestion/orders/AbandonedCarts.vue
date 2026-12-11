@@ -27,7 +27,7 @@ async function remind(cart) {
 
 <template>
   <div class="space-y-4">
-    <RouterLink to="/gestion/commandes" class="back-link text-sm text-slate-500 hover:text-emerald-700">← Commandes</RouterLink>
+    <RouterLink to="/gestion/commandes" class="back-link text-sm text-slate-500 hover:text-slate-900">← Commandes</RouterLink>
     <div>
       <p class="explain">Clients partis sans commander, avec des articles au panier.</p>
       <p class="explain-detail">7 derniers jours. Avec la relance WhatsApp activée, ils reçoivent un message une heure après.</p>

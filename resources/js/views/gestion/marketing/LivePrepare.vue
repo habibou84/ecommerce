@@ -269,23 +269,23 @@ const bubble = (n) => ['grid h-10 w-10 shrink-0 place-items-center rounded-full 
         </section>
         <template v-if="!preparing">
           <p class="px-0.5 pt-1 font-display text-base font-extrabold">Ou préparer un live</p>
-          <button type="button" class="flex w-full items-center gap-3 rounded-2xl border-2 border-emerald-200 bg-white p-3 text-left" @click="preparing = true">
+          <button type="button" class="flex w-full items-center gap-3 rounded-2xl border-2 border-slate-200 bg-white p-3 text-left" @click="preparing = true">
             <ColorIcon name="live" :size="34" />
             <span class="min-w-0 flex-1"><b class="block font-display text-base font-extrabold">Préparer un live</b><span class="explain-detail">Ferme les commandes avec codes</span></span>
-            <span class="text-sm font-extrabold text-emerald-700">Commencer ▸</span>
+            <span class="text-sm font-extrabold text-slate-900">Commencer ▸</span>
           </button>
         </template>
       </template>
 
       <!-- Commandes avec codes sans live : rangées dans WhatsApp › Assistant des ventes -->
       <RouterLink v-else-if="platformOn(auth, 'whatsapp_codes')" to="/gestion/whatsapp/ventes" class="flex items-center gap-2 px-0.5 text-sm font-semibold text-slate-600">
-        <ColorIcon name="whatsapp" :size="20" :tile="false" /><span class="min-w-0 flex-1">Sans live, avec les codes A1, A2… : WhatsApp › Assistant des ventes</span><span class="font-extrabold text-emerald-700">▸</span>
+        <ColorIcon name="whatsapp" :size="20" :tile="false" /><span class="min-w-0 flex-1">Sans live, avec les codes A1, A2… : WhatsApp › Assistant des ventes</span><span class="font-extrabold text-slate-900">▸</span>
       </RouterLink>
 
       <template v-if="showSteps">
       <div class="flex items-center gap-3 rounded-[18px] border border-slate-200 bg-white p-3.5">
         <span class="min-w-0 flex-1"><b class="block font-display text-lg font-extrabold leading-tight">Votre live en 5 étapes</b><span class="text-sm text-slate-600">Jibiat Marchand enregistre les commandes.</span></span>
-        <button type="button" class="shrink-0 rounded-full bg-emerald-50 px-3 py-2 text-sm font-extrabold text-emerald-700" aria-label="Voir la vidéo (1 min 30)" @click="video = true"><span aria-hidden="true">▶ 1 min 30</span></button>
+        <button type="button" class="shrink-0 rounded-full bg-slate-100 px-3 py-2 text-sm font-extrabold text-slate-900" aria-label="Voir la vidéo (1 min 30)" @click="video = true"><span aria-hidden="true">▶ 1 min 30</span></button>
       </div>
 
       <!-- 1 · WhatsApp -->
@@ -362,10 +362,10 @@ const bubble = (n) => ['grid h-10 w-10 shrink-0 place-items-center rounded-full 
           <b class="block font-display text-base font-extrabold tabular-nums">{{ billing.month_until ? 'Illimité' : `${billing.orders} commandes` }} · ✨ {{ billing.ai }} IA</b>
           <span class="text-sm text-slate-500">1 commande {{ whatsappOpen ? 'avec code' : 'du live' }} = 1 du solde</span>
         </RouterLink>
-        <button type="button" class="shrink-0 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-extrabold text-emerald-700" @click="openRecharge()">Recharger</button>
+        <button type="button" class="shrink-0 rounded-xl bg-slate-100 px-3 py-2 text-sm font-extrabold text-slate-900" @click="openRecharge()">Recharger</button>
       </div>
 
-      <RouterLink to="/gestion/live/passes" class="block pt-2 text-center text-sm font-semibold text-emerald-700">Voir les lives passés ▸</RouterLink>
+      <RouterLink to="/gestion/live/passes" class="block pt-2 text-center text-sm link-ink">Voir les lives passés ▸</RouterLink>
     </template>
 
     <!-- Étape 2 : prix de livraison -->

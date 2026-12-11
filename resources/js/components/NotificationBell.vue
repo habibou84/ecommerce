@@ -54,11 +54,11 @@ async function readAll() {
     <div v-if="open" class="fixed inset-x-3 top-16 z-40 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">
       <div class="flex items-center justify-between border-b border-slate-100 px-4 py-2">
         <span class="font-semibold">Notifications</span>
-        <button v-if="unread" class="text-xs text-emerald-700 hover:underline" @click="readAll">Tout marquer comme lu</button>
+        <button v-if="unread" class="text-xs link-ink" @click="readAll">Tout marquer comme lu</button>
       </div>
       <ul class="max-h-96 divide-y divide-slate-100 overflow-y-auto">
         <li v-for="n in items" :key="n.id">
-          <button class="w-full px-4 py-3 text-left text-sm hover:bg-slate-50" :class="{ 'bg-emerald-50/60': !n.read }" @click="go(n)">
+          <button class="w-full px-4 py-3 text-left text-sm hover:bg-slate-50" :class="{ 'bg-slate-100': !n.read }" @click="go(n)">
             <span class="block font-medium">{{ n.title }}</span>
             <span class="block text-slate-600">{{ n.body }}</span>
             <span class="block text-xs text-slate-400">{{ formatDateTime(n.created_at) }}</span>

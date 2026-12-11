@@ -82,8 +82,8 @@ async function saveHome() {
     </div>
 
     <!-- Question du guide de démarrage -->
-    <section v-if="start && rates" class="card space-y-4 border-emerald-300 p-5">
-      <p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Livraison</p>
+    <section v-if="start && rates" class="card space-y-4 border-slate-200 p-5">
+      <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Livraison</p>
       <h2 class="text-2xl font-extrabold leading-tight">Combien faites-vous payer la livraison dans {{ rates.home?.name }} ?</h2>
       <p class="explain-detail">Votre prix habituel. Vous l'ajusterez commune par commune au fil des commandes.</p>
       <div class="flex items-center justify-center gap-2 rounded-2xl border-2 border-emerald-600 bg-white p-4">
@@ -104,7 +104,7 @@ async function saveHome() {
 
       <!-- Ville de la boutique -->
       <section class="card space-y-2 p-4 text-sm">
-        <button type="button" class="font-medium text-emerald-700 underline" @click="homeOpen = !homeOpen">Ma boutique n'est pas à {{ rates.home?.name }}</button>
+        <button type="button" class="link-ink" @click="homeOpen = !homeOpen">Ma boutique n'est pas à {{ rates.home?.name }}</button>
         <div v-if="homeOpen" class="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3">
           <span>Ville de la boutique :</span>
           <select v-model="homeChoice" class="input w-auto">
@@ -117,7 +117,7 @@ async function saveHome() {
 
       <p class="text-center text-sm text-slate-500">
         Besoin de regrouper plusieurs lieux sous un même prix, ou d'un délai par zone ?
-        <RouterLink to="/gestion/livraisons/zones" class="font-medium text-emerald-700 underline">Zones avancées</RouterLink>
+        <RouterLink to="/gestion/livraisons/zones" class="link-ink">Zones avancées</RouterLink>
       </p>
     </template>
   </div>

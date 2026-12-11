@@ -86,7 +86,7 @@ const badge = (tab) => (tab.to === '/livreur' ? offline.offers : 0)
 
 <template>
   <div class="mx-auto flex min-h-screen max-w-lg flex-col bg-slate-50" :class="{ 'courier-night': prefs.night }">
-    <header class="sticky top-0 z-20 flex items-center gap-3 bg-emerald-700 px-4 py-3 text-white">
+    <header class="sticky top-0 z-20 flex items-center gap-3 bg-slate-900 px-4 py-3 text-white">
       <div class="min-w-0 flex-1">
         <!-- Plusieurs boutiques (même de commerçants différents) : son espace livreur les réunit -->
         <p class="truncate font-semibold">{{ me?.stores?.length > 1 ? 'Mon espace livreur' : auth.store?.name }}</p>
@@ -120,7 +120,7 @@ const badge = (tab) => (tab.to === '/livreur' ? offline.offers : 0)
     <!-- Menu du bas : la sortie du compte est dans « Mon compte », jamais à portée d'un appui par erreur -->
     <nav class="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-lg border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
       <RouterLink v-for="tab in TABS" :key="tab.to" :to="tab.to" class="flex flex-1 flex-col items-center gap-0.5 py-2 text-xs"
-                  :class="tab.active($route.path) ? 'font-semibold text-emerald-700' : 'text-slate-500'">
+                  :class="tab.active($route.path) ? 'font-semibold text-slate-900' : 'text-slate-500'">
         <span class="relative text-xl leading-none">{{ tab.icon }}
           <span v-if="badge(tab)" class="absolute -top-1.5 -right-3 min-w-5 rounded-full bg-red-600 px-1 text-pastille font-bold leading-5 text-white">{{ badge(tab) }}</span>
           <span v-else-if="tab.to === '/livreur/caisse' && cashAlert" class="absolute -top-1 -right-1.5 h-3 w-3 rounded-full bg-amber-500 ring-2 ring-white" />

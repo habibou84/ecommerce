@@ -100,7 +100,7 @@ async function remit() {
             <span class="block text-slate-500">
               {{ formatDateTime(d.created_at) }}<template v-if="d.reference"> · réf. <strong>{{ d.reference }}</strong></template> · il avait {{ money(d.held) }} à verser
               <template v-if="d.note"> · « {{ d.note }} »</template>
-              <a v-if="d.proof_url" :href="d.proof_url" target="_blank" class="text-emerald-700 hover:underline"> · voir le reçu</a>
+              <a v-if="d.proof_url" :href="d.proof_url" target="_blank" class="link-ink"> · voir le reçu</a>
             </span>
           </span>
           <button class="btn-brand px-3 py-1.5" @click="decide(d, 'confirm')">Confirmer</button>

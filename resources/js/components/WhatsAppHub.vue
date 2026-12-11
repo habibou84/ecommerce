@@ -45,7 +45,7 @@ const tiles = computed(() => [
 
     <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
       <RouterLink v-for="t in tiles" :key="t.to" :to="t.to" class="flex min-h-[112px] flex-col gap-1.5 rounded-[20px] p-3.5 transition active:scale-[.98]"
-                  :class="t.main ? 'bg-brand-grad text-white' : 'card hover:border-emerald-200'">
+                  :class="t.main ? 'bg-brand-grad text-white' : 'card hover:border-slate-400'">
         <ColorIcon :name="t.icon" :size="40" :tile="!t.main" :class="t.main ? 'rounded-xl bg-white/90 p-1' : ''" />
         <b class="font-display text-base font-extrabold leading-tight">{{ t.label }}</b>
         <span class="-mt-1 text-sm" :class="t.main ? 'text-emerald-50' : 'text-slate-500'">{{ t.hint }}</span>

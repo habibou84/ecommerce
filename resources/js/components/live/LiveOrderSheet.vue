@@ -84,7 +84,7 @@ const proof = computed(() => order.value?.upfront?.payment_proof_at && order.val
             <a v-if="phone" :href="`tel:${phone}`" class="rounded-xl bg-slate-100 py-2.5 text-center text-sm font-black">📞 Appeler</a>
             <a v-if="waLink" :href="waLink" target="_blank" rel="noopener" class="rounded-xl bg-whatsapp py-2.5 text-center text-sm font-black text-white">WhatsApp</a>
           </div>
-          <RouterLink :to="`/gestion/commandes/${order.id}`" class="mt-3 block text-center text-sm font-extrabold text-emerald-700 underline">Ouvrir la commande complète ›</RouterLink>
+          <RouterLink :to="`/gestion/commandes/${order.id}`" class="mt-3 block text-center text-sm font-extrabold link-ink">Ouvrir la commande complète ›</RouterLink>
         </template>
       </template>
 

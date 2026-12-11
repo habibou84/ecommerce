@@ -90,7 +90,7 @@ function reset(feature) {
           </div>
           <template v-if="f.source !== 'switch'">
             <button v-if="f.source === 'offered' || f.source === 'cut'" type="button" class="btn-ghost" :disabled="busy" @click="reset(f)">{{ f.tier === 'grant' ? 'Retirer l\'autorisation' : 'Revenir à la règle générale' }}</button>
-            <button v-if="f.source !== 'offered'" type="button" class="btn-ghost text-emerald-700" :disabled="busy" @click="open(f, 'on')">{{ f.tier === 'grant' ? 'Autoriser' : 'Offrir' }}</button>
+            <button v-if="f.source !== 'offered'" type="button" class="btn-ghost text-slate-900" :disabled="busy" @click="open(f, 'on')">{{ f.tier === 'grant' ? 'Autoriser' : 'Offrir' }}</button>
             <button v-if="f.source !== 'cut' && f.tier !== 'grant'" type="button" class="btn-ghost text-red-600" :disabled="busy" @click="open(f, 'off')">Couper</button>
           </template>
         </li>

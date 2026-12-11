@@ -93,7 +93,7 @@ const copy = (t) => navigator.clipboard?.writeText(t)
               <tr v-for="r in d.records" :key="r.type + r.value">
                 <td class="py-1.5 pr-3 font-mono">{{ r.type }}</td>
                 <td class="pr-3 font-mono text-xs">{{ r.name }}</td>
-                <td class="pr-3 font-mono text-xs"><button type="button" class="text-left hover:text-emerald-700" title="Copier" @click="copy(r.value)">{{ r.value }} ⧉</button></td>
+                <td class="pr-3 font-mono text-xs"><button type="button" class="text-left hover:text-slate-900" title="Copier" @click="copy(r.value)">{{ r.value }} ⧉</button></td>
                 <td class="text-slate-500">{{ r.purpose }}</td>
               </tr>
             </tbody>

@@ -71,10 +71,10 @@ async function save(key, url, body) {
           <span class="block text-sm text-slate-600">{{ s.hint }}</span>
           <span v-if="s.key === 'meta' && s.key === current" class="mt-2 flex flex-wrap items-center gap-3">
             <RouterLink to="/gestion/marketing/suivi" class="btn-brand">Brancher avec Facebook</RouterLink>
-            <button type="button" class="text-sm font-medium text-emerald-700 underline" @click="copy">{{ copied ? 'Lien copié ✓' : 'Copier le lien du catalogue' }}</button>
+            <button type="button" class="text-sm link-ink" @click="copy">{{ copied ? 'Lien copié ✓' : 'Copier le lien du catalogue' }}</button>
           </span>
           <span v-else-if="s.key === 'linked' && s.key === current" class="mt-1 block text-sm text-slate-600">
-            <a href="https://business.facebook.com/wa/manage/" target="_blank" rel="noopener" class="font-semibold text-emerald-700 underline">Ouvrir le gestionnaire WhatsApp</a>
+            <a href="https://business.facebook.com/wa/manage/" target="_blank" rel="noopener" class="link-ink">Ouvrir le gestionnaire WhatsApp</a>
             · puis revenez ici : l'étape se coche toute seule.
           </span>
           <span v-else-if="s.key === 'visible' && number?.catalog" class="mt-2 block">

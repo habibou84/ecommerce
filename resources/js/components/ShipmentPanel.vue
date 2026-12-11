@@ -301,7 +301,7 @@ async function whatsapp(s) {
       </div>
       <p v-if="s.tracking_code" class="text-slate-600">
         N° {{ s.tracking_code }}
-        <a v-if="s.tracking_url" :href="s.tracking_url" target="_blank" rel="noopener" class="ml-1 text-emerald-700 underline">suivi</a>
+        <a v-if="s.tracking_url" :href="s.tracking_url" target="_blank" rel="noopener" class="ml-1 link-ink">suivi</a>
         <span v-if="s.delivery_code"> · code client <strong>{{ s.delivery_code }}</strong></span>
       </p>
       <p class="text-slate-600">
@@ -334,7 +334,7 @@ async function whatsapp(s) {
       <!-- Annulée ou refusée : par qui et pourquoi (entreprise de livraison) -->
       <p v-if="s.cancellation_text" class="rounded bg-red-50 p-2 text-red-900">{{ s.cancellation_text }}</p>
       <p v-if="s.failure_reason && !s.cancellation_text" class="rounded bg-amber-50 p-2 text-amber-900">{{ s.failure_reason }}<template v-if="s.attempts_count"> ({{ s.attempts_count }} tentative{{ s.attempts_count > 1 ? 's' : '' }})</template></p>
-      <a v-if="s.proof_photo_url" :href="s.proof_photo_url" target="_blank" rel="noopener" class="text-emerald-700 underline">Photo de livraison</a>
+      <a v-if="s.proof_photo_url" :href="s.proof_photo_url" target="_blank" rel="noopener" class="link-ink">Photo de livraison</a>
       <!-- Étiquette de l'entreprise de livraison, à coller sur le colis avant le ramassage -->
       <a v-if="s.label_url && !s.is_final" :href="s.label_url" target="_blank" rel="noopener" class="btn-secondary inline-flex w-fit px-3 py-1.5">🏷️ Imprimer l'étiquette{{ s.carrier?.name ? ` de ${s.carrier.name}` : '' }}</a>
       <!-- Notes du livreur chez l'entreprise de livraison -->
@@ -349,7 +349,7 @@ async function whatsapp(s) {
           <span class="text-slate-400">({{ SOURCE_LABELS[e.source] ?? e.source }})</span><template v-if="e.note"> — {{ e.note }}</template>
         </li>
       </ol>
-      <p v-if="s.courier" class="text-slate-600">Livreur : <strong>{{ s.courier.name }}</strong> · <a :href="`tel:${s.courier.phone}`" class="text-emerald-700 underline">appeler</a></p>
+      <p v-if="s.courier" class="text-slate-600">Livreur : <strong>{{ s.courier.name }}</strong> · <a :href="`tel:${s.courier.phone}`" class="link-ink">appeler</a></p>
       <CourierWhatsAppButton v-if="s.courier && !s.is_final && auth.can('couriers.manage')" :courier-id="s.courier.id" small />
       <p v-if="s.courier && !s.is_final" class="text-sm font-semibold" :class="s.courier.accepted_at ? 'text-emerald-700' : 'text-amber-700'">
         <template v-if="s.courier.accepted_at">✓ Mission acceptée à {{ new Date(s.courier.accepted_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }}</template>
@@ -386,7 +386,7 @@ async function whatsapp(s) {
           <RouterLink to="/gestion/livraisons/entreprises" class="btn-secondary">Connecter une entreprise de livraison</RouterLink>
         </template>
         <template v-else>
-          <p v-if="suggestion" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900"><Icon name="lightbulb" :size="16" class="mr-1 inline-block align-[-3px]" />Suggestion : <strong>{{ suggestion.name }}</strong> <span class="text-emerald-700">({{ suggestion.reason }})</span></p>
+          <p v-if="suggestion" class="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-900"><Icon name="lightbulb" :size="16" class="mr-1 inline-block align-[-3px]" />Suggestion : <strong>{{ suggestion.name }}</strong> <span class="text-slate-700">({{ suggestion.reason }})</span></p>
           <fieldset v-if="couriers.length" class="space-y-2">
             <legend class="label">Mes livreurs</legend>
             <label v-for="c in couriers" :key="c.id" class="flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm"
@@ -402,7 +402,7 @@ async function whatsapp(s) {
           </fieldset>
           <template v-if="auth.can('couriers.manage')">
             <NewCourierForm v-if="addingCourier" @created="courierCreated" @cancel="addingCourier = false" />
-            <button v-else type="button" class="btn-ghost w-full border border-dashed border-emerald-600 text-emerald-800" @click="addingCourier = true">+ Nouveau livreur</button>
+            <button v-else type="button" class="btn-ghost w-full border border-dashed border-slate-300 text-slate-900" @click="addingCourier = true">+ Nouveau livreur</button>
           </template>
           <fieldset v-if="quotes.length" class="space-y-2">
             <legend class="label">Entreprises de livraison</legend>

@@ -109,14 +109,14 @@ const TONE = { pending: 'bg-amber-100 text-amber-900', confirmed: 'bg-sky-100 te
     <p v-if="!data.open" class="card px-4 py-8 text-center text-sm text-slate-500">Le matériel n'est pas proposé pour le moment. Revenez bientôt !</p>
     <template v-else>
       <div v-if="usedCategories.length > 1" class="flex gap-2 overflow-x-auto pb-1 text-sm">
-        <button type="button" class="shrink-0 rounded-full px-3 py-1.5 font-semibold" :class="!category ? 'bg-emerald-700 text-white' : 'bg-white ring-1 ring-slate-200'" @click="category = ''">Tout</button>
-        <button v-for="[key, label] in usedCategories" :key="key" type="button" class="shrink-0 rounded-full px-3 py-1.5 font-semibold" :class="category === key ? 'bg-emerald-700 text-white' : 'bg-white ring-1 ring-slate-200'" @click="category = key">{{ EMOJI[key] }} {{ label }}</button>
+        <button type="button" class="shrink-0 rounded-full px-3 py-1.5 font-semibold" :class="!category ? 'chip-on' : 'bg-white ring-1 ring-slate-200'" @click="category = ''">Tout</button>
+        <button v-for="[key, label] in usedCategories" :key="key" type="button" class="shrink-0 rounded-full px-3 py-1.5 font-semibold" :class="category === key ? 'chip-on' : 'bg-white ring-1 ring-slate-200'" @click="category = key">{{ EMOJI[key] }} {{ label }}</button>
       </div>
 
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <article v-for="p in products" :key="p.id" class="card flex flex-col overflow-hidden">
           <img v-if="p.image" :src="p.image" :alt="p.name" class="aspect-[4/3] w-full bg-slate-50 object-cover" loading="lazy" />
-          <div v-else class="grid aspect-[4/3] w-full place-items-center bg-emerald-50 text-6xl">{{ EMOJI[p.category] ?? '📦' }}</div>
+          <div v-else class="grid aspect-[4/3] w-full place-items-center bg-slate-100 text-6xl">{{ EMOJI[p.category] ?? '📦' }}</div>
           <div class="flex flex-1 flex-col gap-1 p-4">
             <p class="text-xs font-semibold text-slate-500">{{ p.category_label }}</p>
             <h3 class="font-bold leading-tight">{{ p.name }}</h3>

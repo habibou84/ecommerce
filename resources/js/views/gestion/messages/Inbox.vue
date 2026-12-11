@@ -492,7 +492,7 @@ function hideInstallTip() {
     <WhatsAppLink v-if="showLink && offerLink" compact @linked="onLinked" />
     <Alert v-if="justLinked" tone="success">WhatsApp relié : les messages de vos clients arrivent maintenant ici.</Alert>
     <!-- Aucun WhatsApp : la connexion se fait avec Facebook dans WhatsApp › Accueil -->
-    <div v-if="!metaBlock && listLoaded && !connected && canManage" class="flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 sm:flex-row sm:items-center" :class="id ? 'hidden lg:flex' : 'flex'">
+    <div v-if="!metaBlock && listLoaded && !connected && canManage" class="flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 sm:flex-row sm:items-center" :class="id ? 'hidden lg:flex' : 'flex'">
       <span class="flex min-w-0 flex-1 items-start gap-2"><Icon name="messages" :size="20" class="mt-0.5 shrink-0" />Recevez ici les messages WhatsApp de vos clients : connectez votre numéro avec Facebook.</span>
       <RouterLink to="/gestion/whatsapp" class="btn-brand px-3 py-1.5 text-sm">Connecter mon WhatsApp</RouterLink>
       <button v-if="offerLink && !showLink" type="button" class="btn-secondary px-3 py-1.5 text-sm" @click="showLink = true">Relier par QR code</button>
@@ -521,7 +521,7 @@ function hideInstallTip() {
               type="button"
               role="radio"
               class="shrink-0 rounded-full px-3 py-1 text-sm font-semibold"
-              :class="filter === f.value ? 'bg-emerald-100 text-emerald-900' : f.value === 'pending' ? 'bg-ocre-50 text-ocre-800 hover:bg-ocre-100' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+              :class="filter === f.value ? 'chip-on' : f.value === 'pending' ? 'bg-ocre-50 text-ocre-800 hover:bg-ocre-100' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
               :aria-checked="filter === f.value"
               @click="filter = f.value"
             >
@@ -534,7 +534,7 @@ function hideInstallTip() {
         <div v-if="listMenu" class="fixed inset-0 z-20" aria-hidden="true" @click="listMenu = false" />
         <div v-if="listMenu" class="absolute right-3 top-14 z-30 w-72 max-w-[calc(100%-1.5rem)] rounded-2xl border border-slate-200 bg-white p-2 text-sm shadow-lg" role="menu">
           <div v-for="n in numbers" :key="n.kind" class="flex items-center gap-2 rounded-xl px-3 py-2">
-            <Icon name="messages" :size="18" class="shrink-0 text-emerald-700" />
+            <Icon name="messages" :size="18" class="shrink-0 text-slate-900" />
             <span class="min-w-0 flex-1"><b class="block truncate">{{ n.phone || 'Numéro en cours d\'activation' }}</b><span class="text-xs text-slate-600">{{ NUMBER_KIND[n.kind] }}</span></span>
             <button v-if="canManage" type="button" class="btn-ghost px-2 py-1 text-sm text-red-600" :disabled="disconnecting === n.kind" @click="disconnectNumber(n)">
               {{ disconnecting === n.kind ? '…' : 'Déconnecter' }}
@@ -561,7 +561,7 @@ function hideInstallTip() {
             :to="`/gestion/messages/${c.id}`"
             :replace="!!id"
             class="flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50"
-            :class="{ 'bg-emerald-50 hover:bg-emerald-50': String(c.id) === id }"
+            :class="{ 'bg-slate-100 hover:bg-slate-100': String(c.id) === id }"
           >
             <span class="relative grid h-12 w-12 shrink-0 place-items-center rounded-full text-base font-bold" :class="avatarTone(c)" aria-hidden="true">
               {{ initials(c) }}
@@ -570,29 +570,29 @@ function hideInstallTip() {
             <span class="min-w-0 flex-1 border-b border-slate-100 pb-2.5 pt-0.5">
               <span class="flex items-baseline gap-2">
                 <span class="min-w-0 flex-1 truncate text-base" :class="c.unread ? 'font-bold' : 'font-semibold'">{{ c.name || c.phone_display }}</span>
-                <span class="shrink-0 text-xs" :class="c.unread ? 'font-semibold text-emerald-700' : 'text-slate-500'">{{ time(c.last_message_at) }}</span>
+                <span class="shrink-0 text-xs" :class="c.unread ? 'font-semibold text-slate-900' : 'text-slate-500'">{{ time(c.last_message_at) }}</span>
               </span>
               <span class="mt-0.5 flex items-center gap-2">
                 <span class="min-w-0 flex-1 truncate text-sm" :class="c.unread ? 'text-slate-900' : 'text-slate-600'"><Icon v-if="drafts[c.id] && String(c.id) !== id" name="file" :size="13" class="mr-0.5 inline-block align-[-2px] text-ocre-600" /><span class="sr-only">{{ channelLabel(c) }} · </span>{{ plain(c.preview) }}</span>
                 <span v-if="c.order" class="shrink-0 rounded-md px-1.5 text-xs font-semibold" :class="orderTone(c.order)" :title="c.order.status_label">{{ c.order.status === 'pending_confirmation' ? 'À confirmer' : c.order.reference }}</span>
-                <span v-if="c.unread" class="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-emerald-700 px-1.5 text-xs font-bold text-white" :aria-label="`${c.unread} non lu${c.unread > 1 ? 's' : ''}`">{{ c.unread }}</span>
+                <span v-if="c.unread" class="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-ocre-700 px-1.5 text-xs font-bold text-white" :aria-label="`${c.unread} non lu${c.unread > 1 ? 's' : ''}`">{{ c.unread }}</span>
               </span>
             </span>
           </RouterLink>
-          <button v-if="listPage < listLastPage" type="button" class="w-full p-3 text-sm font-medium text-emerald-700 hover:bg-slate-50" @click="loadList(true)">Voir plus de conversations</button>
+          <button v-if="listPage < listLastPage" type="button" class="w-full p-3 text-sm link-ink hover:bg-slate-50" @click="loadList(true)">Voir plus de conversations</button>
         </div>
         <!-- Une fois : proposer l'icône Messages sur l'écran d'accueil -->
-        <div v-if="listLoaded && canOfferInstall && !installTipHidden" class="flex items-center gap-3 border-t border-slate-100 bg-emerald-50 px-3 py-2.5">
-          <Icon name="install" :size="20" class="shrink-0 text-emerald-700" />
-          <span class="min-w-0 flex-1 text-sm text-emerald-900"><b class="block">Messages d'un geste</b>Ajoutez son icône sur l'écran d'accueil.</span>
+        <div v-if="listLoaded && canOfferInstall && !installTipHidden" class="flex items-center gap-3 border-t border-slate-100 bg-slate-100 px-3 py-2.5">
+          <Icon name="install" :size="20" class="shrink-0 text-slate-900" />
+          <span class="min-w-0 flex-1 text-sm text-slate-900"><b class="block">Messages d'un geste</b>Ajoutez son icône sur l'écran d'accueil.</span>
           <button type="button" class="btn-brand px-3 py-1.5 text-sm" @click="addToHomeScreen">Ajouter</button>
-          <button type="button" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-emerald-800" aria-label="Ne plus proposer" @click="hideInstallTip"><Icon name="close" :size="16" /></button>
+          <button type="button" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-900" aria-label="Ne plus proposer" @click="hideInstallTip"><Icon name="close" :size="16" /></button>
         </div>
       </aside>
 
       <!-- Discussion : plein écran sur téléphone, un seul en-tête -->
       <section v-if="current" class="fixed inset-0 z-50 flex min-h-0 min-w-0 flex-col bg-slate-100 lg:relative lg:inset-auto lg:z-auto">
-        <header class="flex shrink-0 items-center gap-1 bg-emerald-800 px-1.5 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-white lg:px-3">
+        <header class="flex shrink-0 items-center gap-1 bg-slate-900 px-1.5 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-white lg:px-3">
           <button type="button" class="grid h-10 w-9 shrink-0 place-items-center rounded-full hover:bg-white/10 lg:hidden" aria-label="Retour aux conversations" @click="backToList"><Icon name="back" :size="22" /></button>
           <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold" :class="avatarTone(current)" aria-hidden="true">{{ initials(current) }}</span>
           <div class="ml-1.5 min-w-0 flex-1 leading-tight">
@@ -628,7 +628,7 @@ function hideInstallTip() {
           </RouterLink>
           <button v-if="pendingRecap" type="button" class="shrink-0 rounded-full bg-emerald-700 px-3 py-1 text-sm font-semibold text-white hover:bg-emerald-800" :disabled="!!recapBusy" @click="recapAction('confirm')">{{ recapBusy === 'confirm' ? '…' : 'Confirmer' }}</button>
         </div>
-        <p v-if="selecting" class="shrink-0 border-b border-emerald-100 bg-emerald-50 px-4 py-2 text-sm text-emerald-900">Touchez les messages du client qui forment la commande, puis « Créer la commande ».</p>
+        <p v-if="selecting" class="shrink-0 border-b border-slate-200 bg-slate-100 px-4 py-2 text-sm text-slate-700">Touchez les messages du client qui forment la commande, puis « Créer la commande ».</p>
 
         <div ref="thread" class="chat-wall min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-3 sm:px-6" @scroll.passive="onScroll">
           <div v-if="current.has_more" class="text-center">
@@ -681,7 +681,7 @@ function hideInstallTip() {
                 </p>
               </div>
               <!-- Message qui parle d'achat : un petit sac pour en faire une commande -->
-              <RouterLink v-if="row.message.order_hint && canOrder && !selecting" :to="orderLink([row.message.id])" class="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-emerald-700 shadow-sm hover:bg-emerald-50" aria-label="Faire une commande avec ce message" title="Faire une commande avec ce message">
+              <RouterLink v-if="row.message.order_hint && canOrder && !selecting" :to="orderLink([row.message.id])" class="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-900 shadow-sm hover:bg-slate-50" aria-label="Faire une commande avec ce message" title="Faire une commande avec ce message">
                 <Icon name="orders" :size="15" />
               </RouterLink>
             </div>
@@ -709,10 +709,10 @@ function hideInstallTip() {
           <p v-if="suggestionCheck" class="rounded-lg bg-ocre-50 px-3 py-1.5 text-sm text-ocre-900">À vérifier : {{ suggestionCheck }}</p>
           <!-- Suggestions du moment : récap ou confirmation, réponse proposée par l'IA -->
           <div v-if="current.recap || ai.enabled" class="flex gap-1.5 overflow-x-auto">
-            <button v-if="current.recap && !pendingRecap" type="button" class="flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-sm font-semibold text-emerald-800 shadow-sm" :disabled="!!recapBusy" @click="recapAction('send')">
+            <button v-if="current.recap && !pendingRecap" type="button" class="flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-sm font-semibold text-slate-900 shadow-sm" :disabled="!!recapBusy" @click="recapAction('send')">
               <Icon name="receipt" :size="15" />{{ recapBusy === 'send' ? 'Préparation…' : 'Envoyer le récap' }}
             </button>
-            <button v-if="ai.enabled" type="button" class="flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-sm font-semibold text-emerald-800 shadow-sm" :disabled="suggesting || aiExhausted(ai)" @click="suggest">
+            <button v-if="ai.enabled" type="button" class="flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-sm font-semibold text-slate-900 shadow-sm" :disabled="suggesting || aiExhausted(ai)" @click="suggest">
               <Icon name="sparkles" :size="15" />{{ suggesting ? 'Rédaction…' : 'Proposer une réponse' }}
             </button>
           </div>
@@ -779,7 +779,7 @@ function hideInstallTip() {
       </section>
       <section v-else class="hidden place-items-center p-6 text-center lg:grid chat-wall">
         <div class="rounded-2xl bg-white/80 px-6 py-5">
-          <Icon name="messages" :size="36" class="mx-auto text-emerald-700" />
+          <Icon name="messages" :size="36" class="mx-auto text-slate-900" />
           <p class="explain mt-2">Choisissez une conversation.</p>
           <p class="explain-detail mt-1">Les messages arrivent ici dès que vos clients écrivent sur {{ sources }}.</p>
         </div>
@@ -822,12 +822,12 @@ function hideInstallTip() {
         <p class="explain">Ajouter Messages à l'écran d'accueil</p>
         <p class="explain-detail mt-1">L'icône ouvre directement vos conversations.</p>
         <ol v-if="isIos()" class="mt-4 space-y-3 text-base">
-          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-900">1</span><span>Touchez <b>Partager</b> en bas de Safari (le carré avec une flèche vers le haut).</span></li>
-          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-900">2</span><span>Choisissez <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.</span></li>
+          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-bold text-slate-900">1</span><span>Touchez <b>Partager</b> en bas de Safari (le carré avec une flèche vers le haut).</span></li>
+          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-bold text-slate-900">2</span><span>Choisissez <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.</span></li>
         </ol>
         <ol v-else class="mt-4 space-y-3 text-base">
-          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-900">1</span><span>Ouvrez le menu du navigateur <b>⋮</b>.</span></li>
-          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-900">2</span><span>Choisissez <b>Installer l'application</b> ou <b>Ajouter à l'écran d'accueil</b>.</span></li>
+          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-bold text-slate-900">1</span><span>Ouvrez le menu du navigateur <b>⋮</b>.</span></li>
+          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-bold text-slate-900">2</span><span>Choisissez <b>Installer l'application</b> ou <b>Ajouter à l'écran d'accueil</b>.</span></li>
         </ol>
         <button type="button" class="btn-brand mt-5 w-full" @click="installHelp = false; hideInstallTip()">C'est noté</button>
       </div>

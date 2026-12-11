@@ -91,7 +91,7 @@ async function reset(key, title) {
 <template>
   <div class="max-w-2xl space-y-5">
     <div>
-      <RouterLink to="/console/reglages" class="text-sm text-emerald-700 underline">‹ Réglages</RouterLink>
+      <RouterLink to="/console/reglages" class="text-sm link-ink">‹ Réglages</RouterLink>
       <h1 class="text-2xl font-semibold">Liaison avec Jibiat</h1>
       <p class="explain">Chaque secret doit être le même ici et dans la console de Jibiat.</p>
       <p class="explain-detail">Ils sont gardés chiffrés et ne sont jamais réaffichés. Chaque changement est noté dans le Journal.</p>

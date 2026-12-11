@@ -100,7 +100,7 @@ function toggle(key) {
               <select v-if="a.time" v-model="settings.stalled.time" class="input ml-1 inline-block w-auto py-1 text-sm" aria-label="Heure de fin des livraisons" :disabled="!settings.stalled.on" @change="save">
                 <option v-for="t in HOURS" :key="t" :value="t">{{ hourLabel(t) }}</option>
               </select>
-              <template v-if="a.key === 'cutoff'"> Aujourd'hui : {{ hourLabel(settings.cutoff_time) }} (<RouterLink to="/gestion/livraisons/zones" class="text-emerald-700 underline">changer</RouterLink>).</template>
+              <template v-if="a.key === 'cutoff'"> Aujourd'hui : {{ hourLabel(settings.cutoff_time) }} (<RouterLink to="/gestion/livraisons/zones" class="link-ink">changer</RouterLink>).</template>
             </p>
             <p v-if="a.escalate && settings[a.key].on" class="explain-detail mt-0.5">Toujours en attente après trois fois ce délai : le propriétaire est prévenu.</p>
           </div>

@@ -54,7 +54,7 @@ function add(product, variant) {
     </div>
     <ul v-if="results.length && !choosing" class="divide-y divide-slate-100 rounded-lg border border-slate-200">
       <li v-for="p in results" :key="p.id">
-        <button type="button" class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-emerald-50" @click="pick(p)">
+        <button type="button" class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-slate-50" @click="pick(p)">
           <img v-if="p.thumb" :src="p.thumb" alt="" class="h-10 w-10 rounded-lg object-cover" />
           <span v-else class="grid h-10 w-10 place-items-center rounded-lg bg-slate-100 text-slate-400"><Icon name="image" :size="18" /></span>
           <span class="min-w-0 flex-1">
@@ -67,14 +67,14 @@ function add(product, variant) {
         </button>
       </li>
     </ul>
-    <div v-if="choosing" class="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
+    <div v-if="choosing" class="rounded-lg border border-slate-200 bg-slate-50 p-3">
       <p class="mb-2 text-sm font-medium">{{ choosing.title }} : quelle variante ?</p>
       <div class="flex flex-wrap gap-2">
         <button
           v-for="v in choosing.variants"
           :key="v.id"
           type="button"
-          class="rounded-lg border bg-white px-3 py-1.5 text-sm hover:border-emerald-600"
+          class="rounded-lg border bg-white px-3 py-1.5 text-sm hover:border-slate-400"
           :class="choosing.track_inventory && v.available <= 0 ? 'border-slate-200 text-slate-400' : 'border-field'"
           @click="add(choosing, v)"
         >

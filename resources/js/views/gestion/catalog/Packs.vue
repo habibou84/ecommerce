@@ -164,7 +164,7 @@ async function removeOffer() {
       <ul v-else class="divide-y divide-slate-100">
         <li v-for="o in offers" :key="o.id">
           <button class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50" @click="open('choice', o)">
-            <span class="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-emerald-50 text-lg font-extrabold text-emerald-800">{{ o.quantity }}</span>
+            <span class="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-slate-100 text-lg font-extrabold text-slate-900">{{ o.quantity }}</span>
             <span class="min-w-0 flex-1">
               <span class="block font-medium">{{ o.title }}</span>
               <span class="block truncate text-sm text-slate-500">{{ o.quantity }} au choix parmi {{ o.collection ? `« ${o.collection} »` : `${o.products.length} articles` }}</span>
@@ -175,7 +175,7 @@ async function removeOffer() {
       </ul>
     </section>
 
-    <p class="explain-detail">Vente en gros (« 6 pour 30 000 F ») : sur la fiche de l'article, bloc « Prix de gros ». <RouterLink to="/gestion/catalogue" class="font-medium text-emerald-700 underline">Mes produits</RouterLink></p>
+    <p class="explain-detail">Vente en gros (« 6 pour 30 000 F ») : sur la fiche de l'article, bloc « Prix de gros ». <RouterLink to="/gestion/catalogue" class="link-ink">Mes produits</RouterLink></p>
 
     <Modal v-if="editing" :title="editing.id ? editing.title : (editing.kind === 'fixed' ? 'Nouveau pack fixe' : 'Nouveau pack au choix')" wide @close="editing = null">
       <form class="space-y-4" @submit.prevent="save">
@@ -190,7 +190,7 @@ async function removeOffer() {
               <input v-model="search" class="input" placeholder="Ajouter un article : tapez son nom" @input="find" />
               <ul v-if="results.length" class="mt-1 divide-y divide-slate-100 rounded-lg border border-slate-200">
                 <li v-for="p in results" :key="p.id">
-                  <button type="button" class="w-full px-3 py-2 text-left text-sm hover:bg-emerald-50" @click="add(p)">+ {{ p.title }} <span class="text-slate-500">· {{ money(p.price_min ?? 0) }}</span></button>
+                  <button type="button" class="w-full px-3 py-2 text-left text-sm hover:bg-slate-50" @click="add(p)">+ {{ p.title }} <span class="text-slate-500">· {{ money(p.price_min ?? 0) }}</span></button>
                 </li>
               </ul>
               <ul class="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200">
@@ -230,7 +230,7 @@ async function removeOffer() {
               <template v-if="editing.mode === 'products'">
                 <input v-model="search" class="input" placeholder="Ajouter un article : tapez son nom" @input="find" />
                 <ul v-if="results.length" class="divide-y divide-slate-100 rounded-lg border border-slate-200">
-                  <li v-for="p in results" :key="p.id"><button type="button" class="w-full px-3 py-2 text-left text-sm hover:bg-emerald-50" @click="add(p)">+ {{ p.title }}</button></li>
+                  <li v-for="p in results" :key="p.id"><button type="button" class="w-full px-3 py-2 text-left text-sm hover:bg-slate-50" @click="add(p)">+ {{ p.title }}</button></li>
                 </ul>
                 <ul class="divide-y divide-slate-100 rounded-lg border border-slate-200">
                   <li v-for="(p, index) in editing.products" :key="p.id" class="flex items-center gap-2 px-3 py-2 text-sm">
@@ -243,7 +243,7 @@ async function removeOffer() {
               </template>
             </div>
             <label class="flex items-center gap-2 text-sm"><input v-model="editing.is_active" type="checkbox" class="h-4 w-4 accent-emerald-700" /> Actif</label>
-            <p class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Le prix du pack s'applique tout seul dès {{ editing.quantity || 'X' }} articles de la sélection, partout : boutique, commande, live, WhatsApp.</p>
+            <p class="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">Le prix du pack s'applique tout seul dès {{ editing.quantity || 'X' }} articles de la sélection, partout : boutique, commande, live, WhatsApp.</p>
           </template>
         </fieldset>
         <div class="flex items-center gap-2">

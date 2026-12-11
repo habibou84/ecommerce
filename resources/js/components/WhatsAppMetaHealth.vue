@@ -60,7 +60,7 @@ async function refresh() {
     <p v-if="error" class="mt-2 text-sm text-red-700">{{ error }}</p>
     <div class="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500">
       <span>{{ checked }}</span>
-      <button type="button" class="font-semibold text-emerald-700" :disabled="busy" @click="refresh">{{ busy ? 'Vérification…' : 'Actualiser' }}</button>
+      <button type="button" class="link-ink" :disabled="busy" @click="refresh">{{ busy ? 'Vérification…' : 'Actualiser' }}</button>
     </div>
   </section>
 </template>

@@ -96,7 +96,7 @@ function pick(key) {
           :disabled="e.disabled"
           @click="pick(e.key)"
         >
-          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-sm font-bold" :class="e.type === 'courier' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ initials(e.name) }}</span>
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-sm font-bold" :class="e.type === 'courier' ? 'bg-slate-200 text-slate-900' : 'bg-sky-100 text-sky-800'">{{ initials(e.name) }}</span>
           <span class="min-w-0 flex-1">
             <span class="flex flex-wrap items-center gap-2 text-base font-semibold">{{ e.name }}<span v-if="e.partner" class="rounded-full bg-sky-700 px-2 py-0.5 text-xs font-semibold text-white">Votre entreprise</span><span v-if="e.cheapest" class="rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-semibold text-white">Le moins cher</span></span>
             <span class="block text-sm text-slate-500">{{ e.sub }}</span>
@@ -107,9 +107,9 @@ function pick(key) {
 
       <template v-if="auth.can('couriers.manage') && filter !== 'carrier'">
         <NewCourierForm v-if="adding" @created="created" @cancel="adding = false" />
-        <button v-else type="button" class="flex w-full items-center gap-3 rounded-xl border-2 border-dashed border-emerald-600 px-3 py-3 text-left text-emerald-800" @click="adding = true">
-          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-100 text-xl font-bold">+</span>
-          <span><span class="block font-semibold">Nouveau livreur</span><span class="block text-sm text-emerald-700">Nom et numéro : il reçoit ses courses sur WhatsApp</span></span>
+        <button v-else type="button" class="flex w-full items-center gap-3 rounded-xl border-2 border-dashed border-slate-300 px-3 py-3 text-left text-slate-900" @click="adding = true">
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-slate-100 text-xl font-bold">+</span>
+          <span><span class="block font-semibold">Nouveau livreur</span><span class="block text-sm text-slate-700">Nom et numéro : il reçoit ses courses sur WhatsApp</span></span>
         </button>
       </template>
 

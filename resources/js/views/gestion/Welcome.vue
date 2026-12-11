@@ -211,7 +211,7 @@ function share() {
           <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
         </button>
         <span class="text-sm font-bold text-slate-600">Étape {{ step }} sur 3</span>
-        <button type="button" class="h-11 px-3 text-sm font-semibold text-emerald-700" @click="skip">Plus tard</button>
+        <button type="button" class="h-11 px-3 text-sm link-ink" @click="skip">Plus tard</button>
       </div>
       <div class="mx-auto mt-2 grid max-w-md grid-cols-3 gap-1.5">
         <div v-for="n in 3" :key="n" class="h-1.5 rounded-full" :class="n <= step ? 'bg-emerald-600' : 'bg-slate-200'" />
@@ -223,7 +223,7 @@ function share() {
 
       <!-- 0. Accueil -->
       <template v-if="step === 0">
-        <section class="relative overflow-hidden rounded-3xl border border-emerald-100 bg-white pb-4 pl-1.5 pr-4 pt-4">
+        <section class="relative overflow-hidden rounded-3xl border border-slate-200 bg-white pb-4 pl-1.5 pr-4 pt-4">
           <WelcomeArt name="hello-bg" class="absolute inset-0 size-full" />
           <div class="relative flex items-end gap-1">
             <WelcomeArt name="hello" class="h-48 w-36 shrink-0" />
@@ -232,7 +232,7 @@ function share() {
               <p class="mt-1 text-base font-medium text-emerald-800">Votre boutique est créée.</p>
             </div>
           </div>
-          <a v-if="shopUrl" :href="shopUrl" target="_blank" rel="noopener" class="relative ml-2.5 mt-1 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white px-3 py-2 text-sm font-bold text-emerald-800">
+          <a v-if="shopUrl" :href="shopUrl" target="_blank" rel="noopener" class="relative ml-2.5 mt-1 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-900">
             <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>
             {{ shopHost }}
           </a>
@@ -244,7 +244,7 @@ function share() {
         </div>
         <ol class="space-y-2.5">
           <li class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
-            <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+            <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
               <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3z" /><path d="M14 10h4l3 3v3h-7" /><circle cx="7" cy="18" r="2" /><circle cx="17" cy="18" r="2" /></svg>
             </span>
             <span class="flex-1"><b class="block text-base">Vos tarifs de livraison</b><span class="explain-detail">Le bon prix s'ajoute à chaque commande</span></span>
@@ -258,7 +258,7 @@ function share() {
             <span class="text-xs font-bold text-slate-600">2 min</span>
           </li>
           <li class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
-            <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+            <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
               <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.8 7L3 21l2-6A8 8 0 1 1 21 12z" /></svg>
             </span>
             <span class="flex-1"><b class="block text-base">Votre WhatsApp relié à Meta</b><span class="explain-detail">Confirmations et reçus envoyés tout seuls</span></span>
@@ -271,7 +271,7 @@ function share() {
       <template v-else-if="step === 1">
         <WelcomeArt name="delivery" class="block w-full rounded-3xl bg-emerald-50" />
         <div>
-          <p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Tarifs de livraison</p>
+          <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Tarifs de livraison</p>
           <h1 class="mt-1 text-2xl font-extrabold leading-tight">Combien coûte la livraison dans {{ rates?.home?.name ?? 'votre ville' }} ?</h1>
           <p class="explain-detail mt-1">Votre prix habituel. Il s'ajoute tout seul à chaque commande.</p>
         </div>
@@ -340,7 +340,7 @@ function share() {
             <span class="absolute bottom-1.5 left-1.5 rounded-full bg-night/85 px-2.5 py-1 text-xs font-semibold text-white">Changer</span>
           </label>
           <div class="flex-1 space-y-2">
-            <span v-if="drafting" class="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">L'IA regarde la photo…</span>
+            <span v-if="drafting" class="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-900">L'IA regarde la photo…</span>
             <span v-else-if="drafted" class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
               <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /></svg>
               Rempli par l'IA
@@ -370,14 +370,14 @@ function share() {
           </div>
         </div>
         <p class="explain-detail">Tailles et couleurs : ajoutez-les ensuite depuis le catalogue.</p>
-        <p class="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">D'après vos produits, l'application reconnaît votre activité et adapte ses conseils.</p>
+        <p class="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">D'après vos produits, l'application reconnaît votre activité et adapte ses conseils.</p>
       </template>
 
       <!-- 3. WhatsApp relié à Meta -->
       <template v-else-if="step === 3">
         <WelcomeArt name="whatsapp" class="block w-full rounded-3xl bg-emerald-50" />
         <div>
-          <p class="text-xs font-bold uppercase tracking-wide text-emerald-700">WhatsApp</p>
+          <p class="text-xs font-bold uppercase tracking-wide text-slate-500">WhatsApp</p>
           <h1 class="mt-1 text-2xl font-extrabold leading-tight">Reliez votre WhatsApp à Meta</h1>
           <p class="explain-detail mt-1">Vos clients reçoivent tout sans que vous ayez à écrire.</p>
         </div>
@@ -397,7 +397,7 @@ function share() {
           </ul>
           <p class="rounded-xl bg-slate-100 p-3 text-sm text-slate-700"><b class="text-slate-900">Il vous faut</b> votre numéro WhatsApp Business et votre compte Facebook. Choisissez ensuite votre compte, puis votre numéro.</p>
           <button type="button" class="h-13 w-full rounded-2xl bg-[#1877f2] text-base font-bold text-white" :disabled="connecting" @click="connect">{{ connecting ? 'Ouverture de Facebook…' : 'Continuer avec Facebook' }}</button>
-          <RouterLink to="/gestion/whatsapp" class="block text-center text-sm font-semibold text-emerald-700 underline">Pas encore prêt ? Relier par QR code en attendant</RouterLink>
+          <RouterLink to="/gestion/whatsapp" class="block text-center text-sm link-ink">Pas encore prêt ? Relier par QR code en attendant</RouterLink>
         </template>
       </template>
 
@@ -413,12 +413,12 @@ function share() {
             <button type="button" class="flex min-h-15 w-full items-center gap-3 px-4 py-2.5 text-left" @click="step = r.step">
               <span class="size-3 shrink-0 rounded-full" :class="r.done ? 'bg-emerald-600' : 'border-2 border-ocre-600 bg-white'" />
               <span class="flex-1"><span class="block text-xs text-slate-600">{{ r.label }}</span><b class="block text-base">{{ r.value }}</b></span>
-              <span v-if="r.done" class="text-sm font-semibold text-emerald-700">Modifier</span>
+              <span v-if="r.done" class="text-sm link-ink">Modifier</span>
               <span v-else class="rounded-full bg-ocre-50 px-2.5 py-1 text-xs font-bold text-ocre-800">À faire</span>
             </button>
           </li>
         </ul>
-        <div v-if="shopUrl" class="space-y-2.5 rounded-2xl border-2 border-emerald-200 bg-white p-4">
+        <div v-if="shopUrl" class="space-y-2.5 rounded-2xl border-2 border-slate-200 bg-white p-4">
           <span class="block text-sm text-slate-600">Votre boutique</span>
           <b class="block text-base text-night">{{ shopHost }}</b>
           <button type="button" class="btn-brand w-full" @click="share">Partager le lien sur WhatsApp</button>

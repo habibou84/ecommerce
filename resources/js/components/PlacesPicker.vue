@@ -54,9 +54,9 @@ function pick(place) {
   <div class="space-y-2 text-sm">
     <!-- Lieux choisis -->
     <div class="flex flex-wrap gap-1.5">
-      <span v-for="p in modelValue" :key="p.id" class="inline-flex items-center gap-1 rounded-full bg-emerald-100 py-1 pl-3 pr-1 text-emerald-900">
+      <span v-for="p in modelValue" :key="p.id" class="inline-flex items-center gap-1 rounded-full bg-slate-100 py-1 pl-3 pr-1 text-slate-900">
         {{ p.label }}
-        <button type="button" class="grid h-5 w-5 place-items-center rounded-full hover:bg-emerald-200" :aria-label="`Retirer ${p.label}`" @click="toggle(p)">×</button>
+        <button type="button" class="grid h-5 w-5 place-items-center rounded-full hover:bg-slate-200" :aria-label="`Retirer ${p.label}`" @click="toggle(p)">×</button>
       </span>
       <span v-if="!modelValue.length" class="py-1 text-slate-500">{{ emptyLabel }}</span>
     </div>
@@ -64,7 +64,7 @@ function pick(place) {
     <!-- Ville de la boutique et ses communes -->
     <div v-if="home.length" class="flex flex-wrap gap-1.5">
       <button v-for="p in home.filter((h) => !isChosen(h))" :key="p.id" type="button"
-              class="rounded-full border border-slate-200 px-3 py-1 hover:border-emerald-600 hover:text-emerald-700"
+              class="rounded-full border border-slate-200 px-3 py-1 hover:border-slate-400 hover:text-slate-900"
               @click="toggle(p)">+ {{ p.type === 'city' ? `Tout ${p.name}` : p.name }}</button>
     </div>
 
