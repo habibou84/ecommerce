@@ -15,6 +15,9 @@ class CarrierException extends BusinessRuleException
      */
     public bool $uncertain = false;
 
+    /** Champ refusé par le transporteur (première erreur de validation), quand il le dit */
+    public ?string $refusedField = null;
+
     public static function unreachable(string $name): self
     {
         return self::uncertain("{$name} ne répond pas. Réessayez dans quelques instants.");

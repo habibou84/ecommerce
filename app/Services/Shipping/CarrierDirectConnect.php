@@ -279,8 +279,23 @@ class CarrierDirectConnect
      */
     private function send(CarrierRequest $request, string $method, string $suffix, string $body = ''): ?Response
     {
+        return $this->signed($request->url, $method, $suffix, $body);
+    }
+
+    /**
+     * Envoi signé à une entreprise hors d'une demande de connexion (demande de tarifs, contrat 1.24).
+     *
+     * @param  array<string, mixed>  $body
+     */
+    public function signedPost(string $companyUrl, string $suffix, array $body): ?Response
+    {
+        return $this->signed($companyUrl, 'POST', $suffix, json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    }
+
+    private function signed(string $companyUrl, string $method, string $suffix, string $body = ''): ?Response
+    {
         try {
-            $base = Str::beforeLast($this->addresses->apiUrl($request->url), '/v1').'/connect/direct';
+            $base = Str::beforeLast($this->addresses->apiUrl($companyUrl), '/v1').'/connect/direct';
         } catch (BusinessRuleException) {
             return null;
         }

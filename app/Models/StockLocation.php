@@ -5,13 +5,14 @@ namespace App\Models;
 use App\Enums\StockLocationType;
 use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StockLocation extends Model
 {
     use BelongsToStore;
 
-    protected $fillable = ['store_id', 'name', 'type', 'carrier_connection_id', 'remote_hub_id', 'address', 'landmark', 'latitude', 'longitude', 'phone', 'is_pickup_point', 'fulfills_online_orders', 'priority', 'is_active'];
+    protected $fillable = ['store_id', 'name', 'type', 'carrier_connection_id', 'remote_hub_id', 'address', 'landmark', 'latitude', 'longitude', 'phone', 'is_pickup_point', 'fulfills_online_orders', 'priority', 'is_active', 'place_id'];
 
     protected function casts(): array
     {
@@ -23,6 +24,12 @@ class StockLocation extends Model
             'latitude' => 'float',
             'longitude' => 'float',
         ];
+    }
+
+    /** Quartier de l'adresse dans la liste des lieux : point de départ des colis pour les entreprises de livraison */
+    public function place(): BelongsTo
+    {
+        return $this->belongsTo(Place::class);
     }
 
     public function levels(): HasMany

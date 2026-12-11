@@ -19,10 +19,10 @@ use App\Services\Places\DeliveryRates;
 use App\Services\Places\PlaceMatcher;
 use App\Services\Places\Places;
 use App\Services\Shipping\CarrierDirectory;
+use App\Services\Shipping\Departures;
 use App\Services\Shipping\ShipmentDesk;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Jibiat\Socle\Places\Places as CommonPlaces;
 
 /**
  * Saisie d'une commande : qui peut livrer ce quartier (mes livreurs, entreprises de livraison) et à quel prix,
@@ -34,6 +34,8 @@ class DeliveryOptionsController extends Controller
     {
         $data = $request->validate([
             'place_id' => ['nullable', 'integer'],
+            // Point de départ : adresse de ramassage d'où part le colis (par défaut, la première de la boutique)
+            'location_id' => ['nullable', 'integer'],
             'items' => ['sometimes', 'array', 'max:50'],
             'items.*.variant_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['nullable', 'integer', 'min:1', 'max:1000'],
@@ -41,6 +43,8 @@ class DeliveryOptionsController extends Controller
         $store = $this->currentStore();
         $place = isset($data['place_id']) ? Place::visibleTo($store->id)->with('parent.parent')->find($data['place_id']) : null;
         $zone = $places->zoneFor($store, $place);
+        $departures = app(Departures::class);
+        $origin = $departures->location($store, $data['location_id'] ?? null);
 
         // Poids et fragilité du colis (le prix des entreprises de livraison en dépend)
         $lines = collect($data['items'] ?? [])->filter(fn ($i) => ! empty($i['variant_id']));
@@ -74,10 +78,12 @@ class DeliveryOptionsController extends Controller
             'zone' => $q['zone'],
             'fee' => $q['fee'],
             'covered' => $q['error'] === null,
+            // false : l'entreprise ne ramasse pas au point de départ, elle ne peut pas être choisie
+            'pickup_covered' => $q['pickup_covered'] ?? null,
             'error' => $q['error'],
             'earliest_date' => $q['earliest_date'] ?? null,
             'day_message' => $q['day_message'] ?? null,
-        ], $shipments->quotesFor($store->id, $place?->id, $fragile, $grams ? round($grams / 1000, 2) : null));
+        ], $shipments->quotesFor($store->id, $place?->id, $fragile, $grams ? round($grams / 1000, 2) : null, $departures->code($origin)));
         usort($carriers, fn (array $a, array $b) => $b['partner'] <=> $a['partner']);
 
         // Récemment utilisés : les derniers livreurs et entreprises à qui la boutique a confié une course
@@ -105,7 +111,12 @@ class DeliveryOptionsController extends Controller
             'couriers' => $couriers,
             'carriers' => $carriers,
             // Entreprises de l'annuaire pas encore partenaires qui livrent ce lieu : compte ouvert en un clic
-            'directory' => $place !== null && $request->user()->can(Permission::CarriersManage->value) ? $this->directory($store, $place, $fragile, $grams) : [],
+            'directory' => $place !== null && $request->user()->can(Permission::CarriersManage->value) ? $this->directory($store, $place, $fragile, $grams, $departures->guess($store, $origin)) : [],
+            // Point de départ retenu et adresses de ramassage de la boutique
+            'departure' => [
+                'location_id' => $origin->id, 'name' => $origin->name, 'place' => $origin->place?->label(),
+                'needs_place' => $departures->needsPlace($origin), 'options' => $departures->options($store),
+            ],
             'recent' => $recent,
             // Jours de livraison de la boutique : première date possible et jours fermés à griser
             'calendar' => ['earliest' => $calendar->earliest($store), 'days' => $calendar->days($store), 'cutoff' => $calendar->settings($store)['cutoff']],
@@ -128,13 +139,12 @@ class DeliveryOptionsController extends Controller
     /**
      * @return list<array<string, mixed>>
      */
-    private function directory(Store $store, Place $place, bool $fragile, int $grams): array
+    private function directory(Store $store, Place $place, bool $fragile, int $grams, ?string $pickup): array
     {
         $code = $place->commonCode();
         if ($code === null) {
             return [];
         }
-        $pickup = CommonPlaces::inText((string) $store->address)[0]['code'] ?? null;
 
         return app(CarrierDirectory::class)->quotesFor($store, $code, $pickup, $fragile, $grams ? round($grams / 1000, 2) : null);
     }

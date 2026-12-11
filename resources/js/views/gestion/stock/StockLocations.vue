@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import Alert from '../../../components/Alert.vue'
 import Field from '../../../components/Field.vue'
 import Modal from '../../../components/Modal.vue'
+import PlacePicker from '../../../components/PlacePicker.vue'
 import StockTabs from '../../../components/StockTabs.vue'
 import http, { errorMessage, fieldErrors } from '../../../lib/http'
 
@@ -22,7 +23,7 @@ function open(location) {
   error.value = ''
   editing.value = location
     ? { ...location }
-    : { name: '', type: 'warehouse', address: '', landmark: '', latitude: null, longitude: null, phone: '', is_pickup_point: false, fulfills_online_orders: true, priority: locations.value.length, is_active: true }
+    : { name: '', type: 'warehouse', address: '', place: null, landmark: '', latitude: null, longitude: null, phone: '', is_pickup_point: false, fulfills_online_orders: true, priority: locations.value.length, is_active: true }
 }
 
 // Épingle sur la carte : point de départ du livreur
@@ -49,8 +50,9 @@ async function save() {
   busy.value = true
   errors.value = {}
   try {
-    if (editing.value.id) await http.put(`/stock/locations/${editing.value.id}`, editing.value)
-    else await http.post('/stock/locations', editing.value)
+    const body = { ...editing.value, place_id: editing.value.place?.id ?? null }
+    if (editing.value.id) await http.put(`/stock/locations/${editing.value.id}`, body)
+    else await http.post('/stock/locations', body)
     editing.value = null
     await load()
   } catch (e) {
@@ -75,7 +77,7 @@ async function save() {
           <button class="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-slate-50" :class="{ 'opacity-60': !l.is_active }" @click="open(l)">
             <span class="min-w-0 flex-1">
               <span class="block font-medium">{{ l.name }}</span>
-              <span class="block text-slate-500">{{ l.type_label }}{{ l.address ? ` · ${l.address}` : '' }}{{ l.is_pickup_point ? ' · retrait possible' : '' }}</span>
+              <span class="block text-slate-500">{{ l.type_label }}{{ l.place ? ` · ${l.place.label}` : '' }}{{ l.address ? ` · ${l.address}` : '' }}{{ l.is_pickup_point ? ' · retrait possible' : '' }}</span>
             </span>
             <span class="text-right">
               <span class="block font-medium">{{ l.units }} article(s)</span>
@@ -101,6 +103,9 @@ async function save() {
         </Field>
         <Field id="l-address" label="Adresse">
           <input id="l-address" v-model="editing.address" class="input" maxlength="500" />
+        </Field>
+        <Field id="l-place" label="Quartier" hint="Point de départ de vos colis : les entreprises de livraison donnent leurs prix depuis ce quartier.">
+          <PlacePicker id="l-place" v-model="editing.place" />
         </Field>
         <Field id="l-landmark" label="Point de repère">
           <input id="l-landmark" v-model="editing.landmark" class="input" maxlength="200" />
