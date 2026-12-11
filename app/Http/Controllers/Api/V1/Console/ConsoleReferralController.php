@@ -9,7 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Console : parrainage par les entreprises de livraison (part de l'abonnement, durée) et versements.
+ * Console : parrainage par les entreprises de livraison (part de l'abonnement versée ou non, taux, durée) et versements.
  */
 class ConsoleReferralController extends Controller
 {
@@ -23,11 +23,12 @@ class ConsoleReferralController extends Controller
     public function settings(Request $request): JsonResponse
     {
         $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
             'rate' => ['required', 'numeric', 'between:0,0.5'],
             'months' => ['required', 'integer', 'between:1,60'],
         ]);
-        $this->referrals->updateSettings(['rate' => round((float) $data['rate'], 4), 'months' => (int) $data['months']]);
-        $this->log($request, 'referral_settings_updated', $data);
+        $this->referrals->updateSettings(['enabled' => $request->boolean('enabled'), 'rate' => round((float) $data['rate'], 4), 'months' => (int) $data['months']]);
+        $this->log($request, 'referral_settings_updated', ['enabled' => $request->boolean('enabled'), 'rate' => (float) $data['rate'], 'months' => (int) $data['months']]);
 
         return $this->index();
     }

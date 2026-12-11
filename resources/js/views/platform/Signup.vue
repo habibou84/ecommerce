@@ -12,7 +12,8 @@ import { slugify } from '../../lib/format'
 const form = reactive({ store_name: '', slug: '', name: '', phone: '', password: '', partner: null, key: null })
 // Carte à QR code scannée (lien « ?cle= ») : activée à la création de la boutique
 const accessKey = ref(null)
-// Invitation d'une entreprise de livraison de l'annuaire (lien « ?partenaire= ») : un mois d'essai en plus
+// Invitation d'une entreprise de livraison de Jibiat (lien « ?partenaire= ») : un mois d'essai en plus, et
+// l'entreprise est connectée à la boutique dès l'inscription
 const partner = ref(null)
 
 onMounted(async () => {
@@ -115,7 +116,7 @@ function done(data) {
       <p v-if="errors.key" class="text-sm text-red-700">{{ errors.key }}</p>
       <div v-if="partner && !accessKey" class="flex items-center gap-3 rounded-xl bg-slate-100 p-3 text-sm text-slate-900 ring-1 ring-slate-200">
         <img v-if="partner.logo_url" :src="partner.logo_url" alt="" class="h-10 w-10 shrink-0 rounded-lg bg-white object-contain" />
-        <p>Invité par <strong>{{ partner.name }}</strong> : <strong>{{ partner.trial }}</strong> offerts pour bien démarrer.</p>
+        <p>Invité par <strong>{{ partner.name }}</strong> : <strong>{{ partner.trial }}</strong> offerts pour bien démarrer. {{ partner.name }} sera votre entreprise de livraison, déjà connectée à votre boutique.</p>
       </div>
 
       <Field id="store_name" label="Nom de la boutique" :error="errors.store_name">
