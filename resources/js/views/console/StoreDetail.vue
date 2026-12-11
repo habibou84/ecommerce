@@ -88,11 +88,11 @@ async function endSession(id) {
 
 <template>
   <div v-if="store" class="space-y-5">
-    <RouterLink to="/console/boutiques" class="text-sm text-slate-500 hover:text-emerald-700">← Espaces marchands</RouterLink>
+    <RouterLink to="/console/boutiques" class="text-sm text-slate-500 hover:text-slate-900">← Espaces marchands</RouterLink>
     <div class="flex flex-wrap items-center gap-3">
       <h1 class="text-2xl font-semibold">{{ store.name }}</h1>
       <span class="rounded bg-slate-100 px-2 py-0.5 text-sm">{{ store.status_label }}</span>
-      <a :href="store.url" target="_blank" rel="noopener" class="text-sm text-emerald-700 hover:underline">{{ store.url.replace(/^https?:\/\//, '') }} ↗</a>
+      <a :href="store.url" target="_blank" rel="noopener" class="text-sm link-ink">{{ store.url.replace(/^https?:\/\//, '') }} ↗</a>
     </div>
     <Alert v-if="store.suspended_reason" tone="warning">Suspendue : {{ store.suspended_reason }}</Alert>
     <Alert v-if="error && !modal">{{ error }}</Alert>
@@ -111,7 +111,7 @@ async function endSession(id) {
 
     <div class="flex gap-1 overflow-x-auto border-b border-slate-200 text-sm" role="tablist">
       <button v-for="[key, label] in TABS" :key="key" type="button" role="tab" :aria-selected="tab === key"
-              class="whitespace-nowrap border-b-2 px-3 py-2" :class="tab === key ? 'border-emerald-700 font-semibold text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-900'" @click="openTab(key)">{{ label }}</button>
+              class="whitespace-nowrap border-b-2 px-3 py-2" :class="tab === key ? 'border-emerald-700 font-semibold text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-900'" @click="openTab(key)">{{ label }}</button>
     </div>
 
     <div v-if="tab === 'resume'" class="grid gap-5 lg:grid-cols-3">

@@ -138,7 +138,7 @@ async function save() {
         <label class="min-w-0 flex-1 text-sm font-semibold">Valeurs (S, M, L…)<input v-model="o.text" class="input mt-1" placeholder="séparées par des virgules" /></label>
         <button type="button" class="mb-2 px-1 text-red-600" aria-label="Retirer l'option" @click="options.splice(index, 1)">✕</button>
       </div>
-      <button v-if="options.length < 3" type="button" class="text-sm font-semibold text-emerald-700" @click="addOption">＋ Tailles ou couleurs</button>
+      <button v-if="options.length < 3" type="button" class="text-sm link-ink" @click="addOption">＋ Tailles ou couleurs</button>
       <p v-if="activeOptions.length" class="text-xs text-slate-500">{{ combos.length }} variante(s), toutes sous le même code dans le live.</p>
     </div>
 

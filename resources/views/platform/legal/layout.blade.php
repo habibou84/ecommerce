@@ -2,7 +2,7 @@
 
 @section('content')
     <main class="mx-auto max-w-3xl px-4 py-10">
-        <a href="/" class="text-sm text-slate-500 hover:text-emerald-700">← Jibiat Marchand</a>
+        <a href="/" class="text-sm text-slate-500 hover:text-slate-900">← Jibiat Marchand</a>
         <h1 class="mt-4 text-3xl font-bold">@yield('heading')</h1>
         <p class="mt-2 text-sm text-slate-500">Version du {{ \App\Http\Controllers\LegalController::VERSION }}</p>
         {{-- Brouillon : à faire relire par un juriste et compléter (identité de l'éditeur) avant le lancement --}}

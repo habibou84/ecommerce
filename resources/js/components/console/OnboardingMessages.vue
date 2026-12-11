@@ -104,7 +104,7 @@ function reset(key) {
       <button type="button" class="btn-ghost mt-2 px-2" :disabled="busy" @click="installTemplate">{{ busy ? 'Un instant…' : (data.trial_template ? 'Recréer le modèle chez Meta' : 'Créer le modèle chez Meta') }}</button>
     </div>
     <Alert v-if="error">{{ error }}</Alert>
-    <button v-if="!open" type="button" class="text-emerald-700 underline" @click="open = true">Voir et modifier les textes</button>
+    <button v-if="!open" type="button" class="link-ink" @click="open = true">Voir et modifier les textes</button>
     <form v-else class="space-y-4" @submit.prevent="save">
       <p class="explain-detail">Variables remplacées automatiquement : <code>{{ VARIABLES }}</code>. *texte* s'affiche en gras dans WhatsApp.</p>
       <div v-for="s in STEPS" :key="s.key" class="space-y-1">

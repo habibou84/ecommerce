@@ -181,7 +181,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
   <div class="space-y-3">
     <!-- Étapes -->
     <div class="grid grid-cols-4 gap-1" role="list">
-      <button v-for="(label, k) in STEPS" :key="label" type="button" role="listitem" class="grid gap-1 text-left text-xs font-bold" :class="k === step ? 'text-emerald-800' : 'text-slate-500'" :disabled="k > step" @click="step = k">
+      <button v-for="(label, k) in STEPS" :key="label" type="button" role="listitem" class="grid gap-1 text-left text-xs font-bold" :class="k === step ? 'text-slate-900' : 'text-slate-500'" :disabled="k > step" @click="step = k">
         <i class="block h-1.5 rounded-full" :class="k <= step ? 'bg-emerald-700' : 'bg-slate-200'" />{{ label }}
       </button>
     </div>
@@ -228,8 +228,8 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         <template v-else>
           <p class="text-sm font-bold">Quelle partie du catalogue ?</p>
           <div class="flex flex-wrap gap-1.5">
-            <button type="button" class="rounded-full border-2 px-3 py-1.5 text-sm font-bold" :class="collection === null ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'" @click="collection = null">Tout · {{ setup.catalog_products }}</button>
-            <button v-for="c in setup.collections" :key="c.id" type="button" class="rounded-full border-2 px-3 py-1.5 text-sm font-bold" :class="collection === c.id ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'" @click="collection = c.id">{{ c.name }} · {{ c.products }}</button>
+            <button type="button" class="rounded-full border-2 px-3 py-1.5 text-sm font-bold" :class="collection === null ? 'chip-on' : 'border-slate-200'" @click="collection = null">Tout · {{ setup.catalog_products }}</button>
+            <button v-for="c in setup.collections" :key="c.id" type="button" class="rounded-full border-2 px-3 py-1.5 text-sm font-bold" :class="collection === c.id ? 'chip-on' : 'border-slate-200'" @click="collection = c.id">{{ c.name }} · {{ c.products }}</button>
           </div>
           <p v-if="catalogReady" class="text-xs text-emerald-700">✓ Catalogue et pixel reliés. Meta montre à chacun les produits en stock qui lui plaisent.</p>
           <p v-else class="rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900">Branche d'abord le pixel et le catalogue. <button type="button" class="font-bold underline" @click="connectFacebook">Connecter mon Facebook</button></p>
@@ -260,15 +260,15 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         <h3 class="font-display text-base font-extrabold">Qui voit la pub ?</h3>
         <p class="explain-detail">Là où vous livrez. Rien de coché : toute la Côte d'Ivoire.</p>
         <div class="flex flex-wrap gap-1.5">
-          <button v-for="z in setup.zones" :key="z.key" type="button" class="rounded-full border-2 px-3 py-1.5 text-sm font-bold" :class="zones.includes(z.key) ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'" @click="toggleZone(z.key)">{{ z.name }}</button>
+          <button v-for="z in setup.zones" :key="z.key" type="button" class="rounded-full border-2 px-3 py-1.5 text-sm font-bold" :class="zones.includes(z.key) ? 'chip-on' : 'border-slate-200'" @click="toggleZone(z.key)">{{ z.name }}</button>
         </div>
         <p class="text-sm font-bold">Âge</p>
         <div class="flex flex-wrap gap-1.5">
-          <button v-for="a in ages" :key="a.join()" type="button" class="rounded-full border-2 px-3 py-1.5 text-sm font-bold" :class="age[0] === a[0] && age[1] === a[1] ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'" @click="age = a">{{ a[0] }} – {{ a[1] }} ans</button>
+          <button v-for="a in ages" :key="a.join()" type="button" class="rounded-full border-2 px-3 py-1.5 text-sm font-bold" :class="age[0] === a[0] && age[1] === a[1] ? 'chip-on' : 'border-slate-200'" @click="age = a">{{ a[0] }} – {{ a[1] }} ans</button>
         </div>
         <p class="text-sm font-bold">Qui</p>
         <div class="flex flex-wrap gap-1.5">
-          <button v-for="[g, label] in [['all', 'Tout le monde'], ['women', 'Femmes'], ['men', 'Hommes']]" :key="g" type="button" class="rounded-full border-2 px-3 py-1.5 text-sm font-bold" :class="gender === g ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'" @click="gender = g">{{ label }}</button>
+          <button v-for="[g, label] in [['all', 'Tout le monde'], ['women', 'Femmes'], ['men', 'Hommes']]" :key="g" type="button" class="rounded-full border-2 px-3 py-1.5 text-sm font-bold" :class="gender === g ? 'chip-on' : 'border-slate-200'" @click="gender = g">{{ label }}</button>
         </div>
         <p v-if="audience" class="rounded-xl bg-slate-50 p-2.5 text-sm">👥 Public estimé par Meta : <b>{{ people(audience.lower) }} à {{ people(audience.upper) }}</b> personnes</p>
       </section>
@@ -276,7 +276,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
       <!-- 4. Aperçu et lancement -->
       <section v-if="step === 3" class="space-y-3">
         <div class="overflow-hidden rounded-xl border border-slate-200">
-          <div class="flex items-center gap-2 p-2.5"><span class="grid h-8 w-8 place-items-center rounded-full bg-emerald-700 text-xs font-black text-white">{{ (setup.pages.find((p) => p.id === page)?.name ?? '?').slice(0, 2).toUpperCase() }}</span><span><b class="block text-sm">{{ setup.pages.find((p) => p.id === page)?.name }}</b><span class="text-xs text-slate-500">Sponsorisé</span></span></div>
+          <div class="flex items-center gap-2 p-2.5"><span class="grid h-8 w-8 place-items-center rounded-full bg-slate-900 text-xs font-black text-white">{{ (setup.pages.find((p) => p.id === page)?.name ?? '?').slice(0, 2).toUpperCase() }}</span><span><b class="block text-sm">{{ setup.pages.find((p) => p.id === page)?.name }}</b><span class="text-xs text-slate-500">Sponsorisé</span></span></div>
           <p class="whitespace-pre-line px-2.5 pb-2.5 text-sm">{{ message }}</p>
           <img v-if="kind === 'product' && preview" :src="preview" alt="" class="aspect-square w-full object-cover">
           <div v-else-if="kind === 'products'" class="flex gap-2 overflow-x-auto px-2.5 pb-2.5">
@@ -289,10 +289,10 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         </div>
         <div class="flex items-center justify-between gap-2">
           <label class="text-sm font-bold" for="boost-text">Texte de la pub</label>
-          <button type="button" class="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-extrabold text-emerald-800" :disabled="writing" @click="writeWithAi">{{ writing ? 'L\'IA écrit…' : '✨ Écrire avec l\'IA' }}</button>
+          <button type="button" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-extrabold text-slate-900" :disabled="writing" @click="writeWithAi">{{ writing ? 'L\'IA écrit…' : '✨ Écrire avec l\'IA' }}</button>
         </div>
         <div v-if="versions.length" class="flex gap-1.5">
-          <button v-for="(v, k) in versions" :key="k" type="button" class="flex-1 rounded-lg border-2 py-1.5 text-xs font-bold" :class="message === v ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'" @click="message = v; edited = true">Version {{ k + 1 }}</button>
+          <button v-for="(v, k) in versions" :key="k" type="button" class="flex-1 rounded-lg border-2 py-1.5 text-xs font-bold" :class="message === v ? 'chip-on' : 'border-slate-200'" @click="message = v; edited = true">Version {{ k + 1 }}</button>
         </div>
         <textarea id="boost-text" v-model="message" rows="3" maxlength="600" class="input" @input="edited = true" />
         <p v-if="versions.length" class="explain-detail">3 versions pour 1 action IA. Touchez une version, puis corrigez si besoin.</p>

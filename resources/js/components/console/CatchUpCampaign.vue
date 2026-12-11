@@ -63,7 +63,7 @@ const needsTemplates = () => !data.value.qr && Object.values(data.value.groups).
         <div class="flex flex-wrap items-center gap-2">
           <span class="flex-1 font-medium">{{ g.label }} : <strong>{{ g.count }}</strong> commerçant(s)</span>
           <span v-if="!data.qr" class="text-xs text-slate-500">Modèle {{ g.template }} : {{ TEMPLATE_STATUS[g.template_status] ?? 'pas encore créé' }}</span>
-          <button type="button" class="text-xs text-emerald-700 underline" @click="open = open === key ? null : key">{{ open === key ? 'Masquer' : 'Voir le message' }}</button>
+          <button type="button" class="text-xs link-ink" @click="open = open === key ? null : key">{{ open === key ? 'Masquer' : 'Voir le message' }}</button>
         </div>
         <pre v-if="open === key" class="mt-2 whitespace-pre-wrap rounded-lg bg-emerald-50 p-3 font-sans text-slate-800">{{ g.preview }}</pre>
       </li>

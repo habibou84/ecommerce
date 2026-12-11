@@ -176,7 +176,7 @@ async function create() {
       <button v-for="[key, label] in CHIPS" :key="key" type="button" class="shrink-0 rounded-full px-3 py-1.5 text-sm font-extrabold"
               :class="filters.filter === key ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 shadow-soft'" @click="pick(key)">{{ label }}</button>
       <button v-for="t in summary?.tags ?? []" :key="t" type="button" class="shrink-0 rounded-full px-3 py-1.5 text-sm font-extrabold"
-              :class="filters.tag === t ? 'bg-emerald-700 text-white' : 'bg-emerald-50 text-emerald-900'" @click="pickTag(t)"># {{ t }}</button>
+              :class="filters.tag === t ? 'chip-on' : 'bg-slate-100 text-slate-900'" @click="pickTag(t)"># {{ t }}</button>
     </div>
 
     <Alert v-if="error">{{ error }}</Alert>

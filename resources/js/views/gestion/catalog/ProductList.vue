@@ -155,12 +155,12 @@ const SORTS = [['', 'Récents'], ['name', 'Nom (A → Z)'], ['price_asc', 'Prix 
     <!-- Grille de cartes : photo (ou symbole photo), nom, prix, stock -->
     <ul v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
       <li v-for="p in products" :key="p.id" class="relative">
-        <RouterLink :to="`/gestion/catalogue/${p.id}`" class="card block h-full p-2 transition hover:border-emerald-600">
+        <RouterLink :to="`/gestion/catalogue/${p.id}`" class="card block h-full p-2 transition hover:border-slate-400">
           <span class="relative block aspect-square overflow-hidden rounded-xl bg-slate-100">
             <img v-if="p.thumb" :src="p.thumb" alt="" class="h-full w-full object-cover" loading="lazy" />
             <span v-else class="flex h-full w-full flex-col items-center justify-center gap-2 text-slate-400">
               <Icon name="image" :size="34" />
-              <span v-if="auth.can('products.manage')" class="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-emerald-700">+ Ajouter une photo</span>
+              <span v-if="auth.can('products.manage')" class="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-slate-900">+ Ajouter une photo</span>
             </span>
             <span v-if="p.status !== 'active'" class="absolute left-2 top-2"><StatusBadge :status="p.status" :label="p.status_label" /></span>
             <span v-if="p.is_bundle" class="absolute bottom-2 left-2 rounded-full bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">Pack</span>

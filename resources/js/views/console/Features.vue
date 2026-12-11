@@ -82,7 +82,7 @@ async function setState(feature, state) {
               </p>
               <p v-if="f.stores && (f.state === 'test' || f.stores.length)" class="mt-1 text-xs text-slate-600">
                 {{ f.state === 'test' ? 'En test pour' : 'Autorisée pour' }} :
-                <template v-for="(st, i) in f.stores" :key="st.id">{{ i ? ', ' : ' ' }}<RouterLink :to="`/console/boutiques/${st.id}?onglet=fonctions`" class="text-emerald-800 hover:underline">{{ st.name }}</RouterLink></template>
+                <template v-for="(st, i) in f.stores" :key="st.id">{{ i ? ', ' : ' ' }}<RouterLink :to="`/console/boutiques/${st.id}?onglet=fonctions`" class="link-ink">{{ st.name }}</RouterLink></template>
                 <template v-if="!f.stores.length"> aucune boutique pour l'instant (fiche de la boutique › Fonctions › Offrir).</template>
               </p>
             </div>

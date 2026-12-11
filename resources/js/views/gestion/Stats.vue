@@ -113,14 +113,14 @@ const hours = (h) => (h === null ? '—' : h < 24 ? `${Math.round(h)} h` : `${(h
       <span v-if="loading" class="text-sm text-slate-500">Chargement…</span>
     </div>
 
-    <section v-if="ai.enabled && auth.can('finance.view') && !upgrade" class="card space-y-3 border-emerald-200 bg-emerald-50/60 p-4">
+    <section v-if="ai.enabled && auth.can('finance.view') && !upgrade" class="card space-y-3 border-slate-200 bg-slate-50 p-4">
       <h2 class="font-semibold"><Icon name="sparkles" :size="18" class="mr-1 inline-block align-[-3px]" />Posez une question sur vos chiffres</h2>
       <form class="flex gap-2" @submit.prevent="ask()">
         <input v-model="question" class="input" maxlength="500" placeholder="Ex. Combien de robes j'ai vendu cette semaine ?" />
         <button class="btn-brand shrink-0" :disabled="asking || question.trim().length < 3 || aiExhausted(ai)">{{ asking ? '…' : 'Demander' }}</button>
       </form>
       <div v-if="!answer && !asking" class="flex flex-wrap gap-2">
-        <button v-for="ex in EXAMPLES" :key="ex" type="button" class="rounded-full border border-emerald-200 bg-white px-3 py-1 text-xs text-emerald-900" @click="ask(ex)">{{ ex }}</button>
+        <button v-for="ex in EXAMPLES" :key="ex" type="button" class="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-900" @click="ask(ex)">{{ ex }}</button>
       </div>
       <p v-if="asking" class="text-sm text-slate-500">L'assistant regarde vos chiffres…</p>
       <p v-if="answer" class="whitespace-pre-line rounded-lg bg-white p-3 text-sm">{{ answer }}</p>

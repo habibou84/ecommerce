@@ -80,14 +80,14 @@ async function importDelivery() {
 
 <template>
   <div class="space-y-6">
-    <RouterLink to="/gestion/catalogue" class="back-link text-sm text-slate-500 hover:text-emerald-700">← Mes produits</RouterLink>
+    <RouterLink to="/gestion/catalogue" class="back-link text-sm text-slate-500 hover:text-slate-900">← Mes produits</RouterLink>
 
     <section class="card space-y-4 p-4 sm:p-6">
       <div>
         <h2 class="font-semibold">Fichier Excel (CSV)</h2>
         <div class="mt-1">
           <p class="explain">Une ligne par variante, au format CSV.</p>
-          <p class="explain-detail">Le plus simple : <button class="font-medium text-emerald-700 hover:underline" @click="download">exportez votre catalogue</button>, modifiez-le dans Excel, puis importez-le. Les photos ne sont pas importées.</p>
+          <p class="explain-detail">Le plus simple : <button class="link-ink" @click="download">exportez votre catalogue</button>, modifiez-le dans Excel, puis importez-le. Les photos ne sont pas importées.</p>
           <ExplainMore>Les exports Shopify sont aussi acceptés.</ExplainMore>
         </div>
       </div>

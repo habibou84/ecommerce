@@ -100,7 +100,7 @@ async function relaunch() {
 
 <template>
   <div v-if="customer" class="space-y-4">
-    <RouterLink to="/gestion/clients" class="back-link text-sm text-slate-500 hover:text-emerald-700">← Clients</RouterLink>
+    <RouterLink to="/gestion/clients" class="back-link text-sm text-slate-500 hover:text-slate-900">← Clients</RouterLink>
 
     <!-- Résumé : qui c'est, et les gestes de tous les jours -->
     <div class="card space-y-3 p-4">
@@ -201,7 +201,7 @@ async function relaunch() {
                 {{ o.orders_count }} commande(s), {{ o.delivered_count }} livrée(s)<template v-if="o.refused_count">, {{ o.refused_count }} refusée(s)</template> · {{ money(o.total_spent) }}
               </span>
               <span v-if="o.is_blacklisted" class="block text-red-600">Sur liste noire{{ o.blacklist_reason ? ` : ${o.blacklist_reason}` : '' }}</span>
-              <button class="text-emerald-700 hover:underline" @click="auth.switchTo(o.store_id, `/gestion/clients/${o.customer_id}`)">Voir sa fiche →</button>
+              <button class="link-ink" @click="auth.switchTo(o.store_id, `/gestion/clients/${o.customer_id}`)">Voir sa fiche →</button>
             </li>
           </ul>
         </section>

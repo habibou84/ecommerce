@@ -77,8 +77,8 @@ async function save() {
     </div>
 
     <div class="flex gap-2 text-sm">
-      <button type="button" class="rounded-full px-3 py-1.5 font-semibold" :class="tab === 'orders' ? 'bg-emerald-700 text-white' : 'bg-white ring-1 ring-slate-200'" @click="tab = 'orders'">Commandes</button>
-      <button type="button" class="rounded-full px-3 py-1.5 font-semibold" :class="tab === 'settings' ? 'bg-emerald-700 text-white' : 'bg-white ring-1 ring-slate-200'" @click="tab = 'settings'">Réglages {{ data.open ? '' : '(fermé)' }}</button>
+      <button type="button" class="rounded-full px-3 py-1.5 font-semibold" :class="tab === 'orders' ? 'chip-on' : 'bg-white ring-1 ring-slate-200'" @click="tab = 'orders'">Commandes</button>
+      <button type="button" class="rounded-full px-3 py-1.5 font-semibold" :class="tab === 'settings' ? 'chip-on' : 'bg-white ring-1 ring-slate-200'" @click="tab = 'settings'">Réglages {{ data.open ? '' : '(fermé)' }}</button>
     </div>
 
     <template v-if="tab === 'orders'">
@@ -97,13 +97,13 @@ async function save() {
           <div class="flex flex-wrap items-center gap-2">
             <b>{{ o.number }}</b>
             <span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="TONE[o.status]">{{ o.status_label }}</span>
-            <router-link v-if="o.store" :to="`/console/boutiques/${o.store.id}`" class="font-semibold text-emerald-700">{{ o.store.name }}</router-link>
+            <router-link v-if="o.store" :to="`/console/boutiques/${o.store.id}`" class="link-ink">{{ o.store.name }}</router-link>
             <span class="text-slate-500">{{ formatDateTime(o.created_at) }}</span>
             <span class="ml-auto font-extrabold">{{ money(o.total) }}</span>
           </div>
           <p><b>{{ o.design.company }}</b><span v-if="o.design.tagline"> · {{ o.design.tagline }}</span><span v-if="o.design.social"> · {{ o.design.social }}</span><span v-if="o.design.whatsapp"> · WhatsApp {{ o.design.whatsapp }}</span></p>
           <p class="text-slate-600">{{ o.lines.map((l) => `${l.quantity} × ${l.format} (${l.size}) à ${money(l.unit_price)}`).join(' · ') }}</p>
-          <p class="text-slate-600">Sachet {{ o.design.bag_color }} · logo {{ o.design.logo_color }}<template v-if="o.logo_file_url"> · <a :href="o.logo_file_url" target="_blank" rel="noopener" class="font-semibold text-emerald-700">Fichier du logo</a></template></p>
+          <p class="text-slate-600">Sachet {{ o.design.bag_color }} · logo {{ o.design.logo_color }}<template v-if="o.logo_file_url"> · <a :href="o.logo_file_url" target="_blank" rel="noopener" class="link-ink">Fichier du logo</a></template></p>
           <p>
             Acompte {{ money(o.deposit) }} : <b :class="o.deposit_status === 'claimed' ? 'text-amber-800' : ''">{{ o.deposit_status_label }}</b>
             <template v-if="o.balance"> · Solde {{ money(o.balance) }} : <b :class="o.balance_status === 'claimed' ? 'text-amber-800' : ''">{{ o.balance_status_label }}</b></template>

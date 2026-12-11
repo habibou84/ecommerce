@@ -290,7 +290,7 @@ watch(done, () => (notice.value = ''))
       <li v-for="(r, i) in rows" :key="r.key" class="flex items-center gap-3 px-4 py-3">
         <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-extrabold text-white" :class="r.order ? 'bg-emerald-700' : 'bg-orange-500'">{{ i + 1 }}</span>
         <span class="min-w-0 flex-1"><b class="block truncate">{{ label(r) }}</b><span class="block truncate text-slate-600">{{ r.place?.label?.split(',')[0] ?? 'commune ?' }}</span></span>
-        <RouterLink v-if="r.order" :to="`/gestion/commandes/${r.order.id}`" class="shrink-0 font-bold text-emerald-700 hover:underline">{{ r.order.reference }}</RouterLink>
+        <RouterLink v-if="r.order" :to="`/gestion/commandes/${r.order.id}`" class="shrink-0 link-ink font-bold">{{ r.order.reference }}</RouterLink>
         <span v-else class="max-w-[50%] shrink-0 text-right text-xs font-semibold text-red-700">{{ r.error || 'Non créée' }}</span>
       </li>
     </ul>
@@ -306,7 +306,7 @@ watch(done, () => (notice.value = ''))
   </div>
 
   <div v-else class="space-y-3 pb-56 lg:pb-6">
-    <RouterLink to="/gestion/commandes/nouvelle" class="back-link text-sm text-slate-500 hover:text-emerald-700">← Une seule commande</RouterLink>
+    <RouterLink to="/gestion/commandes/nouvelle" class="back-link text-sm text-slate-500 hover:text-slate-900">← Une seule commande</RouterLink>
 
     <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-5">
       <div class="min-w-0 space-y-3">
@@ -317,7 +317,7 @@ watch(done, () => (notice.value = ''))
             <p class="label">Vendu sur</p>
             <div v-tab-strip class="-mx-4 flex gap-1.5 overflow-x-auto px-4 sm:-mx-5 sm:px-5" role="group" aria-label="Canal de vente">
               <button v-for="s in SOURCES" :key="s.value" type="button" class="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-semibold"
-                      :class="common.source === s.value ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-emerald-500'" :aria-pressed="common.source === s.value" @click="common.source = s.value">
+                      :class="common.source === s.value ? 'chip-on' : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'" :aria-pressed="common.source === s.value" @click="common.source = s.value">
                 <Icon :name="SOURCE_ICONS[s.value] ?? 'more'" :size="15" />{{ s.label }}
               </button>
             </div>
@@ -341,16 +341,16 @@ watch(done, () => (notice.value = ''))
           <div>
             <p class="label">Qui livre</p>
             <div v-tab-strip class="-mx-4 flex gap-1.5 overflow-x-auto px-4 sm:-mx-5 sm:px-5" role="group" aria-label="Qui livre">
-              <button type="button" class="inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-sm font-semibold" :class="!common.chosen ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-700'" :aria-pressed="!common.chosen" @click="common.chosen = ''">Décider plus tard</button>
-              <button v-for="d in delivererChips" :key="d.key" type="button" class="inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-sm font-semibold" :class="common.chosen === d.key ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-700'" :aria-pressed="common.chosen === d.key" @click="common.chosen = d.key">{{ d.name }}</button>
-              <button v-if="common.chosen && !delivererChips.some((d) => d.key === common.chosen)" type="button" class="inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border border-emerald-700 bg-emerald-700 px-3 text-sm font-semibold text-white" aria-pressed="true">{{ delivererName }}</button>
-              <button type="button" class="inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border border-dashed border-slate-300 px-3 text-sm font-semibold text-emerald-700" @click="pickerOpen = true">Voir tous ›</button>
+              <button type="button" class="inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-sm font-semibold" :class="!common.chosen ? 'chip-on' : 'border-slate-300 bg-white text-slate-700'" :aria-pressed="!common.chosen" @click="common.chosen = ''">Décider plus tard</button>
+              <button v-for="d in delivererChips" :key="d.key" type="button" class="inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-sm font-semibold" :class="common.chosen === d.key ? 'chip-on' : 'border-slate-300 bg-white text-slate-700'" :aria-pressed="common.chosen === d.key" @click="common.chosen = d.key">{{ d.name }}</button>
+              <button v-if="common.chosen && !delivererChips.some((d) => d.key === common.chosen)" type="button" class="inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border chip-on px-3 text-sm font-semibold" aria-pressed="true">{{ delivererName }}</button>
+              <button type="button" class="inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border border-dashed border-slate-300 px-3 text-sm font-semibold text-slate-900" @click="pickerOpen = true">Voir tous ›</button>
             </div>
           </div>
         </section>
 
         <!-- Coller une liste : un client par paragraphe ou par ligne -->
-        <section v-if="pasteOpen" class="card space-y-3 border-emerald-100 bg-emerald-50/60 p-4">
+        <section v-if="pasteOpen" class="card space-y-3 border-slate-200 bg-slate-50 p-4">
           <div class="flex items-center justify-between gap-2">
             <label for="list" class="font-bold">Collez la liste des clients</label>
             <button type="button" class="text-sm font-semibold text-slate-600 hover:underline" @click="pasteOpen = false">Fermer</button>
@@ -359,7 +359,7 @@ watch(done, () => (notice.value = ''))
           <p class="explain-detail">Un client par ligne, ou un paragraphe par client : nom, numéro, commune, articles.</p>
           <button type="button" class="btn-brand" :disabled="parsing || !listText.trim()" @click="parseList">{{ parsing ? 'Analyse…' : 'Ajouter ces clients' }}</button>
         </section>
-        <button v-else type="button" class="flex w-full items-center gap-3 rounded-[22px] border-2 border-dashed border-emerald-200 bg-emerald-50/70 p-3.5 text-left" @click="pasteOpen = true">
+        <button v-else type="button" class="flex w-full items-center gap-3 rounded-[22px] border-2 border-dashed border-slate-200 bg-slate-50 p-3.5 text-left" @click="pasteOpen = true">
           <ColorIcon name="coller" :size="46" />
           <span class="min-w-0"><span class="block text-base font-bold text-slate-900">Coller une liste de clients</span><span class="block text-sm text-slate-600">Un client par ligne : nom, numéro, commune, articles.</span></span>
         </button>
@@ -383,7 +383,7 @@ watch(done, () => (notice.value = ''))
           </li>
         </ul>
         <p v-else class="rounded-2xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-600">Ajoutez vos clients un par un, ou collez une liste.</p>
-        <button type="button" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-white font-bold text-slate-700 hover:border-emerald-500" @click="edit(null)"><Icon name="plus" :size="18" />Ajouter un client</button>
+        <button type="button" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-white font-bold text-slate-700 hover:border-slate-400" @click="edit(null)"><Icon name="plus" :size="18" />Ajouter un client</button>
       </div>
 
       <!-- Ordinateur : le récapitulatif à droite -->
@@ -415,7 +415,7 @@ watch(done, () => (notice.value = ''))
       </label>
       <div v-if="ready.length" class="flex items-end justify-between gap-3 text-sm">
         <p class="min-w-0 text-slate-600"><span class="block">Livraisons <b class="text-slate-900">{{ common.chosen.startsWith('carrier:') ? `tarif ${delivererName}` : money(feesTotal) }}</b></span><span class="block">À encaisser en tout</span></p>
-        <p class="shrink-0 text-right"><span class="block text-xs text-slate-600">{{ ready.length }} prête{{ ready.length > 1 ? 's' : '' }}</span><span class="text-xl font-extrabold tabular-nums text-emerald-800">{{ money(grandTotal) }}</span></p>
+        <p class="shrink-0 text-right"><span class="block text-xs text-slate-600">{{ ready.length }} prête{{ ready.length > 1 ? 's' : '' }}</span><span class="text-xl font-extrabold tabular-nums text-slate-900">{{ money(grandTotal) }}</span></p>
       </div>
       <p v-if="incomplete.length" class="truncate text-sm font-semibold text-orange-700">Il manque : {{ incomplete.map((r) => `${missingOf(r)[0]} de ${label(r)}`).join(', ') }}</p>
       <button type="button" class="btn-brand min-h-12 w-full text-base" :disabled="sending || !ready.length || !dateChosen" @click="createAll">{{ sending ? `Création… ${sentCount}/${ready.length}` : ready.length ? `Créer ${ready.length > 1 ? `les ${ready.length} commandes` : 'la commande'}` : 'Ajoutez au moins un client' }}</button>
@@ -428,7 +428,7 @@ watch(done, () => (notice.value = ''))
           <label class="label" for="d-phone">Téléphone <span class="text-red-600">*</span></label>
           <input id="d-phone" v-model="draft.phone" class="input-lg !text-xl !font-bold" type="tel" inputmode="tel" autocomplete="off" placeholder="07 00 00 00 00" @input="draft.phone = formatPhone(draft.phone)" @blur="lookup" />
         </div>
-        <button v-if="known" type="button" class="flex w-full items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-left text-sm" @click="useKnown">
+        <button v-if="known" type="button" class="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2.5 text-left text-sm" @click="useKnown">
           <span class="min-w-0 flex-1"><b class="block truncate">{{ known.name || 'Client connu' }}</b><span class="block truncate text-slate-600">{{ [known.address?.place_label?.split(',')[0], `${known.orders_count} commande(s)`].filter(Boolean).join(' · ') }}</span></span>
           <span class="shrink-0 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white">Utiliser</span>
         </button>
@@ -439,7 +439,7 @@ watch(done, () => (notice.value = ''))
         <div>
           <p class="label">Commune ou quartier <span class="text-red-600">*</span></p>
           <DeliveryPlacePicker id="d-place" v-model="draft.place" />
-          <p v-if="draft.place && zoneOf(draft.place)" class="mt-2 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-sm font-bold text-emerald-800">Livraison : {{ money(zoneOf(draft.place).fee) }}</p>
+          <p v-if="draft.place && zoneOf(draft.place)" class="mt-2 inline-flex rounded-full bg-slate-100 px-3 py-1 text-sm font-bold text-slate-900">Livraison : {{ money(zoneOf(draft.place).fee) }}</p>
         </div>
         <div>
           <p class="label">Articles <span class="text-red-600">*</span></p>
@@ -461,7 +461,7 @@ watch(done, () => (notice.value = ''))
               <div v-if="item.needs_variant" class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                 <span class="text-amber-800">Quelle variante ?</span>
                 <button v-if="!item.choices" type="button" class="btn-secondary px-2 py-1" @click="chooseVariantFor(item)">Choisir</button>
-                <button v-for="v in item.choices ?? []" :key="v.id" type="button" class="rounded-full border border-field bg-white px-3 py-1 hover:border-emerald-600" @click="setVariant(item, v)">{{ v.title }} ({{ v.available }})</button>
+                <button v-for="v in item.choices ?? []" :key="v.id" type="button" class="rounded-full border border-field bg-white px-3 py-1 hover:border-slate-400" @click="setVariant(item, v)">{{ v.title }} ({{ v.available }})</button>
               </div>
             </li>
           </ul>

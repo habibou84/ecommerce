@@ -29,13 +29,13 @@ function close() {
 </script>
 
 <template>
-  <div v-if="product" class="flex items-center gap-3 rounded-2xl bg-emerald-50 p-3 text-sm ring-1 ring-emerald-100">
+  <div v-if="product" class="flex items-center gap-3 rounded-2xl bg-slate-100 p-3 text-sm ring-1 ring-slate-200">
     <img v-if="product.image" :src="product.image" alt="" class="h-12 w-12 shrink-0 rounded-xl object-cover" />
     <span v-else class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white text-2xl">🛍️</span>
     <span class="min-w-0 flex-1">
-      <span class="block text-emerald-900">{{ text }}</span>
-      <RouterLink to="/gestion/mon-offre?onglet=materiel" class="font-semibold text-emerald-800 underline">{{ product.name }} · {{ money(product.price) }}</RouterLink>
+      <span class="block text-slate-700">{{ text }}</span>
+      <RouterLink to="/gestion/mon-offre?onglet=materiel" class="link-ink">{{ product.name }} · {{ money(product.price) }}</RouterLink>
     </span>
-    <button type="button" class="shrink-0 text-emerald-700" aria-label="Fermer" @click="close"><Icon name="close" :size="16" /></button>
+    <button type="button" class="shrink-0 text-slate-900" aria-label="Fermer" @click="close"><Icon name="close" :size="16" /></button>
   </div>
 </template>

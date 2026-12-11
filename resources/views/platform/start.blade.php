@@ -23,7 +23,7 @@
     </header>
 
     <main>
-        <section class="bg-gradient-to-b from-emerald-900 to-emerald-800 text-white">
+        <section class="bg-slate-900 text-white">
             <div class="mx-auto max-w-3xl px-4 py-14 text-center">
                 <p class="inline-block rounded-full bg-white/10 px-3 py-1 text-sm font-medium text-emerald-100 ring-1 ring-white/15">Bien démarrer</p>
                 <h1 class="mt-4 text-3xl font-bold tracking-tight text-balance sm:text-4xl">Les étapes essentielles pour commencer</h1>
@@ -40,7 +40,7 @@
                             <source src="{{ $step['video'] }}" type="video/mp4">
                         </video>
                         <div class="mt-4">
-                            <p class="text-sm font-semibold text-emerald-700">Étape {{ $step['n'] }} sur {{ count($steps) }} · {{ $step['seconds'] }} s</p>
+                            <p class="text-sm font-semibold text-slate-500">Étape {{ $step['n'] }} sur {{ count($steps) }} · {{ $step['seconds'] }} s</p>
                             <h2 class="mt-1 text-xl font-bold tracking-tight">{{ $step['title'] }}</h2>
                             <p class="mt-2 text-slate-600">{{ $step['text'] }}</p>
                         </div>
@@ -48,7 +48,7 @@
                 @endforeach
             </ol>
 
-            <div class="mx-auto mt-16 max-w-2xl rounded-3xl bg-emerald-900 p-8 text-center text-white">
+            <div class="mx-auto mt-16 max-w-2xl rounded-3xl bg-slate-900 p-8 text-center text-white">
                 <h2 class="text-2xl font-bold">Prêt à commencer ?</h2>
                 <p class="mt-2 text-emerald-100">{{ ucfirst(\App\Support\TrialOffer::duration()) }} de l'offre {{ \App\Support\TrialOffer::planName() }} offert, sans carte bancaire.</p>
                 <a href="/creer-ma-boutique" class="btn-brand mt-6 bg-white text-emerald-900 hover:bg-emerald-50">Créer mon espace marchand gratuitement</a>

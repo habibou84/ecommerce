@@ -54,10 +54,10 @@ async function setting(key, value) {
     <section class="card p-4 text-sm">
       <h3 class="mb-2 font-semibold">Ailleurs dans Livraisons</h3>
       <ul class="space-y-1.5">
-        <li><RouterLink to="/gestion/livraisons/automatisation" class="text-emerald-700 underline">Automatisation</RouterLink> : qui livre quelle commande, demande automatique de la livraison.</li>
-        <li><RouterLink to="/gestion/livraisons/paie" class="text-emerald-700 underline">Paie des livreurs</RouterLink> : règles de paie, primes, relevés.</li>
-        <li><RouterLink to="/gestion/livraisons/zones" class="text-emerald-700 underline">Zones et jours de livraison</RouterLink> : heure limite, jours sans livraison.</li>
-        <li><RouterLink to="/gestion/alertes" class="text-emerald-700 underline">Alertes</RouterLink> : colis pas ramassés, argent qui traîne chez un livreur.</li>
+        <li><RouterLink to="/gestion/livraisons/automatisation" class="link-ink">Automatisation</RouterLink> : qui livre quelle commande, demande automatique de la livraison.</li>
+        <li><RouterLink to="/gestion/livraisons/paie" class="link-ink">Paie des livreurs</RouterLink> : règles de paie, primes, relevés.</li>
+        <li><RouterLink to="/gestion/livraisons/zones" class="link-ink">Zones et jours de livraison</RouterLink> : heure limite, jours sans livraison.</li>
+        <li><RouterLink to="/gestion/alertes" class="link-ink">Alertes</RouterLink> : colis pas ramassés, argent qui traîne chez un livreur.</li>
       </ul>
     </section>
   </div>

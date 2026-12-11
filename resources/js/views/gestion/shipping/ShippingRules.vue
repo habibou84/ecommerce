@@ -128,12 +128,12 @@ function describe(rule) {
         </div>
         <ul v-if="data.summary.blocked.length" class="mt-3 divide-y divide-slate-100">
           <li v-for="o in data.summary.blocked" :key="o.id">
-            <RouterLink :to="`/gestion/commandes/${o.id}`" class="flex items-center gap-3 py-2 hover:text-emerald-700">
+            <RouterLink :to="`/gestion/commandes/${o.id}`" class="flex items-center gap-3 py-2 hover:text-slate-900">
               <span class="min-w-0 flex-1">
                 <span class="block font-medium">{{ o.reference }}<template v-if="o.customer"> · {{ o.customer }}</template><template v-if="o.place"> · {{ o.place }}</template></span>
                 <span class="block text-slate-500">{{ o.reason }} · {{ formatDateTime(o.at) }}</span>
               </span>
-              <span class="shrink-0 text-xs font-semibold text-emerald-700">Confier ▸</span>
+              <span class="shrink-0 text-xs link-ink">Confier ▸</span>
             </RouterLink>
           </li>
         </ul>
@@ -146,12 +146,12 @@ function describe(rule) {
                  :class="data.assignment_mode === value ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'">
             <input type="radio" :checked="data.assignment_mode === value" class="mt-0.5 accent-emerald-700" @change="settings({ assignment_mode: value })" />
             <span>
-              <span class="block text-base font-semibold text-slate-900">{{ label }}<span v-if="recommended" class="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">conseillé</span></span>
+              <span class="block text-base font-semibold text-slate-900">{{ label }}<span v-if="recommended" class="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-900">conseillé</span></span>
               <span class="explain-detail">{{ help }}</span>
             </span>
           </label>
         </div>
-        <p v-if="data.assignment_mode === 'auto'" class="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-sm text-slate-700">
+        <p v-if="data.assignment_mode === 'auto'" class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
           <strong>Exemple :</strong> commande d'Awa à Cocody confirmée à 10 h → confiée à Moussa (il livre Cocody), qui la voit aussitôt.
         </p>
 
@@ -199,7 +199,7 @@ function describe(rule) {
         <ol class="divide-y divide-slate-100 text-sm">
           <li v-for="(r, i) in data.data" :key="r.id" class="flex items-center gap-3 py-2" :class="{ 'opacity-50': !r.is_active }">
             <span class="w-6 text-center text-slate-400">{{ i + 1 }}</span>
-            <button class="min-w-0 flex-1 text-left hover:text-emerald-700" @click="open(r)">
+            <button class="min-w-0 flex-1 text-left hover:text-slate-900" @click="open(r)">
               <span class="block font-medium">{{ r.name }}<span v-if="!r.is_active" class="ml-1.5 text-xs font-normal text-slate-500">(en pause)</span></span>
               <span class="block text-slate-500">{{ describe(r) }} → <strong>{{ r.action === 'carrier' ? r.carrier : r.action_label }}</strong></span>
             </button>
@@ -210,7 +210,7 @@ function describe(rule) {
         <div v-if="!data.data.length">
           <p class="explain-detail py-1">Aucun cas particulier : le choix suit les étapes ci-dessus. À ajouter en un clic :</p>
           <div class="mt-2 flex flex-wrap gap-2">
-            <button v-for="t in TEMPLATES" :key="t.name" class="rounded-full border border-slate-200 px-3 py-1 text-sm hover:border-emerald-600 hover:text-emerald-700" @click="open(null, t)">{{ t.text }}</button>
+            <button v-for="t in TEMPLATES" :key="t.name" class="rounded-full border border-slate-200 px-3 py-1 text-sm hover:border-slate-400 hover:text-slate-900" @click="open(null, t)">{{ t.text }}</button>
           </div>
         </div>
       </section>

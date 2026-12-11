@@ -179,7 +179,7 @@ async function cancel(value) {
         <p class="explain">Rien à payer{{ data.free.forever ? '' : ' pendant cette période' }} : l'offre {{ data.free.plan }} vous est offerte.</p>
         <p class="explain-detail">Ses limites s'appliquent.</p>
       </div>
-      <p v-else-if="sub?.cancel_at_period_end" class="text-sm">Votre espace marchand passera à l'offre gratuite à l'échéance. <button class="text-emerald-700 underline" @click="cancel(false)">Garder mon abonnement</button></p>
+      <p v-else-if="sub?.cancel_at_period_end" class="text-sm">Votre espace marchand passera à l'offre gratuite à l'échéance. <button class="link-ink" @click="cancel(false)">Garder mon abonnement</button></p>
       <p v-else-if="sub && sub.status === 'active' && !data.free" class="text-sm"><button class="text-slate-500 underline" @click="cancel(true)">Revenir à l'offre gratuite à l'échéance</button></p>
       <div class="grid gap-x-6 gap-y-2 pt-2 sm:grid-cols-2">
         <div v-for="(u, key) in usage" :key="key" class="text-sm">
@@ -209,7 +209,7 @@ async function cancel(value) {
     <Alert v-if="discount" tone="success">Carte Membre Premium : −{{ Math.round(discount.rate * 100) }} % sur votre abonnement tant que vous livrez avec {{ discount.company }}. Les prix ci-dessous sont déjà réduits.</Alert>
 
     <section v-if="!data.access_key?.premium" class="card space-y-3 p-4 text-sm">
-      <button v-if="!keyOpen" type="button" class="font-medium text-emerald-700 underline" @click="keyOpen = true">Vous avez une carte ou une clé d'accès ?</button>
+      <button v-if="!keyOpen" type="button" class="link-ink" @click="keyOpen = true">Vous avez une carte ou une clé d'accès ?</button>
       <form v-else class="space-y-2" @submit.prevent="redeemKey">
         <label for="key-code" class="block font-semibold">Activer une clé d'accès</label>
         <p class="explain-detail">Le code écrit sur la carte, ou scannez son QR code avec votre téléphone.</p>
@@ -271,7 +271,7 @@ async function cancel(value) {
     <RouterLink v-if="!props.embedded" to="/gestion/mon-offre?onglet=solde" class="card flex items-center gap-3 p-4 text-sm">
       <span class="text-2xl" aria-hidden="true">💳</span>
       <span class="min-w-0 flex-1"><b class="block">Mon solde : commandes et IA</b><span class="text-slate-600">Packs de commandes avec IA incluse, ou illimité 30 jours.</span></span>
-      <span class="font-bold text-emerald-700">Voir ▸</span>
+      <span class="font-bold link-ink">Voir ▸</span>
     </RouterLink>
 
     <section v-if="data.invoices.length" class="card p-4 text-sm">

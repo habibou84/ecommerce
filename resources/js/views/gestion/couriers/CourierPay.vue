@@ -112,7 +112,7 @@ const ruleLabel = (r) => (r.type === 'delivery_fee' ? 'Les frais de livraison pa
           <h3 class="font-semibold">À payer aux livreurs</h3>
           <strong class="ml-auto text-base">{{ money(totalUnpaid()) }}</strong>
         </div>
-        <p v-if="!payable().length" class="explain-detail">Aucun livreur pour l'instant. Ajoutez-en dans <RouterLink to="/gestion/livraisons/livreurs" class="text-emerald-700 underline">Mes livreurs</RouterLink>.</p>
+        <p v-if="!payable().length" class="explain-detail">Aucun livreur pour l'instant. Ajoutez-en dans <RouterLink to="/gestion/livraisons/livreurs" class="link-ink">Mes livreurs</RouterLink>.</p>
         <ul class="divide-y divide-slate-100">
           <li v-for="c in payable()" :key="c.id" class="flex items-center gap-3 py-2" :class="{ 'opacity-50': c.status === 'inactive' }">
             <span class="min-w-0 flex-1">
@@ -125,7 +125,7 @@ const ruleLabel = (r) => (r.type === 'delivery_fee' ? 'Les frais de livraison pa
         </ul>
         <p class="explain-detail mt-3">
           L'argent encaissé pour vous par vos livreurs se règle dans
-          <RouterLink to="/gestion/caisse/livreurs" class="text-emerald-700 underline">Caisse → Argent chez les livreurs</RouterLink>.
+          <RouterLink to="/gestion/caisse/livreurs" class="link-ink">Caisse → Argent chez les livreurs</RouterLink>.
         </p>
       </section>
 
@@ -136,7 +136,7 @@ const ruleLabel = (r) => (r.type === 'delivery_fee' ? 'Les frais de livraison pa
         </div>
         <p v-if="!data.pay_rules.length" class="explain-detail">Exemple : 1 000 F par livraison réussie, 300 F par tentative échouée.</p>
         <ul class="divide-y divide-slate-100">
-          <li v-for="r in data.pay_rules" :key="r.id"><button class="w-full py-2 text-left hover:text-emerald-700" @click="openRule(r)"><strong>{{ r.name }}</strong> · {{ ruleLabel(r) }}</button></li>
+          <li v-for="r in data.pay_rules" :key="r.id"><button class="w-full py-2 text-left hover:text-slate-900" @click="openRule(r)"><strong>{{ r.name }}</strong> · {{ ruleLabel(r) }}</button></li>
         </ul>
         <p class="explain-detail mt-2">La règle de chaque livreur se choisit sur sa fiche, dans Mes livreurs.</p>
       </section>

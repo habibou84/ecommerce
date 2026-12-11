@@ -74,7 +74,7 @@ const stateOf = (s) => (s.done ? 'done' : s.skipped ? 'skipped' : 'todo')
           <div>
             <p class="explain">Quelques réglages, une étape à la fois.</p>
             <p class="explain-detail">Pour que {{ auth.store?.name }} tourne au mieux. Passez une étape et revenez-y quand vous voulez.</p>
-            <RouterLink v-if="auth.can('store.manage')" to="/gestion/bienvenue" class="mt-1 inline-block text-sm font-semibold text-emerald-700 underline">L'essentiel en 3 étapes : tarifs, premier produit, WhatsApp</RouterLink>
+            <RouterLink v-if="auth.can('store.manage')" to="/gestion/bienvenue" class="mt-1 inline-block text-sm link-ink">L'essentiel en 3 étapes : tarifs, premier produit, WhatsApp</RouterLink>
           </div>
         </div>
         <p v-if="guide" class="text-sm font-semibold tabular-nums text-emerald-800">{{ guide.done }} sur {{ guide.total }} étapes essentielles faites</p>
@@ -108,7 +108,7 @@ const stateOf = (s) => (s.done ? 'done' : s.skipped ? 'skipped' : 'todo')
           <button v-else type="button" class="btn-secondary w-full sm:w-auto" @click="playing = true">▶ Voir la vidéo de l'étape ({{ step.video.seconds }} s)</button>
         </div>
 
-        <div class="mt-4 rounded-xl bg-emerald-50 p-4 text-emerald-900">
+        <div class="mt-4 rounded-xl bg-slate-100 p-4 text-slate-900">
           <p class="flex items-center gap-1.5 text-sm font-semibold"><Icon name="lightbulb" :size="16" />Pourquoi c'est utile</p>
           <p class="mt-1 text-base">{{ step.why }}</p>
         </div>
@@ -138,7 +138,7 @@ const stateOf = (s) => (s.done ? 'done' : s.skipped ? 'skipped' : 'todo')
         <div v-for="p in phases" :key="p.key" class="mb-2 last:mb-0">
           <p class="px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ p.label }}</p>
           <button v-for="s in p.steps" :key="s.key" type="button" class="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm"
-            :class="s.key === current ? 'bg-emerald-50 font-semibold text-emerald-900' : 'hover:bg-slate-50'" :aria-current="s.key === current ? 'step' : undefined" @click="select(s.key)">
+            :class="s.key === current ? 'bg-slate-100 font-semibold text-slate-900' : 'hover:bg-slate-50'" :aria-current="s.key === current ? 'step' : undefined" @click="select(s.key)">
             <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold"
               :class="{ done: 'bg-emerald-600 text-white', skipped: 'border border-dashed border-slate-400 text-slate-400', todo: 'border border-field text-slate-500' }[stateOf(s)]">
               <Icon v-if="s.done" name="check" :size="13" /><template v-else>{{ steps.indexOf(s) + 1 }}</template>

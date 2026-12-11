@@ -154,7 +154,7 @@ function writeFor(miss) {
         <option value="">Toutes les rubriques</option>
         <option v-for="(label, key) in data.categories" :key="key" :value="key">{{ label }}</option>
       </select>
-      <p v-if="!groups.length" class="card p-6 text-center text-sm text-slate-500">Aucune fiche. <button class="font-semibold text-emerald-700 underline" @click="call('post', '/console/help/defaults')">Remettre les fiches de départ</button></p>
+      <p v-if="!groups.length" class="card p-6 text-center text-sm text-slate-500">Aucune fiche. <button class="link-ink" @click="call('post', '/console/help/defaults')">Remettre les fiches de départ</button></p>
       <div v-for="g in groups" :key="g.key" class="space-y-2">
         <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-500">{{ g.label }}</h2>
         <article v-for="a in g.articles" :key="a.id" class="card flex flex-wrap items-center gap-x-4 gap-y-2 p-3 text-sm" :class="a.is_published ? '' : 'opacity-60'">
@@ -245,11 +245,11 @@ function writeFor(miss) {
         <div>
           <p class="mb-1 text-sm font-medium">Étapes</p>
           <div v-for="(s, i) in article.steps" :key="i" class="mb-2 flex items-center gap-2">
-            <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800">{{ i + 1 }}</span>
+            <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-200 text-xs font-bold text-slate-900">{{ i + 1 }}</span>
             <input v-model="article.steps[i]" class="input" maxlength="300" placeholder="Ouvrez Mes produits et touchez « + Produit »">
             <button type="button" class="btn-ghost px-2 text-red-600" aria-label="Retirer l'étape" @click="article.steps.splice(i, 1)">✕</button>
           </div>
-          <button v-if="article.steps.length < 12" type="button" class="text-sm font-semibold text-emerald-700" @click="article.steps.push('')">+ Ajouter une étape</button>
+          <button v-if="article.steps.length < 12" type="button" class="text-sm link-ink" @click="article.steps.push('')">+ Ajouter une étape</button>
           <p v-if="errors.steps" class="text-sm text-red-600">{{ errors.steps[0] }}</p>
         </div>
         <Field id="help-body" label="Détails (facultatif)" :error="errors.body?.[0]" hint="Cas particuliers, astuces. Une ligne vide sépare les paragraphes.">

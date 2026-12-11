@@ -34,7 +34,7 @@ const FILTERS = [{ value: 'pending', label: 'À récupérer' }, { value: 'receiv
     </div>
     <p class="explain-detail">Un retour ou un échange se crée depuis la commande livrée : bouton « Retour / échange ».</p>
     <div class="flex flex-wrap gap-1">
-      <button v-for="f in FILTERS" :key="f.value" class="rounded-full px-3 py-1 text-sm" :class="status === f.value ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'" @click="status = f.value; load()">
+      <button v-for="f in FILTERS" :key="f.value" class="rounded-full px-3 py-1 text-sm" :class="status === f.value ? 'chip-on' : 'bg-slate-100 text-slate-700'" @click="status = f.value; load()">
         {{ f.label }}<template v-if="f.value === 'pending' && counts.pending"> ({{ counts.pending }})</template>
       </button>
     </div>
@@ -42,7 +42,7 @@ const FILTERS = [{ value: 'pending', label: 'À récupérer' }, { value: 'receiv
     <ul class="space-y-3">
       <li v-for="r in returns" :key="r.id" class="card space-y-1 p-4 text-sm">
         <div class="flex flex-wrap items-center gap-2">
-          <RouterLink :to="`/gestion/commandes/${r.order_id}`" class="font-semibold text-emerald-800">{{ r.reference }} · {{ r.order_reference }}</RouterLink>
+          <RouterLink :to="`/gestion/commandes/${r.order_id}`" class="link-ink">{{ r.reference }} · {{ r.order_reference }}</RouterLink>
           <span>{{ r.customer_name }}</span>
           <span class="rounded px-2 py-0.5 text-xs" :class="r.status === 'pending' ? 'bg-amber-100 text-amber-800' : r.status === 'received' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'">{{ r.status_label }}</span>
           <span class="ml-auto text-xs text-slate-500">{{ formatDateTime(r.created_at) }}</span>

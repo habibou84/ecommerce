@@ -104,13 +104,13 @@ async function createAll() {
 
 <template>
   <div class="mx-auto max-w-2xl space-y-4 pb-24">
-    <RouterLink to="/gestion/commandes" class="back-link text-sm text-slate-500 hover:text-emerald-700">← Commandes</RouterLink>
+    <RouterLink to="/gestion/commandes" class="back-link text-sm text-slate-500 hover:text-slate-900">← Commandes</RouterLink>
     <h1 class="text-xl font-extrabold">Courses sans catalogue</h1>
     <p class="explain-detail">Pour un colis à faire livrer sans choisir d'article : le client, le lieu et le montant à encaisser, tout compris.</p>
 
     <div class="flex gap-2 text-sm font-semibold">
-      <button type="button" class="rounded-full border px-4 py-2" :class="tab === 'quick' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-slate-200'" @click="tab = 'quick'">Course rapide</button>
-      <button type="button" class="rounded-full border px-4 py-2" :class="tab === 'file' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-slate-200'" @click="tab = 'file'">Fichier Excel ou CSV</button>
+      <button type="button" class="rounded-full border px-4 py-2" :class="tab === 'quick' ? 'chip-on' : 'border-slate-200'" @click="tab = 'quick'">Course rapide</button>
+      <button type="button" class="rounded-full border px-4 py-2" :class="tab === 'file' ? 'chip-on' : 'border-slate-200'" @click="tab = 'file'">Fichier Excel ou CSV</button>
     </div>
 
     <Field id="qc-deliverer" label="Qui livre" hint="Choisi : la course lui est confiée dès sa création.">
@@ -146,7 +146,7 @@ async function createAll() {
     <ul v-if="tab === 'quick' && made.length" class="card divide-y divide-slate-100 text-sm">
       <li v-for="m in made" :key="m.id" class="flex items-center gap-3 px-4 py-3">
         <span class="min-w-0 flex-1 truncate">{{ m.label }} · {{ money(m.amount) }}</span>
-        <RouterLink :to="`/gestion/commandes/${m.id}`" class="font-bold text-emerald-700 hover:underline">{{ m.reference }}</RouterLink>
+        <RouterLink :to="`/gestion/commandes/${m.id}`" class="font-bold link-ink">{{ m.reference }}</RouterLink>
       </li>
     </ul>
 

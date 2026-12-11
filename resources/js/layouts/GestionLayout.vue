@@ -375,7 +375,7 @@ async function switchTo(store) {
           :aria-expanded="storeMenu"
           @click="storeMenu = !storeMenu"
         >
-          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand-grad font-bold text-white">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-emerald-700 font-bold text-white">
             {{ (auth.store?.name ?? '?').charAt(0).toUpperCase() }}
           </span>
           <span class="min-w-0 flex-1">
@@ -386,14 +386,14 @@ async function switchTo(store) {
           <svg v-if="addressStores.length > 1" viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 10 5 5 5-5" /></svg>
         </button>
         <!-- Sous le nom, à sa place (plus de chevauchement) -->
-        <a v-if="addressStores.length < 2" :href="auth.store?.url" target="_blank" class="absolute bottom-2.5 left-16 inline-flex items-center gap-1 text-xs text-slate-600 hover:text-emerald-700">Voir le site <Icon name="external" :size="12" /></a>
+        <a v-if="addressStores.length < 2" :href="auth.store?.url" target="_blank" class="absolute bottom-2.5 left-16 inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900">Voir le site <Icon name="external" :size="12" /></a>
         <div v-if="storeMenu" class="absolute inset-x-2 top-14 z-40 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
           <button
             v-for="s in addressStores"
             :key="s.id"
             type="button"
             class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50"
-            :class="s.id === auth.store?.id ? 'font-semibold text-emerald-800' : 'text-slate-700'"
+            :class="s.id === auth.store?.id ? 'font-semibold text-slate-900' : 'text-slate-700'"
             @click="pickStore(s.id)"
           >
             <span class="flex-1 truncate">{{ s.name }}</span>
@@ -413,7 +413,7 @@ async function switchTo(store) {
             <button
               type="button"
               class="flex w-full items-center gap-3 rounded-2xl px-2.5 py-1.5 text-sm font-semibold"
-              :class="isActive(item) ? 'text-emerald-800' : 'text-slate-700 hover:bg-slate-50'"
+              :class="isActive(item) ? 'text-slate-900' : 'text-slate-700 hover:bg-slate-50'"
               :aria-expanded="openGroup === item.label"
               @click="toggle(item)"
             >
@@ -429,7 +429,7 @@ async function switchTo(store) {
                 :key="sub.to"
                 :to="sub.to"
                 class="flex items-center rounded-lg px-3 py-1.5 text-sm"
-                :class="isActive(sub) ? 'bg-emerald-50 font-medium text-emerald-800' : 'text-slate-600 hover:bg-slate-50'"
+                :class="isActive(sub) ? 'nav-on font-semibold' : 'text-slate-600 hover:bg-slate-50'"
                 @click="menuOpen = false"
               >
                 {{ sub.label }}
@@ -441,7 +441,7 @@ async function switchTo(store) {
             v-else
             :to="item.to"
             class="flex items-center gap-3 rounded-2xl px-2.5 py-1.5 text-sm font-semibold"
-            :class="isActive(item) ? 'bg-emerald-50 text-emerald-800' : 'text-slate-700 hover:bg-slate-50'"
+            :class="isActive(item) ? 'nav-on' : 'text-slate-700 hover:bg-slate-50'"
             @click="menuOpen = false"
           >
             <ColorIcon v-if="item.color" :name="item.color" :size="30" />
@@ -522,13 +522,13 @@ async function switchTo(store) {
         <button type="button" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-sky-900" aria-label="Masquer" @click="hideNoCard"><Icon name="close" :size="16" /></button>
       </div>
       <!-- Gratuité pour tous, avec le message choisi dans la console -->
-      <div v-if="auth.store?.free?.banner" class="bg-emerald-700 px-4 py-2 text-center text-sm font-semibold text-white">🎁 {{ auth.store.free.banner }}</div>
+      <div v-if="auth.store?.free?.banner" class="bg-slate-900 px-4 py-2 text-center text-sm font-semibold text-white">🎁 {{ auth.store.free.banner }}</div>
       <!-- Venu du guide de démarrage : un bandeau pour y revenir une fois le réglage fait -->
-      <div v-if="guideStep && route.path !== '/gestion/demarrage'" class="flex items-center gap-3 border-b border-emerald-100 bg-emerald-50 px-4 py-2 text-sm text-emerald-900">
+      <div v-if="guideStep && route.path !== '/gestion/demarrage'" class="flex items-center gap-3 border-b border-slate-200 bg-slate-100 px-4 py-2 text-sm text-slate-900">
         <Icon name="lightbulb" :size="16" class="shrink-0" />
         <span class="min-w-0 flex-1 truncate"><span class="hidden sm:inline">Guide de démarrage : </span>{{ guideStep.title }}</span>
         <RouterLink :to="`/gestion/demarrage?etape=${guideStep.key}`" class="shrink-0 font-semibold underline">Revenir au guide</RouterLink>
-        <button type="button" class="shrink-0 text-emerald-700" aria-label="Fermer" @click="guideClear(); guideStep = null"><Icon name="close" :size="16" /></button>
+        <button type="button" class="shrink-0 text-slate-600" aria-label="Fermer" @click="guideClear(); guideStep = null"><Icon name="close" :size="16" /></button>
       </div>
       <main id="contenu" tabindex="-1" class="mx-auto max-w-6xl p-4 pb-24 focus:outline-none sm:p-6 sm:pb-24 lg:pb-6">
         <!-- Changement de boutique : la page est recréée avec les données de la nouvelle boutique -->
@@ -556,17 +556,17 @@ async function switchTo(store) {
         </div>
       </section>
     </div>
-    <!-- Téléphone : les gestes de tous les jours sous le pouce (onglet actif en couleur sur une pastille, comme dans Jibiat) -->
+    <!-- Téléphone : les gestes de tous les jours sous le pouce (onglet actif en encre sur une pastille, repéré par un trait vert) -->
     <nav v-if="!swipeHome && !swipeOn" class="hide-on-keyboard fixed inset-x-0 bottom-0 z-10 border-t border-slate-200/70 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Navigation principale">
       <div class="mx-auto grid h-[66px] max-w-md items-start px-1 pt-1.5" :class="canOpen('/gestion/live') ? 'grid-cols-6' : 'grid-cols-5'">
-        <RouterLink v-for="tab in bottomTabs.slice(0, 2)" :key="tab.to" :to="tab.to" class="flex flex-col items-center gap-0.5 text-xs font-semibold" :class="isActive(tab) ? 'text-emerald-700' : 'text-slate-600'">
-          <span class="grid h-8 w-12 place-items-center rounded-full" :class="isActive(tab) ? 'bg-emerald-50' : ''">
+        <RouterLink v-for="tab in bottomTabs.slice(0, 2)" :key="tab.to" :to="tab.to" class="relative flex flex-col items-center gap-0.5 text-xs font-semibold" :class="isActive(tab) ? 'tab-on' : 'text-slate-600'">
+          <span class="grid h-8 w-12 place-items-center rounded-full" :class="isActive(tab) ? 'bg-slate-100' : ''">
             <ColorIcon v-if="isActive(tab)" :name="bottomColor[tab.icon]" :size="26" :tile="false" />
             <Icon v-else :name="tab.icon" :size="22" />
           </span>{{ tab.label }}
         </RouterLink>
         <div class="flex justify-center">
-          <RouterLink v-if="canOrder" to="/gestion/commandes/nouvelle" class="-mt-5 grid h-[56px] w-[56px] place-items-center rounded-[20px] bg-brand-grad text-white shadow-[0_10px_24px_-8px_rgb(1_124_64/0.7)] active:scale-95 transition" aria-label="Nouvelle commande">
+          <RouterLink v-if="canOrder" to="/gestion/commandes/nouvelle" class="-mt-5 grid h-[56px] w-[56px] place-items-center rounded-[20px] bg-emerald-700 text-white shadow-lg shadow-slate-900/25 active:scale-95 transition" aria-label="Nouvelle commande">
             <Icon name="plus" :size="26" />
           </RouterLink>
         </div>
@@ -574,16 +574,16 @@ async function switchTo(store) {
         <RouterLink v-if="canOpen('/gestion/live')" to="/gestion/live" class="flex flex-col items-center gap-0.5 text-xs font-bold text-live">
           <span class="grid h-8 w-12 place-items-center rounded-full" :class="isActive({ to: '/gestion/live' }) ? 'bg-live-soft' : ''"><ColorIcon name="live" :size="26" :tile="false" /></span>Live
         </RouterLink>
-        <RouterLink v-if="canOpen('/gestion/messages')" to="/gestion/messages" class="relative flex flex-col items-center gap-0.5 text-xs font-semibold" :class="isActive({ to: '/gestion/messages' }) ? 'text-emerald-700' : 'text-slate-600'">
-          <span class="grid h-8 w-12 place-items-center rounded-full" :class="isActive({ to: '/gestion/messages' }) ? 'bg-emerald-50' : ''">
+        <RouterLink v-if="canOpen('/gestion/messages')" to="/gestion/messages" class="relative flex flex-col items-center gap-0.5 text-xs font-semibold" :class="isActive({ to: '/gestion/messages' }) ? 'tab-on' : 'text-slate-600'">
+          <span class="grid h-8 w-12 place-items-center rounded-full" :class="isActive({ to: '/gestion/messages' }) ? 'bg-slate-100' : ''">
             <ColorIcon v-if="isActive({ to: '/gestion/messages' })" name="whatsapp" :size="26" :tile="false" />
             <Icon v-else name="messages" :size="22" />
           </span>Messages
           <span v-if="badges.messages" class="absolute right-[calc(50%-22px)] -top-0.5 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-pastille font-bold leading-[18px] text-white ring-2 ring-white">{{ badges.messages > 99 ? '99+' : badges.messages }}</span>
         </RouterLink>
         <span v-else />
-        <button type="button" class="flex flex-col items-center gap-0.5 text-xs font-semibold" :class="plusOpen ? 'text-emerald-700' : 'text-slate-600'" @click="plusOpen = true">
-          <span class="grid h-8 w-12 place-items-center rounded-full" :class="plusOpen ? 'bg-emerald-50' : ''">
+        <button type="button" class="relative flex flex-col items-center gap-0.5 text-xs font-semibold" :class="plusOpen ? 'tab-on' : 'text-slate-600'" @click="plusOpen = true">
+          <span class="grid h-8 w-12 place-items-center rounded-full" :class="plusOpen ? 'bg-slate-100' : ''">
             <ColorIcon v-if="plusOpen" name="menu" :size="26" :tile="false" />
             <Icon v-else name="menu" :size="22" />
           </span>Plus

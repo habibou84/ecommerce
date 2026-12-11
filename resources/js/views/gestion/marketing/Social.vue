@@ -138,7 +138,7 @@ async function cancel(post) {
         </button>
       </div>
       <div>
-        <p class="explain">Les messages Messenger et Instagram arrivent dans <RouterLink to="/gestion/messages" class="text-emerald-700 underline">Messages</RouterLink>.</p>
+        <p class="explain">Les messages Messenger et Instagram arrivent dans <RouterLink to="/gestion/messages" class="link-ink">Messages</RouterLink>.</p>
         <p class="explain-detail">Instagram se connecte avec la page Facebook : le compte doit être professionnel et lié à la page.</p>
       </div>
       <p v-if="!data.available.meta || !data.available.tiktok" class="text-amber-800">
@@ -182,7 +182,7 @@ async function cancel(post) {
               <NetworkMark :network="n.network" />
               <span class="rounded-full px-1.5" :class="STATUS[n.status]?.[1]">{{ STATUS[n.status]?.[0] ?? n.status }}</span>
               {{ n.clicks }} clic(s) · {{ n.orders }} cde · {{ money(n.revenue) }}
-              <a v-if="n.url" :href="n.url" target="_blank" rel="noopener" class="text-emerald-700 underline">voir</a>
+              <a v-if="n.url" :href="n.url" target="_blank" rel="noopener" class="link-ink">voir</a>
               <span v-if="n.error" class="text-red-700" :title="n.error"><Icon name="alert" :size="14" /></span>
             </span>
           </div>
@@ -193,7 +193,7 @@ async function cancel(post) {
     <Modal v-if="pages" title="Quelle page Facebook ?" @close="pages = null">
       <ul class="space-y-2 text-sm">
         <li v-for="p in pages" :key="p.id">
-          <button class="w-full rounded-lg border border-slate-200 p-3 text-left hover:border-emerald-600" :disabled="busy" @click="choose(p)">
+          <button class="w-full rounded-lg border border-slate-200 p-3 text-left hover:border-slate-400" :disabled="busy" @click="choose(p)">
             <span class="flex items-center gap-1.5 font-medium"><NetworkMark network="facebook" />{{ p.name }}</span>
             <span class="block text-slate-500">{{ p.instagram ? `Instagram @${p.instagram.name}` : 'Pas de compte Instagram professionnel lié' }}</span>
           </button>

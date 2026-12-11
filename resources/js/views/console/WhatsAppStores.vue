@@ -46,7 +46,7 @@ const counts = computed(() => result.value?.counts ?? {})
         <thead class="border-b border-slate-200 text-left text-xs text-slate-500"><tr><th class="px-4 py-2">Boutique</th><th>Numéro</th><th>État</th><th>Raison</th><th>Depuis</th><th class="px-4 text-right">Vérifié</th></tr></thead>
         <tbody class="divide-y divide-slate-100">
           <tr v-for="(a, i) in result.data" :key="i" class="hover:bg-slate-50">
-            <td class="px-4 py-2"><RouterLink v-if="a.store" :to="`/console/boutiques/${a.store.id}`" class="font-medium text-emerald-800 hover:underline">{{ a.store.name }}</RouterLink></td>
+            <td class="px-4 py-2"><RouterLink v-if="a.store" :to="`/console/boutiques/${a.store.id}`" class="link-ink">{{ a.store.name }}</RouterLink></td>
             <td class="whitespace-nowrap">{{ a.phone }}</td>
             <td><span class="rounded px-2 py-0.5 text-xs font-semibold" :class="(BADGE[a.state] ?? BADGE.unknown)[1]">{{ (BADGE[a.state] ?? BADGE.unknown)[0] }}</span></td>
             <td>{{ a.reason ?? '—' }}</td>

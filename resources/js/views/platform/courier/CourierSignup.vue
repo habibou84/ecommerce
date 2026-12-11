@@ -70,14 +70,14 @@ async function submit() {
         <p class="label">Véhicule</p>
         <div class="flex flex-wrap gap-2">
           <button v-for="(label, key) in vehicles" :key="key" type="button" class="rounded-full border px-3 py-1.5 text-sm"
-                  :class="form.vehicle_type === key ? 'border-emerald-600 bg-emerald-50 font-medium' : 'border-field'" @click="form.vehicle_type = key">{{ label }}</button>
+                  :class="form.vehicle_type === key ? 'chip-on font-medium' : 'border-field'" @click="form.vehicle_type = key">{{ label }}</button>
         </div>
       </div>
       <div>
         <p class="label">Où livrez-vous ?</p>
         <div class="flex flex-wrap gap-2">
           <button v-for="c in communes" :key="c.id" type="button" class="rounded-full border px-3 py-1.5 text-sm"
-                  :class="form.place_ids.includes(c.id) ? 'border-emerald-600 bg-emerald-50 font-medium' : 'border-field'" @click="toggle(c.id)">{{ c.name }}</button>
+                  :class="form.place_ids.includes(c.id) ? 'chip-on font-medium' : 'border-field'" @click="toggle(c.id)">{{ c.name }}</button>
         </div>
         <p class="explain-detail mt-1">Les quartiers s'ajoutent ensuite dans votre profil.</p>
       </div>
@@ -97,7 +97,7 @@ async function submit() {
       <button class="btn-brand w-full" :disabled="busy">{{ busy ? 'Un instant…' : 'Recevoir le code sur WhatsApp' }}</button>
     </form>
     <template #footer>
-      Déjà inscrit ? <RouterLink to="/livreur/connexion" class="font-medium text-emerald-700 hover:underline">Se connecter</RouterLink>
+      Déjà inscrit ? <RouterLink to="/livreur/connexion" class="link-ink">Se connecter</RouterLink>
     </template>
   </AuthShell>
 </template>

@@ -459,7 +459,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
       <div v-else-if="carriers" class="card divide-y divide-slate-200 overflow-hidden text-sm">
         <article v-for="c in carriers" :key="c.id">
           <button type="button" class="flex min-h-16 w-full items-center gap-3 px-3.5 py-2.5 text-left" :aria-expanded="openCarrier === c.id" @click="openCarrier = openCarrier === c.id ? null : c.id">
-            <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-700 font-bold text-white" aria-hidden="true">{{ c.name.slice(0, 1).toUpperCase() }}</span>
+            <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-slate-900 font-bold text-white" aria-hidden="true">{{ c.name.slice(0, 1).toUpperCase() }}</span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-semibold">{{ c.name }}</span>
               <span class="block truncate text-xs text-slate-500">
@@ -546,7 +546,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
           <div class="flex items-center gap-2 pr-3">
             <button type="button" class="flex min-h-[4.75rem] min-w-0 flex-1 items-center gap-3 py-2.5 pl-3.5 text-left" :aria-expanded="openDirectory === d.slug" @click="openDirectory = openDirectory === d.slug ? null : d.slug">
               <img v-if="d.logo_url" :src="d.logo_url" alt="" class="h-10 w-10 shrink-0 rounded-lg object-contain">
-              <span v-else class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-700 font-bold text-white" aria-hidden="true">{{ d.name.slice(0, 1).toUpperCase() }}</span>
+              <span v-else class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-slate-900 font-bold text-white" aria-hidden="true">{{ d.name.slice(0, 1).toUpperCase() }}</span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm font-semibold">{{ d.name }}</span>
                 <span class="block truncate text-xs text-slate-500">{{ d.cities.join(', ') || 'Côte d\'Ivoire' }}<template v-if="d.ships_inland"> · vers l'intérieur</template></span>
@@ -576,7 +576,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
 
           <div v-if="openDirectory === d.slug" class="space-y-2.5 px-3.5 pb-3.5">
             <span v-if="d.partner" class="inline-block rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">Vous a invité</span>
-            <span v-else-if="d.near" class="inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">Près de vous</span>
+            <span v-else-if="d.near" class="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-900">Près de vous</span>
             <p v-if="d.pitch" class="break-words text-slate-700">{{ d.pitch }}</p>
             <dl class="grid grid-cols-3 gap-2 text-center">
               <div class="rounded-lg bg-slate-50 p-2"><dt class="text-xs text-slate-500">Réussite</dt><dd class="font-semibold">{{ percent(d.stats.success_rate) }}</dd></div>
@@ -656,8 +656,8 @@ const copy = (text) => navigator.clipboard?.writeText(text)
         <h4 class="mb-1 text-sm font-semibold">Quartiers couverts</h4>
         <p class="mb-3 text-sm text-slate-600">La zone de l'entreprise pour chaque quartier. Sans zone : pas de livraison.</p>
         <div class="mb-3 flex gap-2 text-sm">
-          <button class="rounded-full px-3 py-1" :class="zoneFilter === 'unmapped' ? 'bg-emerald-700 text-white' : 'bg-slate-100'" @click="zoneFilter = 'unmapped'">Sans zone</button>
-          <button class="rounded-full px-3 py-1" :class="zoneFilter === 'all' ? 'bg-emerald-700 text-white' : 'bg-slate-100'" @click="zoneFilter = 'all'">Tous</button>
+          <button class="rounded-full px-3 py-1" :class="zoneFilter === 'unmapped' ? 'chip-on' : 'bg-slate-100'" @click="zoneFilter = 'unmapped'">Sans zone</button>
+          <button class="rounded-full px-3 py-1" :class="zoneFilter === 'all' ? 'chip-on' : 'bg-slate-100'" @click="zoneFilter = 'all'">Tous</button>
         </div>
         <ul class="max-h-[50vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm">
           <li v-for="p in shownPlaces" :key="p.place_id" class="flex items-center gap-3 px-3 py-2">
@@ -726,7 +726,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
 
     <Modal v-if="modal === 'report'" :title="`Vos livraisons chez ${current.name}`" wide @close="modal = null">
       <div class="mb-3 flex gap-2 text-sm">
-        <button v-for="d in [7, 30, 90]" :key="d" class="rounded-full border px-3 py-1" :class="reportDays === d ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-slate-200'" @click="openReport(current, d)">{{ d }} jours</button>
+        <button v-for="d in [7, 30, 90]" :key="d" class="rounded-full border px-3 py-1" :class="reportDays === d ? 'chip-on' : 'border-slate-200'" @click="openReport(current, d)">{{ d }} jours</button>
       </div>
       <Alert v-if="error">{{ error }}</Alert>
       <p v-else-if="!report" class="text-sm text-slate-500">Lecture des statistiques de l'entreprise…</p>

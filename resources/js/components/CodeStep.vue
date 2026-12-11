@@ -179,7 +179,7 @@ onBeforeUnmount(() => {
         <button class="btn-brand w-full" :disabled="busy || code.length < 6">{{ busy ? 'Vérification…' : submitLabel }}</button>
 
         <p class="text-center text-sm text-slate-600">
-          <button v-if="wait === 0" type="button" class="font-medium text-emerald-700 hover:underline" :disabled="busy" @click="sendSms">Renvoyer un code</button>
+          <button v-if="wait === 0" type="button" class="link-ink" :disabled="busy" @click="sendSms">Renvoyer un code</button>
           <span v-else>Nouveau code possible dans {{ wait }} s</span>
         </p>
       </template>

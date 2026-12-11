@@ -33,15 +33,15 @@ async function pay() {
 <template>
   <div class="space-y-2.5">
     <div class="grid grid-cols-2 gap-2">
-      <button type="button" class="rounded-xl border-2 py-2.5 text-sm font-extrabold" :class="mode === 'pack' ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-200'" @click="mode = 'pack'">🧾 Pack</button>
-      <button type="button" class="rounded-xl border-2 py-2.5 text-sm font-extrabold" :class="mode === 'month' ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-200'" @click="mode = 'month'">♾️ Illimité 30 j</button>
+      <button type="button" class="rounded-xl border-2 py-2.5 text-sm font-extrabold" :class="mode === 'pack' ? 'chip-on' : 'border-slate-200'" @click="mode = 'pack'">🧾 Pack</button>
+      <button type="button" class="rounded-xl border-2 py-2.5 text-sm font-extrabold" :class="mode === 'month' ? 'chip-on' : 'border-slate-200'" @click="mode = 'month'">♾️ Illimité 30 j</button>
     </div>
     <template v-if="mode === 'pack'">
       <button v-for="p in data.packs" :key="p.index" type="button" class="flex w-full items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left"
         :class="pack === p.index ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'" @click="pack = p.index">
         <span class="min-w-0 flex-1">
           <b class="font-display text-base">{{ nb(p.orders) }} commandes</b>
-          <span v-if="p.advised" class="ml-1 rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-extrabold text-white">Conseillé</span>
+          <span v-if="p.advised" class="ml-1 rounded-full bg-slate-900 px-2 py-0.5 text-xs font-extrabold text-white">Conseillé</span>
           <span class="block text-xs text-slate-500">+ {{ nb(p.ai) }} actions IA</span>
         </span>
         <span class="text-right"><b class="block font-display text-base tabular-nums">{{ money(p.price) }}</b><span class="text-xs text-slate-500">{{ p.unit }} F / commande</span></span>

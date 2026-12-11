@@ -70,7 +70,7 @@ watch(filter, load)
       <div v-for="r in rows ?? []" :key="r.id" class="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3">
         <span class="w-36 shrink-0 text-slate-500">{{ formatDateTime(r.at) }}</span>
         <span class="font-semibold">{{ LABELS[r.action] ?? r.action }}</span>
-        <RouterLink v-if="r.store" :to="`/console/boutiques/${r.store.id}`" class="text-emerald-800 hover:underline">{{ r.store.name }}</RouterLink>
+        <RouterLink v-if="r.store" :to="`/console/boutiques/${r.store.id}`" class="link-ink">{{ r.store.name }}</RouterLink>
         <span class="ml-auto text-xs text-slate-500">{{ r.admin }} · {{ r.ip }}</span>
         <span v-if="r.data?.device" class="w-full truncate text-xs text-slate-400">{{ r.data.device }}</span>
       </div>

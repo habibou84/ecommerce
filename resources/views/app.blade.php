@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#017c40">
+    <meta name="theme-color" content="#17724f">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/png" href="/brand/logo-256.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">

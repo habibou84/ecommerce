@@ -210,9 +210,9 @@ async function save() {
 
       <!-- Catalogue -->
       <div v-else-if="tab === 'catalog'" class="space-y-3">
-        <button type="button" class="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50 p-3 text-left" @click="tab = 'new'">
-          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-700 text-2xl text-white">＋</span>
-          <span class="min-w-0 flex-1"><b class="block text-base text-emerald-900">Nouvel article</b><span class="text-xs text-emerald-800">Pas encore au catalogue ? Prends la photo, l'IA remplit la fiche.</span></span>
+        <button type="button" class="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 p-3 text-left" @click="tab = 'new'">
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-slate-900 text-2xl text-white">＋</span>
+          <span class="min-w-0 flex-1"><b class="block text-base text-slate-900">Nouvel article</b><span class="text-xs text-slate-700">Pas encore au catalogue ? Prends la photo, l'IA remplit la fiche.</span></span>
         </button>
         <input v-model="search" class="input" placeholder="🔍 Chercher un article" @input="find" />
         <ul class="divide-y divide-slate-100 rounded-xl border border-slate-200">

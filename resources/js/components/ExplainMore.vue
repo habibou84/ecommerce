@@ -5,7 +5,7 @@ defineProps({ label: { type: String, default: 'En savoir plus' } })
 
 <template>
   <details class="group mt-1.5">
-    <summary class="inline-flex cursor-pointer list-none items-center gap-1 text-sm font-semibold text-emerald-700 [&::-webkit-details-marker]:hidden">
+    <summary class="inline-flex cursor-pointer list-none items-center gap-1 text-sm link-ink [&::-webkit-details-marker]:hidden">
       {{ label }}<span class="transition group-open:rotate-180" aria-hidden="true">⌄</span>
     </summary>
     <div class="explain-detail mt-1 space-y-1"><slot /></div>

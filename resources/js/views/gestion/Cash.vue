@@ -77,7 +77,7 @@ const toCollect = computed(() => (data.value ? data.value.position.couriers_cash
             <p class="text-sm font-medium text-slate-600">Clients : reste à payer</p>
             <p class="whitespace-nowrap text-2xl font-bold">{{ money(data.position.customers_due) }}</p>
             <p class="text-xs text-slate-600">{{ data.position.customers_due_count }} commande{{ data.position.customers_due_count > 1 ? 's livrées, pas soldées' : ' livrée, pas soldée' }}</p>
-            <p v-if="data.position.customers_due_count" class="mt-1 text-xs font-medium text-emerald-800">Voir le détail ›</p>
+            <p v-if="data.position.customers_due_count" class="mt-1 text-xs link-ink">Voir le détail ›</p>
           </RouterLink>
           <component :is="auth.can('couriers.manage') ? 'RouterLink' : 'div'" to="/gestion/livraisons/livreurs" class="card block p-4">
             <p class="text-sm font-medium text-slate-600">À payer à mes livreurs</p>
