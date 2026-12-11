@@ -34,12 +34,15 @@
     --text-pastille: 0.6875rem;
     --text-pastille--line-height: 1rem;
     --text-xs--line-height: 1.15rem;
-    /* Neutres : une seule échelle de gris, légèrement teintée de vert comme la marque (charte des couleurs).
-       Textes : 400 = 5,3:1 et 500 = 7,4:1 sur le fond de page ; 900 = texte principal. */
-    --color-slate-50: #f5f7f4;
-    --color-slate-100: #eef1ed;
-    --color-slate-200: #e0e5df;
-    --color-slate-300: #c7cfc6;
+    /* Charte 60 / 30 / 10 (docs/LEXIQUE-INTERFACE.md) : fonds sable et blanc, encre pour les textes, les liens et
+       ce qui est actif, vert de la marque en signature seulement (bouton principal, trait de l'élément actif, réussite). */
+    /* Neutres : fonds et bordures « sable » (50 à 300, blanc cassé chaud qui fait ressortir le vert au lieu de le
+       répéter), textes « encre » (400 à 950, noir légèrement vert).
+       Textes : 400 = 5,2:1 et 500 = 7,3:1 sur le fond de page ; 900 = texte principal (16:1). */
+    --color-slate-50: #f6f5f1;
+    --color-slate-100: #eeede8;
+    --color-slate-200: #e2e0d9;
+    --color-slate-300: #cfcdc5;
     --color-slate-400: #5b6a62;
     --color-slate-500: #46544c;
     --color-slate-600: #3d4a44;
@@ -94,21 +97,22 @@
     --color-live-soft: #ffecef;
     /* Bulles de conversation WhatsApp dans les exemples (imitation de l'application WhatsApp) */
     --color-whatsapp-bubble: #d9fdd3;
-    /* Vert nuit : menu sur ordinateur, en-têtes */
-    --color-night: #063b24;
-    /* Verts du logo Jibiat Marchand (du vert profond au vert vif) à la place du vert émeraude de Tailwind :
-       toute l'interface (boutons, liens, badges, fonds) suit la marque. 700 garde un contraste AA avec le blanc. */
-    --color-emerald-50: #ecfdf1;
-    --color-emerald-100: #d1fadf;
-    --color-emerald-200: #a6f3c2;
-    --color-emerald-300: #6be79a;
-    --color-emerald-400: #33d46d;
-    --color-emerald-500: #0fbb4f;
-    --color-emerald-600: #039a45;
-    --color-emerald-700: #017c40;
-    --color-emerald-800: #01653a;
-    --color-emerald-900: #03462c;
-    --color-emerald-950: #012e1b;
+    /* Encre : titres de l'accueil, étiquettes sombres */
+    --color-night: var(--color-slate-900);
+    /* Vert Jibiat Marchand, profond et peu saturé, à la place du vert émeraude de Tailwind. Il signe l'interface
+       sans la remplir : bouton principal, trait de l'élément actif, champ en cours de saisie, réussite.
+       Blanc sur 700 = 5,9:1 ; 700 sur 50 = 5,4:1 ; 800 sur 100 = 6,7:1. */
+    --color-emerald-50: #eef6f1;
+    --color-emerald-100: #dcefe4;
+    --color-emerald-200: #bfe1cf;
+    --color-emerald-300: #93cdb0;
+    --color-emerald-400: #5fb38d;
+    --color-emerald-500: #3d9a72;
+    --color-emerald-600: #2a8c65;
+    --color-emerald-700: #17724f;
+    --color-emerald-800: #0f5c40;
+    --color-emerald-900: #0b3d2c;
+    --color-emerald-950: #05241a;
 }
 
 /* Tailwind 4 colore les bordures en « currentColor » : on retrouve le gris clair */
@@ -152,7 +156,7 @@
 }
 
 /* Composants d'interface (mêmes noms que dans Delivery App) */
-/* Style « dégradé doux », le même que l'application Jibiat : ombre légère des cartes, dégradé de la marque */
+/* Ombre légère des cartes, carte vedette en encre */
 @utility shadow-soft {
     box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 6px 20px -8px rgb(15 23 42 / 0.12);
 }
@@ -164,9 +168,9 @@
 }
 
 @utility bg-brand-grad {
-    /* Dégradé calme (700 → 900) : le vert vif 400-500 reste aux petits éléments */
-    background-color: var(--color-emerald-800);
-    background-image: linear-gradient(140deg, var(--color-emerald-700) 0%, var(--color-emerald-900) 100%);
+    /* Carte vedette (accueil, live, offre) : aplat d'encre, plus de dégradé vert. Le vert y revient en détail
+       (texte emerald-200/300, bouton). Le nom est gardé, il est utilisé partout. */
+    background-color: var(--color-slate-900);
 }
 @utility btn {
     @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed;
@@ -182,6 +186,35 @@
 }
 @utility btn-danger {
     @apply btn bg-red-600 text-white hover:bg-red-700;
+}
+/* Lien dans un texte ou action en texte : encre, souligné d'un trait vert (le vert reste un ornement) */
+@utility link-ink {
+    @apply font-semibold text-slate-900 underline decoration-emerald-600 decoration-2 underline-offset-4 hover:decoration-slate-900;
+}
+/* Filtre, pastille d'onglet ou segment actif : encre pleine */
+@utility chip-on {
+    @apply border-slate-900 bg-slate-900 text-white;
+}
+/* Entrée de menu active : fond sable, texte encre, trait vert à gauche */
+@utility nav-on {
+    background-color: var(--color-slate-100);
+    color: var(--color-slate-900);
+    box-shadow: inset 3px 0 0 var(--color-emerald-700);
+}
+/* Onglet actif de la barre du bas : encre, avec un petit trait vert accroché au bord de la barre */
+@utility tab-on {
+    color: var(--color-slate-900);
+    &::before {
+        content: '';
+        position: absolute;
+        top: -0.375rem;
+        left: 50%;
+        width: 1.5rem;
+        height: 3px;
+        translate: -50% 0;
+        border-radius: 0 0 3px 3px;
+        background-color: var(--color-emerald-700);
+    }
 }
 @utility btn-ghost {
     @apply btn text-slate-600 hover:bg-slate-100;

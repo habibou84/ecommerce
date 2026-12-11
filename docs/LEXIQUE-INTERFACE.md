@@ -40,11 +40,15 @@ Toutes les couleurs sont déclarées dans `resources/css/app.css` (`@theme`). Pa
 (`#…`, `bg-[#…]`) dans la gestion : on utilise les classes ci-dessous. Seul l'écran diffusé pendant le live
 (LiveDisplay, LiveShowStage, LiveOverlay) a sa propre palette.
 
+Règle 60 / 30 / 10 : les fonds sont sable ou blancs (60 %), l'encre porte les textes, les liens et ce qui est actif
+(30 %), le vert de la marque signe l'écran sans le remplir (10 %). Quand tout est vert, plus rien ne ressort.
+
 | Rôle | Classes | Pour |
 | --- | --- | --- |
-| Marque | `emerald-700` (actions), `emerald-800` (survol), `emerald-50`/`100` (fonds) | Boutons, liens, onglet actif |
+| Sable | `slate-50` (fond d'écran), `slate-100` à `300` (survols, bordures), `white` (cartes) | Fonds et bordures |
+| Encre | `slate-900` (texte, liens, actif), `slate-400` à `800` (textes secondaires), `field` (bord des champs) | Textes, titres, chiffres, liens (`link-ink`), filtre actif (`chip-on`), bandeaux et cartes vedettes (`bg-brand-grad`) |
+| Marque | `emerald-700` (bouton principal, logo), `emerald-800` (survol) | Un bouton principal par écran, le trait de l'élément actif (`nav-on`, `tab-on`, onglet souligné), le champ en cours de saisie |
 | Live | `live`, `live-soft` | En petit seulement : onglet Live, son icône, point « en direct ». Les cartes du live sont en `bg-brand-grad` |
-| Neutres | `slate-*` (gris teinté de vert), `field` (bord des champs) | Fonds, textes, bordures |
 | Attention | `ocre-*`, ocre doré (`amber` et `orange` reprennent l'ocre) | À confirmer, non payée, à faire livrer, stock bas, échec à décider |
 | Danger | `red-*` | Retard, perte, refus, erreur, suppression |
 | En cours | `sky-*` | Confirmée, en préparation, course demandée |
@@ -54,7 +58,13 @@ Toutes les couleurs sont déclarées dans `resources/css/app.css` (`@theme`). Pa
 | Externes | `whatsapp`, `facebook` | Uniquement leurs propres boutons |
 
 - Badge d'état : fond doux + texte foncé de la même teinte (`bg-ocre-50 text-ocre-800`, `bg-sky-100 text-sky-800`…).
-- Texte blanc seulement sur `emerald-700` ou plus foncé, `ocre-700`, `red-600`, `whatsapp`, `facebook`, `bg-brand-grad`.
+- Texte blanc seulement sur `emerald-700` ou plus foncé, `slate-900`, `ocre-700`, `red-600`, `whatsapp`, `facebook`, `bg-brand-grad`.
+- Le vert ne sert pas à dire « cliquable » ni à décorer. Un lien dans un texte est en `link-ink` (encre, souligné d'un
+  trait vert). Un chiffre ou un titre est en encre. Une pastille d'icône ou un encadré d'aide est en `slate-100`.
+  Un compteur (non lus, à traiter) est en `ocre-700` ou en `slate-800`, jamais en vert.
+- Filtre, pastille ou segment actif : `chip-on` (encre pleine). Onglet souligné actif : `border-emerald-700 text-slate-900`.
+  Entrée de menu active : `nav-on`. Onglet actif de la barre du bas : `tab-on`.
+- `bg-brand-grad` est un aplat d'encre (plus de dégradé vert) ; le vert y revient en détail (`text-emerald-200`, bouton).
 - Couleurs des statuts : `lib/orders.js` (`STATUS_TONES`, `PAYMENT_TONES`) et `lib/shipping.js` (`SHIPMENT_TONES`).
 - Deux choix côte à côte (ex. « Préparer un live » / « Commandes WhatsApp ») ont la même forme : le choix retenu
   prend `border-emerald-700 bg-emerald-50` et une coche.
