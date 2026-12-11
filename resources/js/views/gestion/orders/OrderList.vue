@@ -412,9 +412,9 @@ async function exportList() {
       </div>
       <button type="button" class="btn-secondary relative shrink-0 px-3" @click="filtersOpen = true">
         <Icon name="filter" :size="18" />Filtres
-        <span v-if="activeFilters.length" class="rounded-full bg-emerald-700 px-1.5 text-xs text-white">{{ activeFilters.length }}</span>
+        <span v-if="activeFilters.length" class="rounded-full bg-ocre-700 px-1.5 text-xs text-white">{{ activeFilters.length }}</span>
       </button>
-      <button type="button" class="shrink-0 rounded-xl border px-3 py-2.5 text-sm font-semibold lg:hidden" :class="selecting ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-field bg-white text-slate-700'" @click="selecting = !selecting; if (!selecting) selected = new Set()">{{ selecting ? 'Terminer' : 'Choisir' }}</button>
+      <button type="button" class="shrink-0 rounded-xl border px-3 py-2.5 text-sm font-semibold lg:hidden" :class="selecting ? 'chip-on' : 'border-field bg-white text-slate-700'" @click="selecting = !selecting; if (!selecting) selected = new Set()">{{ selecting ? 'Terminer' : 'Choisir' }}</button>
       <select v-model="filters.sort" class="input hidden w-auto sm:block" aria-label="Trier">
         <option v-for="s in SORTS" :key="s.value" :value="s.value">Trier : {{ s.label.toLowerCase() }}</option>
       </select>
@@ -450,7 +450,7 @@ async function exportList() {
       <button v-for="f in activeFilters" :key="f.key" type="button" class="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1 text-white" @click="filters[f.key] = ''">
         {{ f.label }}<Icon name="close" :size="14" />
       </button>
-      <button type="button" class="text-emerald-700 hover:underline" @click="clearFilters">Tout effacer</button>
+      <button type="button" class="link-ink" @click="clearFilters">Tout effacer</button>
     </div>
 
     <!-- Avancement : total, livré, barre, et le point de l'argent -->
@@ -465,11 +465,11 @@ async function exportList() {
         role="tab"
         :aria-selected="filters.status === tab.value"
         class="-mb-px inline-flex min-h-11 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-[2.5px] text-sm font-semibold sm:flex-none"
-        :class="filters.status === tab.value ? (tab.alert && counts.failed ? 'border-red-700 text-red-800' : 'border-emerald-700 text-emerald-800') : tab.alert && counts.failed ? 'border-transparent text-red-700 hover:border-red-200' : 'border-transparent text-slate-600 hover:border-field hover:text-slate-900'"
+        :class="filters.status === tab.value ? (tab.alert && counts.failed ? 'border-red-700 text-red-800' : 'border-emerald-700 text-slate-900') : tab.alert && counts.failed ? 'border-transparent text-red-700 hover:border-red-200' : 'border-transparent text-slate-600 hover:border-field hover:text-slate-900'"
         @click="filters.status = tab.value"
       >
         {{ tab.label }}
-        <span class="rounded-md px-1.5 text-xs font-bold" :class="tab.alert && counts.failed ? 'bg-red-100 text-red-800' : filters.status === tab.value ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'">{{ tabCount(counts, tab.value) }}</span>
+        <span class="rounded-md px-1.5 text-xs font-bold" :class="tab.alert && counts.failed ? 'bg-red-100 text-red-800' : filters.status === tab.value ? 'bg-slate-100 text-slate-900' : 'bg-slate-100 text-slate-700'">{{ tabCount(counts, tab.value) }}</span>
       </button>
     </nav>
 
@@ -477,7 +477,7 @@ async function exportList() {
     <Alert v-if="notice" tone="success">{{ notice }}</Alert>
     <MaterielTip v-if="labelTip" category="impression" text="Imprimez vos étiquettes en 2 secondes :" />
 
-    <p v-if="selecting && !selected.size" class="rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 lg:hidden">Touchez les commandes à choisir : les actions apparaissent en haut.</p>
+    <p v-if="selecting && !selected.size" class="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-900 lg:hidden">Touchez les commandes à choisir : les actions apparaissent en haut.</p>
 
     <!-- Plusieurs commandes cochées -->
     <div v-if="selected.size" class="sticky top-[4.5rem] z-20 flex flex-wrap items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">
@@ -519,8 +519,8 @@ async function exportList() {
                 <div class="flex items-center gap-3">
                   <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-xs font-extrabold" :class="avatar(o.customer_name || phone(o)).tone">{{ avatar(o.customer_name || phone(o)).initials }}</span>
                   <div class="min-w-0">
-                    <RouterLink :to="`/gestion/commandes/${o.id}`" class="block truncate font-semibold hover:text-emerald-700">{{ o.customer_name || phone(o) || 'Client au comptoir' }}</RouterLink>
-                    <p class="truncate text-slate-500" :title="phone(o)"><RouterLink :to="`/gestion/commandes/${o.id}`" class="font-semibold text-slate-700 hover:text-emerald-700">{{ o.reference }}</RouterLink> · {{ timeOf(o) }}<span v-if="riskLabel(o.risk_score)" class="ml-1 rounded-full px-1.5 text-xs" :class="riskLabel(o.risk_score).tone">{{ riskLabel(o.risk_score).label }}</span><span v-if="o.possible_duplicate" class="ml-1 rounded-full bg-amber-100 px-1.5 text-xs text-amber-900" title="Autre commande en cours de ce client à moins de 24 h">Doublon ?</span></p>
+                    <RouterLink :to="`/gestion/commandes/${o.id}`" class="block truncate font-semibold hover:text-slate-900">{{ o.customer_name || phone(o) || 'Client au comptoir' }}</RouterLink>
+                    <p class="truncate text-slate-500" :title="phone(o)"><RouterLink :to="`/gestion/commandes/${o.id}`" class="font-semibold text-slate-700 hover:text-slate-900">{{ o.reference }}</RouterLink> · {{ timeOf(o) }}<span v-if="riskLabel(o.risk_score)" class="ml-1 rounded-full px-1.5 text-xs" :class="riskLabel(o.risk_score).tone">{{ riskLabel(o.risk_score).label }}</span><span v-if="o.possible_duplicate" class="ml-1 rounded-full bg-amber-100 px-1.5 text-xs text-amber-900" title="Autre commande en cours de ce client à moins de 24 h">Doublon ?</span></p>
                   </div>
                 </div>
               </td>
@@ -614,7 +614,7 @@ async function exportList() {
         <div>
           <p class="label-lg">Les dates portent sur</p>
           <div class="flex flex-wrap gap-2">
-            <button v-for="d in [['scheduled', 'La livraison'], ['created', 'La commande']]" :key="d[0]" type="button" class="rounded-full border px-3 py-1.5 text-sm" :class="filters.date_field === d[0] ? 'border-2 border-emerald-600 bg-emerald-50 font-semibold text-emerald-800' : 'border-field'" @click="filters.date_field = d[0]">{{ d[1] }}</button>
+            <button v-for="d in [['scheduled', 'La livraison'], ['created', 'La commande']]" :key="d[0]" type="button" class="rounded-full border px-3 py-1.5 text-sm" :class="filters.date_field === d[0] ? 'border-2 chip-on font-semibold' : 'border-field'" @click="filters.date_field = d[0]">{{ d[1] }}</button>
           </div>
         </div>
         <div v-if="options">
@@ -636,7 +636,7 @@ async function exportList() {
         <div>
           <p class="label-lg">Paiement</p>
           <div class="flex flex-wrap gap-2">
-            <button v-for="p in [['', 'Tous'], ['to_collect', 'À encaisser'], ['paid', 'Payées']]" :key="p[0]" type="button" class="rounded-full border px-3 py-1.5 text-sm" :class="filters.payment === p[0] ? 'border-2 border-emerald-600 bg-emerald-50 font-semibold text-emerald-800' : 'border-field'" @click="filters.payment = p[0]">{{ p[1] }}</button>
+            <button v-for="p in [['', 'Tous'], ['to_collect', 'À encaisser'], ['paid', 'Payées']]" :key="p[0]" type="button" class="rounded-full border px-3 py-1.5 text-sm" :class="filters.payment === p[0] ? 'border-2 chip-on font-semibold' : 'border-field'" @click="filters.payment = p[0]">{{ p[1] }}</button>
           </div>
         </div>
         <div>
@@ -651,7 +651,7 @@ async function exportList() {
         <div>
           <p class="label-lg">Trier par</p>
           <div class="flex flex-wrap gap-2">
-            <button v-for="s in SORTS" :key="s.value" type="button" class="rounded-full border px-3 py-1.5 text-sm" :class="filters.sort === s.value ? 'border-2 border-emerald-600 bg-emerald-50 font-semibold text-emerald-800' : 'border-field'" @click="filters.sort = s.value">{{ s.label }}</button>
+            <button v-for="s in SORTS" :key="s.value" type="button" class="rounded-full border px-3 py-1.5 text-sm" :class="filters.sort === s.value ? 'border-2 chip-on font-semibold' : 'border-field'" @click="filters.sort = s.value">{{ s.label }}</button>
           </div>
         </div>
         <div class="flex gap-2 sm:hidden">

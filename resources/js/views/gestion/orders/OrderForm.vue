@@ -1037,7 +1037,7 @@ async function save() {
           <input id="deposit-received" v-model="depositDone.amount" type="number" min="1" :max="done.amount_due" required class="input w-32 py-1 text-right" />
         </div>
         <div class="flex flex-wrap gap-1.5">
-          <button v-for="[value, label] in PAY_METHODS" :key="value" type="button" class="rounded-full border bg-white px-3 py-1 text-sm" :class="depositDone.method === value ? 'border-2 border-emerald-700 font-bold text-emerald-900' : 'border-field'" @click="depositDone.method = value">{{ label }}</button>
+          <button v-for="[value, label] in PAY_METHODS" :key="value" type="button" class="rounded-full border bg-white px-3 py-1 text-sm" :class="depositDone.method === value ? 'border-2 chip-on font-bold' : 'border-field'" @click="depositDone.method = value">{{ label }}</button>
         </div>
         <input v-model.trim="depositDone.reference" class="input py-1.5 text-sm" maxlength="100" placeholder="N° de transaction (facultatif)" aria-label="N° de transaction" />
         <div class="grid grid-cols-2 gap-2">
@@ -1059,9 +1059,9 @@ async function save() {
     </div>
     <button type="button" class="btn-secondary w-full" title="Mêmes articles et même livraison, pour un autre client" @click="again('copy')">⧉ Mêmes articles, autre client</button>
     <button type="button" class="card flex w-full items-center gap-3 p-3 text-left font-semibold" :disabled="printing" @click="printLabel"><ColorIcon name="etiquette" :size="34" />{{ printing ? 'Préparation…' : 'Imprimer l\'étiquette du colis' }}</button>
-    <div class="flex justify-center gap-5 text-sm font-bold text-emerald-700">
-      <RouterLink :to="`/gestion/commandes/${done.id}`" class="hover:underline">Voir la commande</RouterLink>
-      <RouterLink to="/gestion/commandes" class="hover:underline">Liste des commandes</RouterLink>
+    <div class="flex justify-center gap-5 text-sm font-bold">
+      <RouterLink :to="`/gestion/commandes/${done.id}`" class="font-bold link-ink">Voir la commande</RouterLink>
+      <RouterLink to="/gestion/commandes" class="font-bold link-ink">Liste des commandes</RouterLink>
     </div>
   </div>
 
@@ -1069,14 +1069,14 @@ async function save() {
   <form v-else class="order-form space-y-3 pb-56 lg:pb-6" v-no-autofill novalidate @submit.prevent="save" @focusin="bringToTop">
     <!-- Ligne du lien de retour : retirée dans la fenêtre du téléphone, où le lien est caché (pas de bande vide) -->
     <div class="flex items-center gap-2" :class="{ 'back-row': !conversation }">
-      <RouterLink v-if="conversation" :to="`/gestion/messages/${conversation.id}`" class="min-w-0 truncate text-sm text-slate-500 hover:text-emerald-700">← Conversation avec {{ conversation.name || conversation.phone_display }}</RouterLink>
-      <RouterLink v-else :to="editing ? `/gestion/commandes/${id}` : '/gestion/commandes'" class="back-link text-sm text-slate-500 hover:text-emerald-700">← {{ editing ? 'Commande' : 'Commandes' }}</RouterLink>
+      <RouterLink v-if="conversation" :to="`/gestion/messages/${conversation.id}`" class="min-w-0 truncate text-sm text-slate-500 hover:text-slate-900">← Conversation avec {{ conversation.name || conversation.phone_display }}</RouterLink>
+      <RouterLink v-else :to="editing ? `/gestion/commandes/${id}` : '/gestion/commandes'" class="back-link text-sm text-slate-500 hover:text-slate-900">← {{ editing ? 'Commande' : 'Commandes' }}</RouterLink>
     </div>
     <!-- Plusieurs clients d'un coup (après un live, une liste à saisir) -->
-    <RouterLink v-if="!editing && !conversation" to="/gestion/commandes/plusieurs" class="flex items-center justify-end gap-1.5 text-sm font-bold text-emerald-700 hover:underline">
+    <RouterLink v-if="!editing && !conversation" to="/gestion/commandes/plusieurs" class="flex items-center justify-end gap-1.5 text-sm font-bold link-ink">
       <ColorIcon name="colis" :size="22" :tile="false" />Plusieurs commandes d'un coup ›
     </RouterLink>
-    <RouterLink v-if="!editing && !conversation" to="/gestion/commandes/courses" class="flex items-center justify-end gap-1.5 text-sm font-bold text-emerald-700 hover:underline">
+    <RouterLink v-if="!editing && !conversation" to="/gestion/commandes/courses" class="flex items-center justify-end gap-1.5 text-sm font-bold link-ink">
       Course rapide ou fichier Excel, sans catalogue ›
     </RouterLink>
     <Alert v-if="error">{{ error }}</Alert>
@@ -1090,7 +1090,7 @@ async function save() {
       <div class="min-w-0 space-y-3">
         <!-- Message du client : lu dans le presse-papiers d'un toucher, ou collé à la main -->
         <template v-if="!editing">
-          <section v-if="pasteOpen" class="card space-y-3 border-emerald-100 bg-emerald-50/60 p-4">
+          <section v-if="pasteOpen" class="card space-y-3 border-slate-200 bg-slate-50 p-4">
             <div class="flex items-center justify-between gap-2">
               <p class="font-bold">Message du client</p>
               <button type="button" class="text-sm font-semibold text-slate-600 hover:underline" @click="pasteOpen = false">Fermer</button>
@@ -1111,7 +1111,7 @@ async function save() {
             <p v-if="ai.enabled" class="explain-detail">L'assistant comprend les messages mal écrits, en plusieurs fois ou en capture d'écran.</p>
             <AiMeter />
           </section>
-          <button v-else type="button" class="flex w-full items-center gap-3 rounded-[22px] border-2 border-dashed border-emerald-200 bg-emerald-50/70 p-3.5 text-left transition active:scale-[.99]" :disabled="parsing" @click="pasteFromClipboard">
+          <button v-else type="button" class="flex w-full items-center gap-3 rounded-[22px] border-2 border-dashed border-slate-200 bg-slate-50 p-3.5 text-left transition active:scale-[.99]" :disabled="parsing" @click="pasteFromClipboard">
             <ColorIcon name="coller" :size="46" />
             <span class="min-w-0">
               <span class="block text-base font-bold text-slate-900">{{ parsing ? 'Analyse du message…' : 'Coller le message du client' }}</span>
@@ -1124,7 +1124,7 @@ async function save() {
         <section class="card space-y-3 p-4 sm:p-5" aria-labelledby="step-client" @click.capture="enter(0, $event)">
           <h2 id="step-client" class="flex items-center gap-2.5 text-lg font-extrabold"><ColorIcon name="profil" :size="34" />Le client<Icon v-if="folded.client" name="check" :size="18" class="ml-auto text-emerald-600" /></h2>
           <button v-if="folded.client" type="button" class="flex w-full items-center justify-between gap-3 text-left text-sm" @click="folded.client = false">
-            <span class="min-w-0 truncate font-semibold">{{ clientSummary }}</span><span class="shrink-0 font-bold text-emerald-700">Modifier</span>
+            <span class="min-w-0 truncate font-semibold">{{ clientSummary }}</span><span class="shrink-0 font-bold link-ink">Modifier</span>
           </button>
           <template v-else>
             <Field id="phone" label="Téléphone" :error="errors.customer_phone || (phoneIncomplete ? 'Numéro incomplet : 10 chiffres attendus.' : '')">
@@ -1165,7 +1165,7 @@ async function save() {
                   :key="s.value"
                   type="button"
                   class="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-semibold"
-                  :class="form.source === s.value ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-emerald-500'"
+                  :class="form.source === s.value ? 'chip-on' : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'"
                   :aria-pressed="form.source === s.value"
                   @click="form.source = s.value; habitsUsed.source = false"
                 >
@@ -1182,10 +1182,10 @@ async function save() {
           <h2 id="step-items" class="flex items-center gap-2.5 text-lg font-extrabold">
             <ColorIcon name="panier" :size="34" />Les articles<span v-if="items.length && !folded.articles" class="text-sm font-normal text-slate-500">· {{ items.length }}</span>
             <Icon v-if="folded.articles" name="check" :size="18" class="ml-auto text-emerald-600" />
-            <button v-else type="button" class="ml-auto text-sm font-semibold text-emerald-700 hover:underline" @click="items.push({ variant_id: null, title: '', quantity: 1, unit_price: '' })">+ Hors catalogue</button>
+            <button v-else type="button" class="ml-auto text-sm link-ink" @click="items.push({ variant_id: null, title: '', quantity: 1, unit_price: '' })">+ Hors catalogue</button>
           </h2>
           <button v-if="folded.articles" type="button" class="flex w-full items-center justify-between gap-3 text-left text-sm" @click="folded.articles = false">
-            <span class="min-w-0 truncate font-semibold">{{ articlesSummary }}</span><span class="shrink-0 font-bold text-emerald-700">Modifier</span>
+            <span class="min-w-0 truncate font-semibold">{{ articlesSummary }}</span><span class="shrink-0 font-bold link-ink">Modifier</span>
           </button>
           <template v-else>
             <p v-if="errors.items" class="text-sm text-red-600">{{ errors.items }}</p>
@@ -1223,14 +1223,14 @@ async function save() {
                 <div v-if="item.needs_variant" data-needs-variant class="mt-3 flex flex-wrap items-center gap-2 text-sm">
                   <span class="text-amber-800">Quelle variante ?</span>
                   <button v-if="!item.choices" type="button" class="btn-secondary px-2 py-1" @click="chooseVariantFor(item)">Choisir</button>
-                  <button v-for="v in item.choices ?? []" :key="v.id" type="button" class="rounded-full border border-field bg-white px-3 py-1 hover:border-emerald-600" @click="setVariant(item, v)">
+                  <button v-for="v in item.choices ?? []" :key="v.id" type="button" class="rounded-full border border-field bg-white px-3 py-1 hover:border-slate-400" @click="setVariant(item, v)">
                     {{ v.title }} ({{ v.available }})
                   </button>
                 </div>
               </li>
             </ul>
             <p v-else class="flex items-center gap-1.5 text-sm text-slate-600">
-              <Icon name="up" :size="16" class="shrink-0 text-emerald-700" />Tapez le nom ou le code, puis touchez l'article.
+              <Icon name="up" :size="16" class="shrink-0 text-slate-900" />Tapez le nom ou le code, puis touchez l'article.
             </p>
           </template>
         </section>
@@ -1246,7 +1246,7 @@ async function save() {
             </div>
           </div>
           <button v-if="folded.livraison" type="button" class="flex w-full items-center justify-between gap-3 text-left text-sm" @click="folded.livraison = false">
-            <span class="min-w-0 truncate font-semibold">{{ livraisonSummary }}</span><span class="shrink-0 font-bold text-emerald-700">Modifier</span>
+            <span class="min-w-0 truncate font-semibold">{{ livraisonSummary }}</span><span class="shrink-0 font-bold link-ink">Modifier</span>
           </button>
 
           <template v-else-if="form.delivery_method === 'delivery'">
@@ -1287,7 +1287,7 @@ async function save() {
                   <span><span class="block font-medium">{{ label }}<span v-if="value === 'included'" class="font-normal text-slate-600"> (habituel)</span></span><span class="block text-xs text-slate-600">{{ hint }}</span></span>
                 </label>
               </template>
-              <button v-if="!otherPayer" type="button" class="text-sm font-semibold text-emerald-700 hover:underline" @click="otherPayer = true">Autre cas ▾</button>
+              <button v-if="!otherPayer" type="button" class="text-sm link-ink" @click="otherPayer = true">Autre cas ▾</button>
               <label class="flex items-start gap-2 pt-1">
                 <input v-model="form.expedition_prepay" type="checkbox" class="mt-1 h-4 w-4 accent-emerald-700" />
                 <span><span class="block font-medium">Payé avant le départ</span><span class="block explain-detail">Le livreur ne part à la gare qu'une fois la commande payée.</span></span>
@@ -1335,20 +1335,20 @@ async function save() {
                   :key="d.key"
                   type="button"
                   class="flex w-full items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left disabled:opacity-60"
-                  :class="chosen === d.key ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200 bg-white hover:border-emerald-400'"
+                  :class="chosen === d.key ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'"
                   :aria-pressed="chosen === d.key"
                   :disabled="!canPrice || d.refused"
                   @click="chosen = d.key"
                 >
                   <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-extrabold" :class="d.tone">{{ initials(d.name) }}</span>
                   <span class="min-w-0 flex-1"><span class="block truncate font-bold">{{ d.name }}</span><span class="block truncate text-xs text-slate-600">{{ d.sub }}</span></span>
-                  <span v-if="canPrice && d.price !== null && d.price !== undefined" class="shrink-0 whitespace-nowrap font-extrabold text-emerald-800">{{ money(d.price) }}</span>
+                  <span v-if="canPrice && d.price !== null && d.price !== undefined" class="shrink-0 whitespace-nowrap font-extrabold text-slate-900">{{ money(d.price) }}</span>
                 </button>
-                <button type="button" class="flex w-full items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left disabled:opacity-60" :class="!chosen ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200 bg-white hover:border-emerald-400'" :aria-pressed="!chosen" :disabled="!canPrice" @click="chosen = ''">
+                <button type="button" class="flex w-full items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left disabled:opacity-60" :class="!chosen ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'" :aria-pressed="!chosen" :disabled="!canPrice" @click="chosen = ''">
                   <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500"><Icon name="clock" :size="18" /></span>
                   <span class="min-w-0 flex-1"><span class="block font-bold">Décider plus tard</span><span class="block text-xs text-slate-600">Choisir au moment de faire livrer</span></span>
                 </button>
-                <button v-if="canPrice" type="button" class="pt-1 text-sm font-bold text-emerald-700 hover:underline" @click="pickerOpen = true">{{ moreDeliverers ? `Voir tous les livreurs et entreprises (${moreDeliverers} de plus) ›` : 'Ajouter un livreur ›' }}</button>
+                <button v-if="canPrice" type="button" class="pt-1 text-sm font-bold link-ink" @click="pickerOpen = true">{{ moreDeliverers ? `Voir tous les livreurs et entreprises (${moreDeliverers} de plus) ›` : 'Ajouter un livreur ›' }}</button>
               </div>
               <p v-if="errors.planned_courier_id || errors.planned_carrier_connection_id || errors.planned_carrier_slug" class="mt-1.5 text-sm text-red-600">{{ errors.planned_courier_id || errors.planned_carrier_connection_id || errors.planned_carrier_slug }}</p>
               <p v-else-if="chosenDirectory" class="mt-1.5 rounded-lg bg-violet-50 p-2 text-sm text-violet-900">
@@ -1356,7 +1356,7 @@ async function save() {
                 <template v-if="chosenDirectory.accepts === 'request'"> Sans accord en 24 h, la commande revient à assigner.</template>
               </p>
               <p v-else-if="chosenCourier && place && !chosenCourier.covers_zone && !chosenCourier.all_zones" class="mt-1.5 text-sm text-amber-800">{{ chosenCourier.name }} ne couvre pas ce quartier d'habitude.</p>
-              <button v-if="chosenCarrier" type="button" class="mt-1 block text-sm font-medium text-emerald-700 hover:underline" @click="openTariffs">{{ chosenCarrier.is_api || chosenCarrier.directory ? 'Tarifs' : 'Zones et tarifs' }} de {{ chosenCarrier.name }}</button>
+              <button v-if="chosenCarrier" type="button" class="mt-1 block text-sm link-ink" @click="openTariffs">{{ chosenCarrier.is_api || chosenCarrier.directory ? 'Tarifs' : 'Zones et tarifs' }} de {{ chosenCarrier.name }}</button>
             </div>
 
             <!-- Frais : calculés, modifiables d'un geste -->
@@ -1365,13 +1365,13 @@ async function save() {
               <template v-if="manualFee">
                 <input v-model="shippingFee" class="input w-24 py-1 text-right" type="number" min="0" :aria-label="expedition ? 'Livraison + expédition' : 'Frais de livraison'" @input="askRemember = true" />
                 <span>F</span>
-                <button type="button" class="font-semibold text-emerald-700 hover:underline" @click="manualFee = false">Recalculer</button>
+                <button type="button" class="link-ink" @click="manualFee = false">Recalculer</button>
               </template>
               <template v-else>
                 <span class="min-w-0 flex-1 truncate" :title="feeSource || undefined">
                   <b class="font-bold tabular-nums">{{ fee ? money(fee) : expedition && expedition.fee === null ? 'À indiquer' : 'Offerts' }}</b><span v-if="feeSource" class="text-slate-600"> · {{ feeSource }}</span><span v-if="optionsLoading" class="text-slate-400"> …</span>
                 </span>
-                <button v-if="canPrice" type="button" class="shrink-0 font-bold text-emerald-700 hover:underline" @click="editFee">Modifier</button>
+                <button v-if="canPrice" type="button" class="shrink-0 font-bold link-ink" @click="editFee">Modifier</button>
               </template>
             </div>
             <!-- Prix tapé : le retenir pour la suite -->
@@ -1413,7 +1413,7 @@ async function save() {
               </div>
               <p class="text-sm text-slate-600">Payé par</p>
               <div class="flex flex-wrap gap-1.5">
-                <button v-for="[value, label] in PAY_METHODS" :key="value" type="button" class="rounded-full border px-3 py-1 text-sm" :class="paid.method === value ? 'border-2 border-emerald-700 bg-emerald-50 font-bold text-emerald-900' : 'border-field'" @click="paid.method = value">{{ label }}</button>
+                <button v-for="[value, label] in PAY_METHODS" :key="value" type="button" class="rounded-full border px-3 py-1 text-sm" :class="paid.method === value ? 'border-2 chip-on font-bold' : 'border-field'" @click="paid.method = value">{{ label }}</button>
               </div>
               <input v-model.trim="paid.reference" class="input py-1.5 text-sm" maxlength="100" placeholder="N° de transaction (facultatif)" aria-label="N° de transaction" />
               <p v-if="errors['paid.amount'] || errors['paid.method']" class="text-xs text-red-600">{{ errors['paid.amount'] || errors['paid.method'] }}</p>
@@ -1530,7 +1530,7 @@ async function save() {
           <span class="block truncate">Articles <b class="text-slate-900">{{ money(subtotal) }}</b> · Livraison <b class="text-slate-900">{{ form.delivery_method === 'pickup' ? '—' : fee ? money(fee) : 'offerte' }}</b></span>
           <span class="block truncate">{{ form.delivery_method === 'pickup' ? 'À encaisser' : 'Le livreur encaisse' }} <b class="text-slate-900">{{ money(due) }}</b></span>
         </p>
-        <p class="shrink-0 text-right"><span class="block text-xs text-slate-600">Total</span><span class="text-xl font-extrabold tabular-nums text-emerald-800">{{ money(total) }}</span></p>
+        <p class="shrink-0 text-right"><span class="block text-xs text-slate-600">Total</span><span class="text-xl font-extrabold tabular-nums text-slate-900">{{ money(total) }}</span></p>
       </div>
       <button class="btn-brand min-h-12 w-full text-base" :disabled="saving">{{ saving ? 'Enregistrement…' : editing ? 'Enregistrer' : 'Créer la commande' }}</button>
     </div>

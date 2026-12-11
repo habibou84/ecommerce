@@ -38,10 +38,10 @@ async function submit() {
         <PasswordInput id="l-password" v-model="form.password" class="input" autocomplete="current-password" required />
       </Field>
       <button class="btn-brand w-full" :disabled="busy">{{ busy ? 'Connexion…' : 'Se connecter' }}</button>
-      <p class="text-center text-sm"><RouterLink to="/mot-de-passe-oublie" class="text-emerald-700 hover:underline">Mot de passe oublié ?</RouterLink></p>
+      <p class="text-center text-sm"><RouterLink to="/mot-de-passe-oublie" class="link-ink">Mot de passe oublié ?</RouterLink></p>
     </form>
     <template #footer>
-      Pas encore inscrit ? <RouterLink to="/livreur/inscription" class="font-medium text-emerald-700 hover:underline">Devenir livreur</RouterLink>
+      Pas encore inscrit ? <RouterLink to="/livreur/inscription" class="link-ink">Devenir livreur</RouterLink>
     </template>
   </AuthShell>
 </template>

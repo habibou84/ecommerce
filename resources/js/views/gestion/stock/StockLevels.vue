@@ -149,7 +149,7 @@ const levelIn = (row, locationId) => row.levels.find((l) => l.location_id === lo
         <tbody class="divide-y divide-slate-100">
           <tr v-for="row in levels" :key="row.variant_id">
             <td class="px-4 py-2">
-              <RouterLink :to="`/gestion/catalogue/${row.product_id}`" class="font-medium hover:text-emerald-700">{{ row.title }}</RouterLink>
+              <RouterLink :to="`/gestion/catalogue/${row.product_id}`" class="font-medium hover:text-slate-900">{{ row.title }}</RouterLink>
               <span v-if="row.sku" class="block text-xs text-slate-400">{{ row.sku }}</span>
             </td>
             <template v-if="!filters.location_id && locations.length > 1">
@@ -173,8 +173,8 @@ const levelIn = (row, locationId) => row.levels.find((l) => l.location_id === lo
           </select>
         </Field>
         <div class="grid grid-cols-2 gap-2">
-          <button type="button" class="btn" :class="adjust.mode === 'delta' ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-600' : 'btn-secondary'" @click="adjust.mode = 'delta'">Entrée / sortie</button>
-          <button type="button" class="btn" :class="adjust.mode === 'count' ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-600' : 'btn-secondary'" @click="adjust.mode = 'count'">Quantité comptée</button>
+          <button type="button" class="btn" :class="adjust.mode === 'delta' ? 'chip-on' : 'btn-secondary'" @click="adjust.mode = 'delta'">Entrée / sortie</button>
+          <button type="button" class="btn" :class="adjust.mode === 'count' ? 'chip-on' : 'btn-secondary'" @click="adjust.mode = 'count'">Quantité comptée</button>
         </div>
         <template v-if="adjust.mode === 'delta'">
           <div class="flex gap-2">
