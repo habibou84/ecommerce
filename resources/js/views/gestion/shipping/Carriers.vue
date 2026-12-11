@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Alert from '../../../components/Alert.vue'
+import CarrierTariffs from '../../../components/CarrierTariffs.vue'
 import Icon from '../../../components/Icon.vue'
 import Field from '../../../components/Field.vue'
 import Modal from '../../../components/Modal.vue'
@@ -336,7 +337,21 @@ async function disconnect(carrier) {
   await load()
 }
 
+// Tarifs d'une entreprise de Jibiat depuis le point de départ : annuaire (avant la connexion) ou entreprise connectée
+const tariffsOf = ref(null)
+function openTariffs(target) {
+  tariffsOf.value = target
+  modal.value = 'tariffs'
+}
+function connectFromTariffs() {
+  const d = tariffsOf.value.directory
+  modal.value = null
+  d.direct ? workWith(d) : connectFromDirectory(d)
+}
+
 async function openZones(carrier) {
+  // Entreprise de Jibiat : ses tarifs se lisent chez elle, rien à saisir ici
+  if (carrier.driver === 'delivery_app') return openTariffs({ name: carrier.name, carrierId: carrier.id })
   current.value = carrier
   zones.value = null
   modal.value = 'zones'
@@ -459,7 +474,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
           <div v-if="openCarrier === c.id" class="space-y-3 px-3.5 pb-3.5 pt-1">
             <span v-if="c.partner" class="inline-block rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">Votre entreprise · vous a invité</span>
             <Alert v-if="c.last_error" tone="warning">{{ c.last_error }}</Alert>
-            <button v-if="c.unmapped_count" type="button" class="block min-h-11 w-full rounded-lg bg-amber-50 px-3 py-2.5 text-left text-xs text-amber-900" @click="openZones(c)">
+            <button v-if="c.unmapped_count && c.driver !== 'delivery_app'" type="button" class="block min-h-11 w-full rounded-lg bg-amber-50 px-3 py-2.5 text-left text-xs text-amber-900" @click="openZones(c)">
               {{ c.unmapped_count }} lieu(x) sans zone : pas de livraison là-bas. <span class="font-semibold underline">Compléter</span>
             </button>
             <div v-if="c.driver === 'delivery_app' && !c.webhook_auto" class="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900">
@@ -487,7 +502,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
 
             <div class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 font-medium">
               <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left" @click="openZones(c)">
-                Zones et tarifs <span class="font-normal text-slate-500"><template v-if="c.zones_count != null">{{ c.zones_count }} zones </template>›</span>
+                {{ c.driver === 'delivery_app' ? 'Tarifs' : 'Zones et tarifs' }} <span class="font-normal text-slate-500"><template v-if="c.zones_count != null && c.driver !== 'delivery_app'">{{ c.zones_count }} zones </template>›</span>
               </button>
               <template v-if="c.driver === 'delivery_app'">
                 <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left" @click="openStock(c)">
@@ -570,10 +585,11 @@ const copy = (text) => navigator.clipboard?.writeText(text)
             </dl>
             <p class="explain-detail">{{ d.stats.deliveries_90d }} colis livrés en 90 jours<template v-if="d.stats.success_rate === null"> · chiffres affichés dès 20 courses</template><template v-if="d.accepts === 'request'"> · ouverture de compte sur demande</template></p>
             <p v-if="d.direct && !d.connected" class="explain-detail">Votre compte est ouvert sans quitter Jibiat Marchand<template v-if="d.accepts === 'request'"> (validé par l'entreprise)</template>.</p>
+            <button v-if="!d.connected" type="button" class="btn-ghost w-full" @click="openTariffs({ name: d.name, slug: d.slug, directory: d })">Voir ses tarifs depuis mon point de départ</button>
           </div>
         </article>
       </div>
-      <p class="text-center text-xs text-slate-500">Touchez une entreprise pour voir le détail.</p>
+      <p class="text-center text-xs text-slate-500">Touchez une entreprise pour voir le détail et ses tarifs.</p>
       <!-- Boutique invitée par une entreprise : les autres entreprises ne sont montrées que si on les demande -->
       <button v-if="partner && !showOthers && directory.length > 1" type="button" class="btn-ghost w-full" @click="showOthers = true">Voir les autres entreprises de l'annuaire ({{ directory.length - 1 }})</button>
       </template>
@@ -605,6 +621,11 @@ const copy = (text) => navigator.clipboard?.writeText(text)
         </template>
         <button class="btn-brand w-full" :disabled="busy">{{ busy ? 'Connexion…' : 'Connecter' }}</button>
       </form>
+    </Modal>
+
+    <Modal v-if="modal === 'tariffs'" :title="`Tarifs de ${tariffsOf.name}`" @close="modal = null">
+      <CarrierTariffs :slug="tariffsOf.slug ?? null" :carrier-id="tariffsOf.carrierId ?? null" />
+      <button v-if="tariffsOf.directory && !waiting(tariffsOf.directory)" type="button" class="btn-brand mt-4 w-full" :disabled="busy" @click="connectFromTariffs">Connecter {{ tariffsOf.name }}</button>
     </Modal>
 
     <Modal v-if="modal === 'zones'" :title="`Zones et tarifs de ${current.name}`" wide @close="modal = null">

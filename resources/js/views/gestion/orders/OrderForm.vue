@@ -7,6 +7,7 @@ import Alert from '../../../components/Alert.vue'
 import Field from '../../../components/Field.vue'
 import Icon from '../../../components/Icon.vue'
 import Modal from '../../../components/Modal.vue'
+import CarrierTariffs from '../../../components/CarrierTariffs.vue'
 import DelivererPicker from '../../../components/DelivererPicker.vue'
 import DeliveryPlacePicker from '../../../components/DeliveryPlacePicker.vue'
 import ProductPicker from '../../../components/ProductPicker.vue'
@@ -90,6 +91,7 @@ onMounted(async () => {
       expedition_payer: o.expedition?.payer ?? 'arrival', expedition_prepay: o.expedition?.prepay ?? null,
     })
     place.value = o.shipping_place_id ? { id: o.shipping_place_id, label: o.shipping_place_label, ancestor_ids: [] } : null
+    departureId.value = o.location_id ?? null
     // Prix convenus à la commande : gardés tels quels (pas de recalcul par les promotions du moment)
     items.value = o.items.map((i) => ({ variant_id: i.variant_id, title: i.title, variant_title: i.variant_title, quantity: i.quantity, unit_price: i.unit_price, thumb: i.thumb, price_edited: true }))
     shippingFee.value = o.shipping_fee
@@ -191,6 +193,15 @@ const zone = computed(() => {
 const chosen = ref('') // '' | 'courier:ID' | 'carrier:ID'
 const options = ref(null)
 const optionsLoading = ref(false)
+// Point de départ : adresse de ramassage d'où part le colis. Les prix des entreprises partent de là, et une
+// entreprise qui n'y ramasse pas ne peut pas être choisie. Envoyé avec la commande seulement s'il a été choisi ici.
+const departureId = ref(null)
+const departureTouched = ref(false)
+const departure = computed(() => options.value?.departure ?? null)
+function changeDeparture(event) {
+  departureId.value = Number(event.target.value)
+  departureTouched.value = true
+}
 let optionsTimer
 async function loadOptions() {
   if (form.delivery_method !== 'delivery') return
@@ -198,15 +209,20 @@ async function loadOptions() {
   try {
     options.value = (await http.post('/orders/delivery-options', {
       place_id: place.value?.id ?? null,
+      location_id: departureId.value,
       items: items.value.filter((i) => i.variant_id).map((i) => ({ variant_id: i.variant_id, quantity: Number(i.quantity) || 1 })),
     })).data.data
+    // L'entreprise choisie ne ramasse pas à ce point de départ : le choix est retiré
+    const refused = [...(options.value.carriers ?? []).map((c) => [`carrier:${c.id}`, c]), ...(options.value.directory ?? []).map((d) => [`directory:${d.slug}`, d])]
+      .find(([key, c]) => key === chosen.value && c.pickup_covered === false)
+    if (refused) chosen.value = ''
   } catch {
     options.value = null
   } finally {
     optionsLoading.value = false
   }
 }
-watch(() => [place.value?.id, form.delivery_method, items.value.map((i) => `${i.variant_id}:${i.quantity}`).join(',')], () => {
+watch(() => [place.value?.id, departureId.value, form.delivery_method, items.value.map((i) => `${i.variant_id}:${i.quantity}`).join(',')], () => {
   clearTimeout(optionsTimer)
   optionsTimer = setTimeout(loadOptions, 300)
 }, { immediate: true })
@@ -325,6 +341,11 @@ const PAYERS = [
 // Zones et tarifs d'une entreprise de livraison
 const tariffs = ref(null)
 async function openTariffs() {
+  // Entreprise de Jibiat (connectée ou de l'annuaire) : ses tarifs depuis le point de départ, lus chez elle
+  if (chosenCarrier.value.is_api || chosenCarrier.value.directory) {
+    tariffs.value = { name: chosenCarrier.value.name, remote: true, carrierId: chosenCarrier.value.directory ? null : chosenCarrier.value.id, slug: chosenCarrier.value.directory ? chosenCarrier.value.slug : null }
+    return
+  }
   tariffs.value = { name: chosenCarrier.value.name, zones: null }
   tariffs.value = (await http.get(`/orders/delivery-options/carriers/${chosenCarrier.value.id}`)).data.data
 }
@@ -417,13 +438,13 @@ const delivererCards = computed(() => {
     rank: c.is_available && (c.covers_zone || c.all_zones) ? 1 : c.is_available ? 3 : 5,
   })
   const carrier = (c) => ({
-    key: `carrier:${c.id}`, name: c.name, tone: 'bg-sky-100 text-sky-800', price: c.covered ? c.fee : null, disabled: !c.covered && !!place.value,
-    sub: ['Entreprise', place.value ? (c.covered ? (c.day_message || `livre ${place.value.label.split(',')[0]}`) : `ne livre pas ${place.value.label.split(',')[0]}`) : ''].filter(Boolean).join(' · '),
+    key: `carrier:${c.id}`, name: c.name, tone: 'bg-sky-100 text-sky-800', price: c.covered ? c.fee : null, disabled: (!c.covered && !!place.value) || c.pickup_covered === false, refused: c.pickup_covered === false,
+    sub: c.pickup_covered === false ? (c.error || 'Ne ramasse pas à ce point de départ.') : ['Entreprise', c.pickup_covered === true && departure.value?.place ? `ramasse à ${departure.value.place.split(',')[0]}` : '', place.value ? (c.covered ? (c.day_message || `livre ${place.value.label.split(',')[0]}`) : `ne livre pas ${place.value.label.split(',')[0]}`) : ''].filter(Boolean).join(' · '),
     rank: c.covered ? 2 : 6,
   })
   const directory = (d) => ({
-    key: `directory:${d.slug}`, name: d.name, tone: 'bg-violet-100 text-violet-800', price: d.fee,
-    sub: ['Pas encore partenaire', d.request?.status === 'pending' ? 'demande en cours' : d.request?.status === 'confirmation' ? 'à confirmer sur WhatsApp' : 'compte ouvert en un clic'].join(' · '),
+    key: `directory:${d.slug}`, name: d.name, tone: 'bg-violet-100 text-violet-800', price: d.fee, disabled: d.pickup_covered === false, refused: d.pickup_covered === false,
+    sub: d.pickup_covered === false ? (d.message || 'Ne ramasse pas à ce point de départ.') : ['Pas encore partenaire', d.request?.status === 'pending' ? 'demande en cours' : d.request?.status === 'confirmation' ? 'à confirmer sur WhatsApp' : 'compte ouvert en un clic'].join(' · '),
     rank: 4,
   })
   const all = [...(o.couriers ?? []).map(courier), ...(o.carriers ?? []).map(carrier), ...(o.directory ?? []).map(directory)]
@@ -432,7 +453,8 @@ const delivererCards = computed(() => {
   const top = sorted.slice(0, 3)
   const current = all.find((e) => e.key === chosen.value)
   if (current && !top.includes(current)) top.splice(2, 1, current)
-  return top
+  // Entreprises qui ne ramassent pas au point de départ : montrées grisées, avec la raison, sans pouvoir être choisies
+  return [...top, ...all.filter((e) => e.refused).slice(0, 2)]
 })
 const moreDeliverers = computed(() => Math.max(0, (options.value?.couriers?.length ?? 0) + (options.value?.carriers?.length ?? 0) + (options.value?.directory?.length ?? 0) - delivererCards.value.length))
 
@@ -924,6 +946,7 @@ async function save() {
       payload.planned_carrier_connection_id = delivering && chosen.value.startsWith('carrier:') ? Number(chosen.value.split(':')[1]) : null
       payload.planned_carrier_slug = delivering && chosen.value.startsWith('directory:') ? chosen.value.slice('directory:'.length) : null
     }
+    if (departureTouched.value && departureId.value && form.delivery_method === 'delivery') payload.location_id = departureId.value
     if (editing.value) {
       delete payload.source
       delete payload.customer_phone
@@ -1262,6 +1285,19 @@ async function save() {
               <p v-else-if="habitsUsed.day" class="mt-1.5 text-xs text-slate-600">Comme la dernière fois.</p>
             </div>
 
+            <!-- Point de départ : d'où part le colis (prix et ramassage des entreprises de livraison) -->
+            <div v-if="departure">
+              <label for="departure" class="mb-1.5 flex items-center gap-1.5 text-base font-extrabold"><ColorIcon name="lieu" :size="24" :tile="false" />Point de départ</label>
+              <select v-if="departure.options.length > 1 && !editing" id="departure" class="input text-base" :value="departure.location_id" @change="changeDeparture">
+                <option v-for="d in departure.options" :key="d.id" :value="d.id">{{ d.name }}{{ d.place ? ` · ${d.place}` : '' }}</option>
+              </select>
+              <p v-else id="departure" class="rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-semibold">{{ departure.name }}{{ departure.place ? ` · ${departure.place}` : '' }}</p>
+              <p v-if="departure.needs_place" class="mt-1.5 text-xs text-amber-800">
+                Cette adresse n'a pas de quartier : les prix des entreprises peuvent être faux.
+                <RouterLink to="/gestion/stock/emplacements" class="font-bold underline">Indiquer le quartier</RouterLink>
+              </p>
+            </div>
+
             <!-- Qui livre : en grand, avec le prix de chacun pour cette commande -->
             <div>
               <p class="mb-1.5 flex items-center gap-1.5 text-base font-extrabold"><ColorIcon name="moto" :size="24" :tile="false" />Qui livre</p>
@@ -1274,7 +1310,7 @@ async function save() {
                   class="flex w-full items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left disabled:opacity-60"
                   :class="chosen === d.key ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200 bg-white hover:border-emerald-400'"
                   :aria-pressed="chosen === d.key"
-                  :disabled="!canPrice"
+                  :disabled="!canPrice || d.refused"
                   @click="chosen = d.key"
                 >
                   <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-extrabold" :class="d.tone">{{ initials(d.name) }}</span>
@@ -1293,7 +1329,7 @@ async function save() {
                 <template v-if="chosenDirectory.accepts === 'request'"> Sans accord en 24 h, la commande revient à assigner.</template>
               </p>
               <p v-else-if="chosenCourier && place && !chosenCourier.covers_zone && !chosenCourier.all_zones" class="mt-1.5 text-sm text-amber-800">{{ chosenCourier.name }} ne couvre pas ce quartier d'habitude.</p>
-              <button v-if="chosenCarrier && !chosenCarrier.directory" type="button" class="mt-1 block text-sm font-medium text-emerald-700 hover:underline" @click="openTariffs">Zones et tarifs de {{ chosenCarrier.name }}</button>
+              <button v-if="chosenCarrier" type="button" class="mt-1 block text-sm font-medium text-emerald-700 hover:underline" @click="openTariffs">{{ chosenCarrier.is_api || chosenCarrier.directory ? 'Tarifs' : 'Zones et tarifs' }} de {{ chosenCarrier.name }}</button>
             </div>
 
             <!-- Frais : calculés, modifiables d'un geste -->
@@ -1475,8 +1511,9 @@ async function save() {
     <DelivererPicker v-if="pickerOpen" v-model="chosen" :options="options" :place-label="place?.label ?? ''" @close="pickerOpen = false" @courier-created="addCourier" />
 
     <!-- Zones et tarifs de l'entreprise choisie -->
-    <Modal v-if="tariffs" :title="`Zones et tarifs de ${tariffs.name}`" @close="tariffs = null">
-      <p v-if="!tariffs.zones" class="text-sm text-slate-500">Chargement…</p>
+    <Modal v-if="tariffs" :title="tariffs.remote ? `Tarifs de ${tariffs.name}` : `Zones et tarifs de ${tariffs.name}`" @close="tariffs = null">
+      <CarrierTariffs v-if="tariffs.remote" :slug="tariffs.slug" :carrier-id="tariffs.carrierId" :location-id="departure?.location_id ?? null" :can-request="false" />
+      <p v-else-if="!tariffs.zones" class="text-sm text-slate-500">Chargement…</p>
       <template v-else>
         <p class="explain">{{ tariffs.is_api ? 'Ces tarifs sont indicatifs.' : 'Prix payé par le client selon la zone.' }}</p>
         <p class="explain-detail mb-3">{{ tariffs.is_api ? 'Le prix exact est demandé à l\'entreprise pour chaque commande (poids, colis fragile).' : 'Pour les modifier : Livraisons › Entreprises de livraison › Zones et tarifs.' }}</p>

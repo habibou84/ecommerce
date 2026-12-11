@@ -92,7 +92,9 @@ class CarrierDirectory
             }
         });
 
-        return collect($quotes)->filter(fn ($q) => is_array($q) && ($q['covered'] ?? false) && $listed->has($q['slug'] ?? ''))
+        // Gardées : celles qui livrent ce lieu, et celles qui le livreraient mais ne ramassent pas au point de départ
+        // (montrées grisées, contrat 1.24)
+        return collect($quotes)->filter(fn ($q) => is_array($q) && (($q['covered'] ?? false) || ($q['pickup_covered'] ?? null) === false) && $listed->has($q['slug'] ?? ''))
             ->map(function (array $q) use ($listed) {
                 $c = $listed->get($q['slug']);
 
@@ -100,8 +102,9 @@ class CarrierDirectory
                     'slug' => $c['slug'], 'name' => $c['name'], 'logo_url' => $c['logo_url'], 'accepts' => $c['accepts'], 'partner' => $c['partner'],
                     'fee' => isset($q['total']) ? (int) $q['total'] : null, 'zone' => $q['zone'] ?? null, 'earliest_date' => $q['earliest_date'] ?? null,
                     'success_rate' => $c['stats']['success_rate'], 'request' => $c['request'],
+                    'pickup_covered' => $q['pickup_covered'] ?? null, 'message' => ($q['covered'] ?? false) ? null : ($q['message'] ?? null),
                 ];
-            })->sortBy(fn (array $q) => [$q['partner'] ? 0 : 1, $q['fee'] ?? PHP_INT_MAX])->values()->all();
+            })->sortBy(fn (array $q) => [$q['pickup_covered'] === false ? 1 : 0, $q['partner'] ? 0 : 1, $q['fee'] ?? PHP_INT_MAX])->values()->all();
     }
 
     /**

@@ -38,19 +38,20 @@ const entries = computed(() => [
     sub: ['Mon livreur', c.connected === false ? 'pas encore connecté' : c.is_available ? 'Disponible' : 'Indisponible', c.all_zones ? 'livre partout' : c.covers_zone ? `couvre ${place.value || 'le quartier'}` : '', c.active_missions ? `${c.active_missions} course(s) en cours` : ''].filter(Boolean).join(' · '),
   })),
   ...(props.options?.carriers ?? []).map((c) => ({
-    key: `carrier:${c.id}`, type: 'carrier', name: c.name, price: c.covered ? c.fee : null, faded: !c.covered, disabled: !c.covered && !!props.placeLabel,
+    key: `carrier:${c.id}`, type: 'carrier', name: c.name, price: c.covered ? c.fee : null, faded: !c.covered, disabled: (!c.covered && !!props.placeLabel) || c.pickup_covered === false,
     cheapest: c.id === cheapest.value,
     partner: !!c.partner,
     sub: [
       c.is_api ? 'Entreprise · Delivery App' : `Entreprise · ${c.zones_count ? `${c.zones_count} zone(s)` : 'sans grille de tarifs'}`,
-      props.placeLabel ? (c.covered ? `livre ${place.value}${c.zone ? ` · zone ${c.zone}` : ''}` : `ne livre pas ${place.value}`) : '',
+      // Point de départ refusé : l'entreprise le dit (« Pas de ramassage à Angré »)
+      c.pickup_covered === false ? c.error : props.placeLabel ? (c.covered ? `livre ${place.value}${c.zone ? ` · zone ${c.zone}` : ''}` : `ne livre pas ${place.value}`) : '',
       c.day_message || '',
     ].filter(Boolean).join(' · '),
   })),
   // Entreprises de l'annuaire pas encore partenaires qui livrent ce lieu : compte ouvert en un clic à l'enregistrement
   ...(props.options?.directory ?? []).map((d) => ({
-    key: `directory:${d.slug}`, type: 'carrier', directory: true, name: d.name, price: d.fee, faded: false, disabled: false, partner: !!d.partner,
-    sub: ['Pas encore partenaire', d.accepts === 'request' ? 'compte validé par l\'entreprise (24 h)' : 'compte ouvert tout de suite', d.success_rate !== null && d.success_rate !== undefined ? `${Math.round(d.success_rate * 100)} % livrés` : ''].filter(Boolean).join(' · '),
+    key: `directory:${d.slug}`, type: 'carrier', directory: true, name: d.name, price: d.fee, faded: d.pickup_covered === false, disabled: d.pickup_covered === false, partner: !!d.partner,
+    sub: d.pickup_covered === false ? ['Pas encore partenaire', d.message].filter(Boolean).join(' · ') : ['Pas encore partenaire', d.accepts === 'request' ? 'compte validé par l\'entreprise (24 h)' : 'compte ouvert tout de suite', d.success_rate !== null && d.success_rate !== undefined ? `${Math.round(d.success_rate * 100)} % livrés` : ''].filter(Boolean).join(' · '),
   })),
 ])
 

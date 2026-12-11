@@ -180,11 +180,27 @@ class DeliveryAppDriver implements CarrierDriver
         $response = $this->send($connection, fn (PendingRequest $http) => $http->post('quotes', array_filter([
             'delivery_zone_id' => (int) $draft['zone_id'],
             'pickup_zone_id' => isset($draft['pickup_zone_id']) ? (int) $draft['pickup_zone_id'] : null,
+            // Point de départ (contrat 1.24) : prix du vrai trajet, refus si l'entreprise ne ramasse pas là
+            'pickup_place' => $draft['pickup_place'] ?? null,
             'is_fragile' => $draft['is_fragile'] ?? false,
             'weight_kg' => $draft['weight_kg'] ?? null,
         ], fn ($v) => $v !== null)));
 
         return $response->json('data.total');
+    }
+
+    /**
+     * Prix de la boutique depuis un point de départ (contrat 1.24, schéma « tariffs ») ; sans lui, depuis son lieu de
+     * ramassage habituel chez l'entreprise.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function tariffs(CarrierConnection $connection, ?string $pickupPlace): ?array
+    {
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->get('tariffs', array_filter(['pickup_place' => $pickupPlace])), allowMissing: true);
+
+        // Entreprise pas encore à jour (avant 1.24) : pas de liste
+        return $response->status() === 404 ? null : $response->json('data');
     }
 
     /** Essais de la création avec la même clé quand la réponse ne dit pas si la course est créée */
@@ -546,7 +562,12 @@ class DeliveryAppDriver implements CarrierDriver
             default => $response->serverError() ? CarrierException::unreachable($connection->name)->getMessage() : ($response->json('message') ?? 'Erreur '.$response->status()),
         };
 
-        throw new CarrierException($message);
+        $exception = new CarrierException($message);
+        if ($response->status() === 422 && is_array($response->json('errors'))) {
+            $exception->refusedField = (string) array_key_first($response->json('errors'));
+        }
+
+        throw $exception;
     }
 
     private function firstError(Response $response): ?string
