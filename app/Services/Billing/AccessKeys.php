@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Enums\StoreStatus;
 use App\Enums\SubscriptionStatus;
 use App\Exceptions\BusinessRuleException;
+use App\Jobs\ConnectInvitingPartner;
 use App\Models\AccessKey;
 use App\Models\AccessKeyBatch;
 use App\Models\CarrierConnection;
@@ -245,6 +246,8 @@ class AccessKeys
             ])->save();
             if ($found->batch->isPartner() && blank($store->referred_by)) {
                 $store->forceFill(['referred_by' => $found->batch->partner_slug])->save();
+                // L'entreprise qui offre la carte devient celle de la boutique : connectée sans autre geste
+                ConnectInvitingPartner::dispatch($store->id)->afterCommit();
             }
 
             return $key;

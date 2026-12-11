@@ -3,6 +3,7 @@
 use App\Enums\Permission;
 use App\Http\Controllers\Api\Partners\ConnectionController;
 use App\Http\Controllers\Api\Partners\PremiumCardController;
+use App\Http\Controllers\Api\Partners\ReferralTermsController;
 use App\Http\Controllers\Api\V1\AccessKeyController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BagController;
@@ -120,6 +121,10 @@ Route::prefix('partners/v1')->name('partners.')->middleware(['zone:api', 'thrott
 // Décisions des entreprises de Jibiat sur la connexion directe (contrat socle 1.12), secret de la connexion directe
 Route::post('partners/v1/connections', [ConnectionController::class, 'store'])
     ->middleware(['zone:api', 'throttle:120,1', VerifyPartnerSignature::class.':connect'])->name('partners.connections.store');
+
+// Conditions du parrainage annoncées aux entreprises de Jibiat (contrat socle 1.25) : publiques, sans clé ni signature
+Route::get('partners/v1/referral-terms', ReferralTermsController::class)
+    ->middleware(['zone:api', 'throttle:60,1'])->name('partners.referral-terms');
 
 Route::prefix('v1')->name('v1.')->group(function () {
     // ── jibiat-marchand.com : création de boutique, retrouver ses boutiques ──

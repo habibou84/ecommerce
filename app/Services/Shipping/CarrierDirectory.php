@@ -26,6 +26,9 @@ class CarrierDirectory
 {
     public const CACHE_KEY = 'carrier-directory';
 
+    /** Fiche courte d'une entreprise hors de l'annuaire (contrat 1.25), gardée 10 minutes, « inconnue » comprise */
+    public const CARD_CACHE_KEY = 'carrier-directory-card:';
+
     private const STATE_TTL = 1800;
 
     public function __construct(
@@ -54,6 +57,14 @@ class CarrierDirectory
             ->mapWithKeys(fn (CarrierRequest $r) => [$r->slug => [
                 'id' => $r->id, 'status' => $r->status, 'decide_before' => $r->decide_before?->toIso8601String(), 'reason' => $r->reason, 'created_at' => $r->created_at?->toIso8601String(),
             ]])->all();
+
+        // Entreprise qui a invité la boutique mais absente de l'annuaire : montrée quand même (fiche courte)
+        if (filled($store->referred_by) && ! collect($companies)->contains('slug', $store->referred_by)) {
+            $inviting = $this->card((string) $store->referred_by);
+            if ($inviting !== null) {
+                $companies[] = $inviting;
+            }
+        }
 
         $list = collect($companies)->map(function (array $c) use ($connected, $city, $store, $requests) {
             $host = mb_strtolower((string) parse_url($c['url'], PHP_URL_HOST));
@@ -108,13 +119,57 @@ class CarrierDirectory
     }
 
     /**
-     * Entreprise de l'annuaire (parrainage d'un nouvel e-commerçant), null si inconnue ou annuaire injoignable.
+     * Entreprise de Jibiat par son adresse courte (invitation d'un e-commerçant, connexion directe) : celle de
+     * l'annuaire, sinon sa fiche courte (toute entreprise active, dans l'annuaire ou non, contrat 1.25).
+     * Null si inconnue ou si Jibiat ne répond pas ; ne lève jamais d'exception.
      *
      * @return array<string, mixed>|null
      */
     public function find(string $slug): ?array
     {
-        return collect($this->all() ?? [])->firstWhere('slug', $slug);
+        try {
+            return collect($this->all() ?? [])->firstWhere('slug', $slug) ?? $this->card($slug);
+        } catch (Throwable $e) {
+            Log::warning('Annuaire Jibiat : entreprise illisible', ['slug' => $slug, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Fiche courte d'une entreprise (GET {annuaire}/{slug}), mise à la forme d'une entreprise de l'annuaire : ce
+     * qu'elle ne dit pas (villes, chiffres, prix) est vide. Un Jibiat plus ancien répond 404 : « inconnue ».
+     *
+     * @return array<string, mixed>|null
+     */
+    private function card(string $slug): ?array
+    {
+        if (! preg_match('/^[a-z0-9][a-z0-9-]{0,79}$/', $slug)) {
+            return null;
+        }
+        $cached = Cache::get(self::CARD_CACHE_KEY.$slug);
+        if (is_array($cached)) {
+            return $cached['company'] ?? null;
+        }
+
+        try {
+            $response = Http::acceptJson()->timeout(6)->connectTimeout(4)->get(app(JibiatLink::class)->directoryUrl().'/'.$slug);
+        } catch (Throwable $e) {
+            Log::warning('Fiche d\'entreprise Jibiat injoignable', ['slug' => $slug, 'error' => $e->getMessage()]);
+
+            return null; // panne passagère : pas gardée en cache
+        }
+        if ($response->status() !== 404 && ! $response->successful()) {
+            return null;
+        }
+
+        $c = $response->successful() ? $response->json('data') : null;
+        $company = is_array($c) && ($c['slug'] ?? null) === $slug && isset($c['name'], $c['url'], $c['connect_url']) && $this->allowed((string) $c['connect_url'])
+            ? [...$this->shape($c), 'listed' => false]
+            : null;
+        Cache::put(self::CARD_CACHE_KEY.$slug, ['company' => $company], now()->addMinutes(10));
+
+        return $company;
     }
 
     /**
@@ -140,31 +195,42 @@ class CarrierDirectory
 
         // Seules les entreprises des domaines autorisés (jibiat.com) sont gardées
         $companies = collect($data)->filter(fn ($c) => is_array($c) && isset($c['slug'], $c['name'], $c['url'], $c['connect_url']) && $this->allowed($c['connect_url']))
-            ->map(fn (array $c) => [
-                'slug' => (string) $c['slug'],
-                'name' => (string) $c['name'],
-                'url' => (string) $c['url'],
-                'connect_url' => (string) $c['connect_url'],
-                'logo_url' => $c['logo_url'] ?? null,
-                'pitch' => $c['pitch'] ?? null,
-                'phone' => $c['phone'] ?? null,
-                'cities' => array_values(array_filter((array) ($c['cities'] ?? []), 'is_string')),
-                'zones_count' => (int) ($c['zones_count'] ?? 0),
-                'ships_inland' => (bool) ($c['ships_inland'] ?? false),
-                'price_from' => isset($c['price_from']) ? (int) $c['price_from'] : null,
-                'accepts' => ($c['accepts'] ?? 'signup') === 'request' ? 'request' : 'signup',
-                // Ouverture du compte en un clic, de serveur à serveur (contrat 1.12)
-                'direct' => (bool) ($c['direct'] ?? false),
-                'stats' => [
-                    'deliveries_90d' => (int) ($c['stats']['deliveries_90d'] ?? 0),
-                    'success_rate' => isset($c['stats']['success_rate']) ? (float) $c['stats']['success_rate'] : null,
-                    'average_delivery_hours' => isset($c['stats']['average_delivery_hours']) ? (float) $c['stats']['average_delivery_hours'] : null,
-                ],
-            ])->values()->all();
+            ->map(fn (array $c) => $this->shape($c))->values()->all();
 
         Cache::put(self::CACHE_KEY, $companies, now()->addMinutes(10));
 
         return $companies;
+    }
+
+    /**
+     * Entreprise telle que l'application la lit (annuaire ou fiche courte) : chaque champ absent a sa valeur vide.
+     *
+     * @param  array<string, mixed>  $c
+     * @return array<string, mixed>
+     */
+    private function shape(array $c): array
+    {
+        return [
+            'slug' => (string) $c['slug'],
+            'name' => (string) $c['name'],
+            'url' => (string) $c['url'],
+            'connect_url' => (string) $c['connect_url'],
+            'logo_url' => $c['logo_url'] ?? null,
+            'pitch' => $c['pitch'] ?? null,
+            'phone' => $c['phone'] ?? null,
+            'cities' => array_values(array_filter((array) ($c['cities'] ?? []), 'is_string')),
+            'zones_count' => (int) ($c['zones_count'] ?? 0),
+            'ships_inland' => (bool) ($c['ships_inland'] ?? false),
+            'price_from' => isset($c['price_from']) ? (int) $c['price_from'] : null,
+            'accepts' => ($c['accepts'] ?? 'signup') === 'request' ? 'request' : 'signup',
+            // Ouverture du compte en un clic, de serveur à serveur (contrat 1.12)
+            'direct' => (bool) ($c['direct'] ?? false),
+            'stats' => [
+                'deliveries_90d' => (int) ($c['stats']['deliveries_90d'] ?? 0),
+                'success_rate' => isset($c['stats']['success_rate']) ? (float) $c['stats']['success_rate'] : null,
+                'average_delivery_hours' => isset($c['stats']['average_delivery_hours']) ? (float) $c['stats']['average_delivery_hours'] : null,
+            ],
+        ];
     }
 
     private function allowed(string $url): bool
@@ -183,7 +249,7 @@ class CarrierDirectory
      */
     public function start(Store $store, User $user, string $slug): string
     {
-        $company = collect($this->all() ?? [])->firstWhere('slug', $slug)
+        $company = $this->find($slug)
             ?? throw new BusinessRuleException('Entreprise introuvable dans l\'annuaire : rechargez la page.', 'slug');
 
         // Offre sans entreprise de livraison possible : dit avant d'envoyer le marchand chez l'entreprise

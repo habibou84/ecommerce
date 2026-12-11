@@ -13,6 +13,7 @@ use App\Models\SubscriptionInvoice;
 use App\Models\User;
 use App\Services\Shipping\CarrierDirectory;
 use App\Services\Shipping\Drivers\DeliveryAppDriver;
+use App\Support\TrialOffer;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -20,37 +21,72 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Parrainage par les entreprises de livraison de Jibiat : une boutique créée avec le lien d'une entreprise de
- * l'annuaire (stores.referred_by) lui rapporte une part de chaque abonnement payé (20 % par défaut), pendant
- * 12 mois à partir du premier paiement. La console verse ces parts ; l'entreprise suit tout dans Jibiat
+ * Parrainage par les entreprises de livraison de Jibiat : une boutique créée avec le lien d'une entreprise
+ * (stores.referred_by) lui rapporte une part de chaque abonnement payé (20 % par défaut), pendant 12 mois à partir
+ * du premier paiement. La console décide de verser ou non cette part (referral.enabled) : coupée, plus aucune part
+ * n'est comptée, celles déjà gagnées restent dues. La console verse ces parts ; l'entreprise suit tout dans Jibiat
  * (PUT /api/public/v1/merchant-app avec la clé de la connexion de la boutique à cette entreprise).
  */
 class PartnerReferrals
 {
-    public const DEFAULTS = ['rate' => 0.2, 'months' => 12];
+    public const DEFAULTS = ['enabled' => true, 'rate' => 0.2, 'months' => 12];
 
     public function __construct(private readonly CarrierDirectory $directory) {}
 
     /**
-     * @return array{rate: float, months: int}
+     * @return array{enabled: bool, rate: float, months: int}
      */
     public function settings(): array
     {
         $s = PlatformSetting::group('referral');
 
         return [
+            // Verser une part aux entreprises : oui tant que la console ne l'a pas coupé
+            'enabled' => isset($s['enabled']) ? filter_var($s['enabled'], FILTER_VALIDATE_BOOLEAN) : self::DEFAULTS['enabled'],
             'rate' => isset($s['rate']) ? (float) $s['rate'] : self::DEFAULTS['rate'],
             'months' => isset($s['months']) ? (int) $s['months'] : self::DEFAULTS['months'],
         ];
     }
 
     /**
-     * @param  array{rate: float, months: int}  $values
+     * @param  array{enabled?: bool, rate: float, months: int}  $values
      */
     public function updateSettings(array $values): void
     {
+        if (array_key_exists('enabled', $values)) {
+            PlatformSetting::put('referral.enabled', $values['enabled'] ? '1' : '0');
+        }
         PlatformSetting::put('referral.rate', (string) $values['rate']);
         PlatformSetting::put('referral.months', (string) $values['months']);
+    }
+
+    /**
+     * Une part est-elle comptée sur les prochains paiements ? Non si la console l'a coupée ou si le taux est à 0.
+     */
+    public function active(): bool
+    {
+        $settings = $this->settings();
+
+        return $settings['enabled'] && $settings['rate'] > 0;
+    }
+
+    /**
+     * Conditions annoncées aux entreprises de Jibiat (GET /api/partners/v1/referral-terms, contrat 1.25) : part de
+     * l'abonnement (0 quand elle est coupée), durée, et jours d'essai en plus pour l'e-commerçant invité.
+     *
+     * @return array{enabled: bool, rate: float|int, months: int, bonus_days: int}
+     */
+    public function terms(): array
+    {
+        $settings = $this->settings();
+        $active = $this->active();
+
+        return [
+            'enabled' => $active,
+            'rate' => $active ? $settings['rate'] : 0,
+            'months' => $settings['months'],
+            'bonus_days' => max(0, TrialOffer::partnerDays() - TrialOffer::days()),
+        ];
     }
 
     /**
@@ -60,6 +96,10 @@ class PartnerReferrals
     {
         $store = Store::find($invoice->store_id);
         if ($store === null || blank($store->referred_by) || $invoice->status !== 'paid' || $invoice->kind === 'ai_pack' || $invoice->amount <= 0) {
+            return null;
+        }
+        // Part coupée (ou taux à 0) : rien n'est compté, et la durée du parrainage ne démarre pas sur des parts à 0
+        if (! $this->active()) {
             return null;
         }
         $settings = $this->settings();
@@ -110,7 +150,8 @@ class PartnerReferrals
             'signed_up_at' => $store->created_at?->toIso8601String(),
             'plan' => ['name' => $subscription?->plan?->name, 'status' => $subscription?->status->value ?? 'none'],
             'commission' => [
-                'rate' => $settings['rate'],
+                // Part coupée : taux à 0, les montants gagnés et versés restent les vrais
+                'rate' => $this->active() ? $settings['rate'] : 0,
                 'months' => $settings['months'],
                 'ends_at' => $this->endsAt($store)?->toDateString(),
                 'currency' => 'XOF',

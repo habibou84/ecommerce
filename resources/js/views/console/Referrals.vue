@@ -10,7 +10,7 @@ const data = ref(null)
 const error = ref('')
 const notice = ref('')
 const busy = ref(false)
-const form = reactive({ rate: 20, months: 12 })
+const form = reactive({ enabled: true, rate: 20, months: 12 })
 const paying = ref(null)
 const payForm = reactive({ method: 'wave', reference: '', note: '' })
 
@@ -18,6 +18,7 @@ const STATUS = { trialing: 'Essai', active: 'Abonné', past_due: 'En retard', ca
 
 function apply(d) {
   data.value = d
+  form.enabled = d.settings.enabled !== false
   form.rate = Math.round(d.settings.rate * 1000) / 10
   form.months = d.settings.months
 }
@@ -36,8 +37,10 @@ async function saveSettings() {
   error.value = ''
   notice.value = ''
   try {
-    apply((await http.put('/console/referrals/settings', { rate: Number(form.rate) / 100, months: Number(form.months) })).data.data)
-    notice.value = 'Réglages enregistrés : ils comptent pour les prochains paiements.'
+    apply((await http.put('/console/referrals/settings', { enabled: form.enabled, rate: Number(form.rate) / 100, months: Number(form.months) })).data.data)
+    notice.value = form.enabled
+      ? 'Réglages enregistrés : ils comptent pour les prochains paiements.'
+      : 'Part coupée : plus aucune part n\'est comptée sur les prochains paiements.'
   } catch (e) {
     error.value = errorMessage(e)
   } finally {
@@ -76,12 +79,29 @@ async function pay() {
     <section class="card space-y-3 p-4 text-sm">
       <h2 class="text-base font-semibold">Part des entreprises de livraison</h2>
       <div>
-        <p class="explain">L'entreprise qui amène une boutique touche une part de son abonnement.</p>
+        <p class="explain">L'entreprise qui amène une boutique peut toucher une part de son abonnement : à vous de le décider.</p>
         <p class="explain-detail">Pendant la durée choisie, dès le premier paiement. Le prix du marchand ne change pas.</p>
       </div>
-      <form class="flex flex-wrap items-end gap-3" @submit.prevent="saveSettings">
-        <label class="block"><span class="label">Part (%)</span><input v-model="form.rate" type="number" min="0" max="50" step="0.5" class="input w-28" required /></label>
-        <label class="block"><span class="label">Durée (mois)</span><input v-model="form.months" type="number" min="1" max="60" class="input w-28" required /></label>
+      <form class="space-y-3" @submit.prevent="saveSettings">
+        <fieldset>
+          <legend class="label">Verser une part de l'abonnement aux entreprises de livraison</legend>
+          <div class="mt-1 inline-flex overflow-hidden rounded-lg ring-1 ring-slate-300" role="radiogroup">
+            <label class="cursor-pointer px-4 py-2 font-semibold" :class="form.enabled ? 'bg-slate-900 text-white' : 'bg-white text-slate-700'">
+              <input v-model="form.enabled" type="radio" :value="true" class="sr-only" /> Oui
+            </label>
+            <label class="cursor-pointer px-4 py-2 font-semibold" :class="!form.enabled ? 'bg-slate-900 text-white' : 'bg-white text-slate-700'">
+              <input v-model="form.enabled" type="radio" :value="false" class="sr-only" /> Non
+            </label>
+          </div>
+        </fieldset>
+        <div v-if="form.enabled" class="flex flex-wrap items-end gap-3">
+          <label class="block"><span class="label">Part (%)</span><input v-model="form.rate" type="number" min="0" max="50" step="0.5" class="input w-28" required /></label>
+          <label class="block"><span class="label">Durée (mois)</span><input v-model="form.months" type="number" min="1" max="60" class="input w-28" required /></label>
+        </div>
+        <p v-else class="rounded-lg bg-amber-50 p-3 text-amber-900">
+          <b class="block">Plus aucune part n'est comptée sur les prochains paiements.</b>
+          Les parts déjà gagnées restent à verser. Le mois d'essai en plus des e-commerçants invités reste.
+        </p>
         <button class="btn-brand" :disabled="busy">Enregistrer</button>
       </form>
     </section>

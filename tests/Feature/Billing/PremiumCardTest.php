@@ -183,9 +183,13 @@ class PremiumCardTest extends TestCase
     {
         config(['platform.billing' => ['provider' => 'wave', 'mode' => 'live', 'credentials' => ['api_key' => 'wave_platform', 'webhook_secret' => 'platform_secret'], 'grace_days' => 7, 'reminder_days' => 3]]);
         Http::preventStrayRequests();
-        Http::fake(['api.wave.com/v1/checkout/sessions*' => fn (HttpRequest $r) => Http::response([
-            'id' => 'cos-1', 'amount' => $r['amount'] ?? '0', 'currency' => 'XOF', 'payment_status' => 'processing', 'checkout_status' => 'open', 'wave_launch_url' => 'https://pay.wave.com/c/cos-1',
-        ])]);
+        Http::fake([
+            'api.wave.com/v1/checkout/sessions*' => fn (HttpRequest $r) => Http::response([
+                'id' => 'cos-1', 'amount' => $r['amount'] ?? '0', 'currency' => 'XOF', 'payment_status' => 'processing', 'checkout_status' => 'open', 'wave_launch_url' => 'https://pay.wave.com/c/cos-1',
+            ]),
+            // Jibiat ne connaît pas (encore) l'entreprise : la connexion d'office est tentée, sans rien casser
+            'jibiat.com/api/public/directory*' => Http::response(['message' => 'Introuvable'], 404),
+        ]);
         $code = $this->offer($this->request())->assertCreated()->json('data.code');
 
         // Activation : offre Pro pendant 6 mois, boutique parrainée par l'entreprise
@@ -194,6 +198,8 @@ class PremiumCardTest extends TestCase
             ->assertJsonPath('data.premium', true)->assertJsonPath('data.founder', false)->assertJsonPath('data.state', 'free')
             ->assertJsonPath('data.offered_by', 'Livraison Express CI');
         $this->assertSame('livraison-express-ci', $awa->refresh()->referred_by);
+        // L'entreprise qui offre la carte devient celle de la boutique : sa connexion est tentée tout de suite
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://jibiat.com/api/public/directory/livraison-express-ci');
         $until = AccessKey::where('code', $code)->value('expires_at');
         $this->assertSame(now()->addMonthsNoOverflow(6)->toDateString(), $until->toDateString());
         $this->billing($awa)->assertJsonPath('data.plan.code', 'pro')->assertJsonPath('data.free.forever', false)
