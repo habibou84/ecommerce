@@ -483,6 +483,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('orders/draft', [OrderController::class, 'draft'])->middleware('throttle:30,1')->name('orders.draft');
                 // Saisie : qui peut livrer ce quartier et à quel prix, zones et tarifs d'une entreprise de livraison
                 Route::post('orders/delivery-options', DeliveryOptionsController::class)->name('orders.delivery-options');
+                Route::post('orders/delivery-options/departures', [DeliveryOptionsController::class, 'addDeparture'])->middleware('throttle:20,1')->name('orders.delivery-options.departures');
                 Route::put('orders/delivery-options/departure', [DeliveryOptionsController::class, 'departure'])->name('orders.delivery-options.departure');
                 Route::get('orders/delivery-options/places', [DeliveryOptionsController::class, 'places'])->name('orders.delivery-options.places');
                 Route::get('orders/delivery-options/cities', [DeliveryOptionsController::class, 'cities'])->name('orders.delivery-options.cities');

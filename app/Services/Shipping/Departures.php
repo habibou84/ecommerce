@@ -100,14 +100,15 @@ class Departures
         return Place::query()->where('is_active', true)->whereNull('store_id')->with('parent.parent')->find($placeId);
     }
 
-    /** Vrai si le nouveau lieu ne fait que préciser l'ancien (même commune, ou un de ses quartiers) */
-    public function refines(?Place $current, Place $next): bool
+    /**
+     * Nouveau point de départ ajouté pendant la saisie d'une commande : une adresse de ramassage de plus, avec sa
+     * commune. Elle se complète (type, carte, stock) dans Stock › Emplacements.
+     */
+    public function add(Store $store, string $name, Place $place, ?string $address): StockLocation
     {
-        if ($current === null) {
-            return true;
-        }
-        $commune = fn (Place $p) => $p->type === 'neighborhood' ? $p->parent_id : $p->id;
-
-        return $commune($current) === $commune($next);
+        return StockLocation::create([
+            'store_id' => $store->id, 'name' => $name, 'type' => StockLocationType::Warehouse, 'address' => $address, 'place_id' => $place->id,
+            'priority' => StockLocation::forStore($store->id)->count(), 'is_active' => true,
+        ]);
     }
 }

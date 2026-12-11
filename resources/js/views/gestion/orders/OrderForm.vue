@@ -10,6 +10,7 @@ import Modal from '../../../components/Modal.vue'
 import CarrierTariffs from '../../../components/CarrierTariffs.vue'
 import DelivererPicker from '../../../components/DelivererPicker.vue'
 import DeparturePlace from '../../../components/DeparturePlace.vue'
+import SearchSelect from '../../../components/SearchSelect.vue'
 import DeliveryPlacePicker from '../../../components/DeliveryPlacePicker.vue'
 import ProductPicker from '../../../components/ProductPicker.vue'
 import http, { download, errorMessage, fieldErrors } from '../../../lib/http'
@@ -93,6 +94,7 @@ onMounted(async () => {
     })
     place.value = o.shipping_place_id ? { id: o.shipping_place_id, label: o.shipping_place_label, ancestor_ids: [] } : null
     departureId.value = o.location_id ?? null
+    departureLocked.value = (o.shipments ?? []).some((sh) => !sh.is_final)
     // Prix convenus à la commande : gardés tels quels (pas de recalcul par les promotions du moment)
     items.value = o.items.map((i) => ({ variant_id: i.variant_id, title: i.title, variant_title: i.variant_title, quantity: i.quantity, unit_price: i.unit_price, thumb: i.thumb, price_edited: true }))
     shippingFee.value = o.shipping_fee
@@ -199,15 +201,17 @@ const optionsLoading = ref(false)
 const departureId = ref(null)
 const departureTouched = ref(false)
 const departure = computed(() => options.value?.departure ?? null)
-function changeDeparture(event) {
-  departureId.value = Number(event.target.value)
-  departureFixing.value = null
-  departureFixed.value = null
+const departureOptions = computed(() => (departure.value?.options ?? []).map((d) => ({ id: d.id, name: d.place ? `${d.name} · ${d.place}` : d.name })))
+// Commande déjà confiée à un livreur ou à une entreprise : le point de départ ne se change plus
+const departureLocked = ref(false)
+function changeDeparture(id) {
+  if (!id) return
+  departureId.value = id
   departureTouched.value = true
+  departureFixing.value = null
 }
-// Adresse de ramassage sans commune : choisie dans la liste officielle et enregistrée tout de suite sur l'adresse
+// Commune d'une adresse de ramassage : choisie ou changée dans la liste officielle, enregistrée tout de suite
 const departureFixing = ref(null)
-const departureFixed = ref(null)
 const departureSaving = ref(false)
 const departureError = ref('')
 async function setDeparturePlace(chosen) {
@@ -218,10 +222,31 @@ async function setDeparturePlace(chosen) {
   try {
     await http.put('/orders/delivery-options/departure', { location_id: id, place_id: chosen.id })
     departureFixing.value = id
-    departureFixed.value = chosen
     await loadOptions()
   } catch (e) {
     departureError.value = errorMessage(e)
+  } finally {
+    departureSaving.value = false
+  }
+}
+// Nouveau point de départ : ajouté aux adresses de ramassage sans quitter la commande, puis choisi
+const departureAdding = ref(false)
+const departureAddError = ref('')
+const newDeparture = reactive({ name: '', place: null, address: '' })
+function startDeparture() {
+  Object.assign(newDeparture, { name: '', place: null, address: '' })
+  departureAddError.value = ''
+  departureAdding.value = true
+}
+async function addDeparture() {
+  departureSaving.value = true
+  departureAddError.value = ''
+  try {
+    const { data } = await http.post('/orders/delivery-options/departures', { name: newDeparture.name, place_id: newDeparture.place.id, address: newDeparture.address || null })
+    departureAdding.value = false
+    changeDeparture(data.data.location_id)
+  } catch (e) {
+    departureAddError.value = errorMessage(e)
   } finally {
     departureSaving.value = false
   }
@@ -1253,17 +1278,35 @@ async function save() {
             <!-- Point de départ : d'où part le colis (prix et ramassage des entreprises de livraison) -->
             <div v-if="departure">
               <label for="departure" class="mb-1.5 flex items-center gap-1.5 text-base font-extrabold"><ColorIcon name="lieu" :size="24" :tile="false" />Point de départ</label>
-              <select v-if="departure.options.length > 1 && !editing" id="departure" class="input text-base" :value="departure.location_id" @change="changeDeparture">
-                <option v-for="d in departure.options" :key="d.id" :value="d.id">{{ d.name }}{{ d.place ? ` · ${d.place}` : '' }}</option>
-              </select>
-              <p v-else id="departure" class="rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-semibold">{{ departure.name }}{{ departure.place ? ` · ${departure.place}` : '' }}</p>
-              <!-- Adresse sans commune : choisie ici dans la liste officielle, sans quitter la commande -->
-              <div v-if="departure.needs_place || departureFixing === departure.location_id" class="mt-2 space-y-1.5 rounded-xl bg-amber-50 p-3">
-                <label for="departure-commune" class="block text-sm font-bold text-amber-900">Commune du point de départ</label>
-                <DeparturePlace id="departure-commune" :model-value="departureFixed" :disabled="departureSaving" @update:model-value="setDeparturePlace" />
-                <p v-if="departureError" class="text-xs font-semibold text-red-700">{{ departureError }}</p>
-                <p v-else class="text-xs text-amber-900">{{ departureFixed ? 'Enregistrée pour cette adresse : elle ne sera plus demandée.' : 'Les entreprises de livraison donnent leurs prix depuis cette commune.' }}</p>
-              </div>
+              <p v-if="departureLocked" id="departure" class="rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-semibold">{{ departure.name }}{{ departure.place ? ` · ${departure.place}` : '' }}</p>
+              <template v-else>
+                <SearchSelect id="departure" :model-value="departure.location_id" :options="departureOptions" label="Point de départ" @update:model-value="changeDeparture" />
+                <p v-if="errors.location_id" class="mt-1.5 text-sm text-red-600">{{ errors.location_id }}</p>
+                <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold text-emerald-800">
+                  <button v-if="!departureAdding" type="button" class="underline" @click="startDeparture">+ Nouveau point de départ</button>
+                  <button v-if="!departure.needs_place && departureFixing !== departure.location_id" type="button" class="underline" @click="departureFixing = departure.location_id">Modifier la commune</button>
+                </div>
+                <!-- Commune de l'adresse : choisie ou changée ici dans la liste officielle, sans quitter la commande -->
+                <div v-if="departure.needs_place || departureFixing === departure.location_id" class="mt-2 space-y-1.5 rounded-xl bg-amber-50 p-3">
+                  <label for="departure-commune" class="block text-sm font-bold text-amber-900">Commune du point de départ</label>
+                  <DeparturePlace id="departure-commune" :model-value="departure.place_id ? { id: departure.place_id } : null" :disabled="departureSaving" @update:model-value="setDeparturePlace" />
+                  <p v-if="departureError" class="text-xs font-semibold text-red-700">{{ departureError }}</p>
+                  <p v-else class="text-xs text-amber-900">{{ departure.place_id ? 'Tout changement est enregistré aussitôt pour cette adresse.' : 'Les entreprises de livraison donnent leurs prix depuis cette commune.' }}</p>
+                </div>
+                <!-- Nouveau point de départ : ajouté à vos adresses de ramassage et choisi pour cette commande -->
+                <div v-if="departureAdding" class="mt-2 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p class="text-sm font-bold">Nouveau point de départ</p>
+                  <input id="departure-name" v-model="newDeparture.name" class="input" maxlength="80" placeholder="Nom (ex. Dépôt Marcory)" aria-label="Nom du point de départ" />
+                  <DeparturePlace id="departure-new-commune" v-model="newDeparture.place" />
+                  <input v-model="newDeparture.address" class="input" maxlength="500" placeholder="Adresse ou repère (facultatif)" aria-label="Adresse ou repère (facultatif)" />
+                  <p v-if="departureAddError" class="text-xs font-semibold text-red-700">{{ departureAddError }}</p>
+                  <div class="flex gap-2">
+                    <button type="button" class="btn-brand flex-1" :disabled="departureSaving || !newDeparture.name.trim() || !newDeparture.place" @click="addDeparture">{{ departureSaving ? 'Ajout…' : 'Ajouter et choisir' }}</button>
+                    <button type="button" class="btn-ghost" @click="departureAdding = false">Annuler</button>
+                  </div>
+                  <p class="text-xs text-slate-600">Le stock est suivi par adresse : celle-ci démarre sans stock.</p>
+                </div>
+              </template>
             </div>
 
             <!-- Où livrer -->
