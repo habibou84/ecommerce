@@ -9,6 +9,7 @@ import Icon from '../../../components/Icon.vue'
 import Modal from '../../../components/Modal.vue'
 import CarrierTariffs from '../../../components/CarrierTariffs.vue'
 import DelivererPicker from '../../../components/DelivererPicker.vue'
+import DeparturePlace from '../../../components/DeparturePlace.vue'
 import DeliveryPlacePicker from '../../../components/DeliveryPlacePicker.vue'
 import ProductPicker from '../../../components/ProductPicker.vue'
 import http, { download, errorMessage, fieldErrors } from '../../../lib/http'
@@ -200,7 +201,30 @@ const departureTouched = ref(false)
 const departure = computed(() => options.value?.departure ?? null)
 function changeDeparture(event) {
   departureId.value = Number(event.target.value)
+  departureFixing.value = null
+  departureFixed.value = null
   departureTouched.value = true
+}
+// Adresse de ramassage sans commune : choisie dans la liste officielle et enregistrée tout de suite sur l'adresse
+const departureFixing = ref(null)
+const departureFixed = ref(null)
+const departureSaving = ref(false)
+const departureError = ref('')
+async function setDeparturePlace(chosen) {
+  if (!chosen || !departure.value) return
+  const id = departure.value.location_id
+  departureSaving.value = true
+  departureError.value = ''
+  try {
+    await http.put('/orders/delivery-options/departure', { location_id: id, place_id: chosen.id })
+    departureFixing.value = id
+    departureFixed.value = chosen
+    await loadOptions()
+  } catch (e) {
+    departureError.value = errorMessage(e)
+  } finally {
+    departureSaving.value = false
+  }
 }
 let optionsTimer
 async function loadOptions() {
@@ -1226,6 +1250,22 @@ async function save() {
           </button>
 
           <template v-else-if="form.delivery_method === 'delivery'">
+            <!-- Point de départ : d'où part le colis (prix et ramassage des entreprises de livraison) -->
+            <div v-if="departure">
+              <label for="departure" class="mb-1.5 flex items-center gap-1.5 text-base font-extrabold"><ColorIcon name="lieu" :size="24" :tile="false" />Point de départ</label>
+              <select v-if="departure.options.length > 1 && !editing" id="departure" class="input text-base" :value="departure.location_id" @change="changeDeparture">
+                <option v-for="d in departure.options" :key="d.id" :value="d.id">{{ d.name }}{{ d.place ? ` · ${d.place}` : '' }}</option>
+              </select>
+              <p v-else id="departure" class="rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-semibold">{{ departure.name }}{{ departure.place ? ` · ${departure.place}` : '' }}</p>
+              <!-- Adresse sans commune : choisie ici dans la liste officielle, sans quitter la commande -->
+              <div v-if="departure.needs_place || departureFixing === departure.location_id" class="mt-2 space-y-1.5 rounded-xl bg-amber-50 p-3">
+                <label for="departure-commune" class="block text-sm font-bold text-amber-900">Commune du point de départ</label>
+                <DeparturePlace id="departure-commune" :model-value="departureFixed" :disabled="departureSaving" @update:model-value="setDeparturePlace" />
+                <p v-if="departureError" class="text-xs font-semibold text-red-700">{{ departureError }}</p>
+                <p v-else class="text-xs text-amber-900">{{ departureFixed ? 'Enregistrée pour cette adresse : elle ne sera plus demandée.' : 'Les entreprises de livraison donnent leurs prix depuis cette commune.' }}</p>
+              </div>
+            </div>
+
             <!-- Où livrer -->
             <div id="place-field" :class="addressFlash ? 'rounded-xl ring-4 ring-emerald-300 transition' : 'transition'">
               <p class="mb-1.5 flex items-center gap-1.5 text-base font-extrabold"><ColorIcon name="lieu" :size="24" :tile="false" />Où livrer <span class="text-red-600">*</span></p>
@@ -1283,19 +1323,6 @@ async function save() {
               <p v-else-if="dateNotice" class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-base text-amber-900">{{ dateNotice }}</p>
               <p v-else-if="closedChosen" class="mt-2 text-sm text-amber-800">D'habitude, pas de livraison ce jour-là.</p>
               <p v-else-if="habitsUsed.day" class="mt-1.5 text-xs text-slate-600">Comme la dernière fois.</p>
-            </div>
-
-            <!-- Point de départ : d'où part le colis (prix et ramassage des entreprises de livraison) -->
-            <div v-if="departure">
-              <label for="departure" class="mb-1.5 flex items-center gap-1.5 text-base font-extrabold"><ColorIcon name="lieu" :size="24" :tile="false" />Point de départ</label>
-              <select v-if="departure.options.length > 1 && !editing" id="departure" class="input text-base" :value="departure.location_id" @change="changeDeparture">
-                <option v-for="d in departure.options" :key="d.id" :value="d.id">{{ d.name }}{{ d.place ? ` · ${d.place}` : '' }}</option>
-              </select>
-              <p v-else id="departure" class="rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-semibold">{{ departure.name }}{{ departure.place ? ` · ${departure.place}` : '' }}</p>
-              <p v-if="departure.needs_place" class="mt-1.5 text-xs text-amber-800">
-                Cette adresse n'a pas de quartier : les prix des entreprises peuvent être faux.
-                <RouterLink to="/gestion/stock/emplacements" class="font-bold underline">Indiquer le quartier</RouterLink>
-              </p>
             </div>
 
             <!-- Qui livre : en grand, avec le prix de chacun pour cette commande -->
