@@ -49,8 +49,10 @@ class CarrierDirectConnect
 
     /**
      * « Travailler avec … » : demande envoyée à l'entreprise ; une demande déjà en cours chez elle est rendue telle quelle.
+     * $invited : la boutique s'est inscrite avec le lien d'invitation de cette entreprise, qui ouvre alors le compte
+     * tout de suite, même si ses inscriptions sont sur demande (contrat 1.25).
      */
-    public function request(Store $store, User $user, string $slug, int $waitingOrders = 0): CarrierRequest
+    public function request(Store $store, User $user, string $slug, int $waitingOrders = 0, bool $invited = false): CarrierRequest
     {
         $company = $this->directory->find($slug)
             ?? throw new BusinessRuleException('Entreprise introuvable dans l\'annuaire : rechargez la page.', 'slug');
@@ -99,6 +101,10 @@ class CarrierDirectConnect
             'activity' => null,
             'message' => null,
         ];
+        // Champ facultatif : envoyé seulement pour la boutique invitée par cette entreprise
+        if ($invited) {
+            $body['invited'] = true;
+        }
 
         $response = $this->send($request, 'POST', '', json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         if ($response === null || ! $response->successful() || ! is_array($response->json('data'))) {

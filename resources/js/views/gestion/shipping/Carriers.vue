@@ -538,7 +538,9 @@ const copy = (text) => navigator.clipboard?.writeText(text)
       <p v-else-if="!directoryAvailable" class="explain-detail card p-4">Annuaire indisponible. Connectez-vous avec une clé API (« + Ajouter »).</p>
       <p v-else-if="!directory.length" class="explain-detail card p-4">Aucune entreprise dans l'annuaire pour l'instant.</p>
       <template v-else>
-      <p v-if="partner && !partner.connected" class="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">
+      <!-- L'entreprise qui a invité la boutique est connectée dès l'inscription : ce rappel n'est qu'un secours,
+           et il se tait tant qu'une demande est en cours chez elle (la ligne dit déjà « Demande envoyée ») -->
+      <p v-if="partner && !partner.connected && !waiting(partner)" class="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">
         Connectez <strong>{{ partner.name }}</strong> en un clic.
       </p>
       <div class="card divide-y divide-slate-200 overflow-hidden text-sm">
