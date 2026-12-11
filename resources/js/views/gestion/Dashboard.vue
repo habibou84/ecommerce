@@ -1,15 +1,17 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Alert from '../../components/Alert.vue'
 import ColorIcon from '../../components/ColorIcon.vue'
 import Icon from '../../components/Icon.vue'
 import ReturnHandoverBanner from '../../components/ReturnHandoverBanner.vue'
-import SwipeHome from '../../components/SwipeHome.vue'
-import { platformOn } from '../../router'
+import { platformOn } from '../../lib/platform'
 import http from '../../lib/http'
 import { daysUntil, formatDate, money } from '../../lib/format'
 import { useAuthStore } from '../../stores/auth'
+
+// Pages à glisser du téléphone : chargées seulement quand la navigation par glissement est allumée
+const SwipeHome = defineAsyncComponent(() => import('../../components/SwipeHome.vue'))
 
 const auth = useAuthStore()
 const route = useRoute()

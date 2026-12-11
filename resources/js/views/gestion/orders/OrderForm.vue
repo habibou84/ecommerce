@@ -18,7 +18,7 @@ import { money, phoneDisplay } from '../../../lib/format'
 import { SOURCES, SOURCE_ICONS } from '../../../lib/orders'
 import ColorIcon from '../../../components/ColorIcon.vue'
 import { useAuthStore } from '../../../stores/auth'
-import { platformOn } from '../../../router'
+import { platformOn } from '../../../lib/platform'
 
 const props = defineProps({ id: { type: String, default: null } })
 const router = useRouter()

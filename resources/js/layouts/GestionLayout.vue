@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import RechargeSheet from '../components/credits/RechargeSheet.vue'
 import CreditsMeter from '../components/credits/CreditsMeter.vue'
@@ -8,17 +8,20 @@ import ColorIcon from '../components/ColorIcon.vue'
 import Icon from '../components/Icon.vue'
 import InstallPrompt from '../components/InstallPrompt.vue'
 import NotificationBell from '../components/NotificationBell.vue'
-import Dashboard from '../views/gestion/Dashboard.vue'
 import { credits } from '../lib/credits'
 import { fullscreenOn } from '../lib/fullscreen'
 import { inApp } from '../lib/app'
-import { platformOn } from '../router'
+import { platformOn } from '../lib/platform'
 import { registerDevice, unregisterDevice } from '../lib/push'
 import { boot } from '../lib/boot'
 import { guideClear, guideCurrent } from '../lib/guide'
 import http, { errorMessage } from '../lib/http'
 import { useAuthStore } from '../stores/auth'
 import { pageTitle } from '../lib/pageTitle'
+
+// Accueil gardé derrière les fenêtres (navigation par glissement) : chargé seulement quand il s'affiche, pas avec
+// chaque page de la gestion
+const Dashboard = defineAsyncComponent(() => import('../views/gestion/Dashboard.vue'))
 
 const auth = useAuthStore()
 const route = useRoute()

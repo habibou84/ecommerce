@@ -95,9 +95,11 @@ class MessageTexts
     public function render(Order $order, string $key, ?string $text = null): string
     {
         $order->loadMissing(['items', 'store']);
-        $values = $this->values($order);
+        $text ??= $this->text($order->store, $key);
+        // Le livreur n'est cherché que si le message le nomme (une requête de moins par commande dans les listes)
+        $values = $this->values($order, str_contains($text, '{livreur}') || str_contains($text, '{tel_livreur}'));
         $lines = [];
-        foreach (explode("\n", $text ?? $this->text($order->store, $key)) as $line) {
+        foreach (explode("\n", $text) as $line) {
             preg_match_all('/\{(\w+)\}/', $line, $m);
             $used = array_intersect($m[1], array_keys($values));
             if ($used !== [] && collect($used)->contains(fn ($p) => $values[$p] === '')) {
@@ -150,10 +152,10 @@ class MessageTexts
     /**
      * @return array<string, string>
      */
-    private function values(Order $order): array
+    private function values(Order $order, bool $withCourier = true): array
     {
         // Livreur de la livraison en cours (message « livreur en route »)
-        $courier = $order->exists ? Shipment::forStore($order->store_id)->where('order_id', $order->id)->whereNotNull('courier_id')
+        $courier = $withCourier && $order->exists ? Shipment::forStore($order->store_id)->where('order_id', $order->id)->whereNotNull('courier_id')
             ->whereNotIn('status', ['cancelled', 'rejected'])->latest('id')->first()?->courier : null;
 
         return [
