@@ -3,6 +3,7 @@
 namespace App\Services\Shipping;
 
 use App\Enums\StockLocationType;
+use App\Models\Place;
 use App\Models\StockLocation;
 use App\Models\Store;
 use App\Services\Stock\StockKeeper;
@@ -66,5 +67,47 @@ class Departures
             ->with('place.parent')->orderBy('priority')->orderBy('id')->get()
             ->map(fn (StockLocation $l) => ['id' => $l->id, 'name' => $l->name, 'place' => $l->place?->label(), 'has_place' => ! $this->needsPlace($l)])
             ->all();
+    }
+
+    /**
+     * Liste officielle où situer une adresse de ramassage : les communes (et les villes sans commune) de la liste
+     * commune à Jibiat, chacune avec ses quartiers. La commune suffit, le quartier précise.
+     *
+     * @return list<array{id: int, name: string, city: string|null, quarters: list<array{id: int, name: string}>}>
+     */
+    public function places(): array
+    {
+        $official = Place::query()->where('is_active', true)->whereNull('store_id')->orderBy('name')->get(['id', 'parent_id', 'type', 'name']);
+        $children = $official->groupBy('parent_id');
+        $cities = $official->where('type', 'city')->keyBy('id');
+        $entry = fn (Place $p, ?string $city) => [
+            'id' => $p->id, 'name' => $p->name, 'city' => $city,
+            'quarters' => $children->get($p->id, collect())->where('type', 'neighborhood')->map(fn (Place $q) => ['id' => $q->id, 'name' => $q->name])->values()->all(),
+        ];
+        // Les communes d'abord (rangées par ville), puis les villes qui n'ont pas de commune
+        $communes = $official->where('type', 'commune')->map(fn (Place $p) => $entry($p, $cities->get($p->parent_id)?->name));
+        $withCommunes = $official->where('type', 'commune')->pluck('parent_id')->unique();
+
+        return $communes->concat($cities->reject(fn (Place $c) => $withCommunes->contains($c->id))->map(fn (Place $c) => $entry($c, null)))->values()->all();
+    }
+
+    /**
+     * Commune (ou quartier) d'une adresse de ramassage, parmi la liste officielle. Le lieu doit être une commune,
+     * une ville ou un quartier actif de cette liste.
+     */
+    public function official(int $placeId): ?Place
+    {
+        return Place::query()->where('is_active', true)->whereNull('store_id')->with('parent.parent')->find($placeId);
+    }
+
+    /** Vrai si le nouveau lieu ne fait que préciser l'ancien (même commune, ou un de ses quartiers) */
+    public function refines(?Place $current, Place $next): bool
+    {
+        if ($current === null) {
+            return true;
+        }
+        $commune = fn (Place $p) => $p->type === 'neighborhood' ? $p->parent_id : $p->id;
+
+        return $commune($current) === $commune($next);
     }
 }

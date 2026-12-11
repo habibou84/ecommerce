@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Enums\Permission;
+use App\Enums\StockLocationType;
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\CarrierConnection;
 use App\Models\CarrierZone;
@@ -12,6 +14,7 @@ use App\Models\Order;
 use App\Models\Place;
 use App\Models\ProductVariant;
 use App\Models\Shipment;
+use App\Models\StockLocation;
 use App\Models\Store;
 use App\Services\Orders\DeliveryCalendar;
 use App\Services\Partners\PartnerReferrals;
@@ -121,6 +124,37 @@ class DeliveryOptionsController extends Controller
             // Jours de livraison de la boutique : première date possible et jours fermés à griser
             'calendar' => ['earliest' => $calendar->earliest($store), 'days' => $calendar->days($store), 'cutoff' => $calendar->settings($store)['cutoff']],
         ]]);
+    }
+
+    /**
+     * Liste officielle des communes et de leurs quartiers, pour situer une adresse de ramassage (formulaire de
+     * commande et Stock › Emplacements).
+     */
+    public function departurePlaces(Departures $departures): JsonResponse
+    {
+        return response()->json(['data' => $departures->places()]);
+    }
+
+    /**
+     * Commune du point de départ, choisie dans le formulaire de commande : enregistrée tout de suite sur l'adresse de
+     * ramassage, pour ne plus être demandée. Qui saisit des commandes peut la donner ou la préciser ; en changer
+     * pour une autre commune reste réservé à qui gère le stock.
+     */
+    public function departure(Request $request, Departures $departures): JsonResponse
+    {
+        $data = $request->validate(['location_id' => ['required', 'integer'], 'place_id' => ['required', 'integer']]);
+        $store = $this->currentStore();
+        $location = StockLocation::forStore($store->id)->where('is_active', true)->with('place')->findOrFail($data['location_id']);
+        $place = $departures->official($data['place_id']);
+        if ($place === null || $location->type === StockLocationType::CarrierHub) {
+            throw new BusinessRuleException('Choisissez une commune de la liste.', 'place_id');
+        }
+        if (! $departures->refines($location->place, $place) && ! $request->user()->can(Permission::StockManage->value)) {
+            throw new BusinessRuleException('Cette adresse a déjà une commune : elle se change dans Stock › Emplacements.', 'place_id');
+        }
+        $location->update(['place_id' => $place->id]);
+
+        return response()->json(['data' => ['location_id' => $location->id, 'name' => $location->name, 'place' => $place->label()]]);
     }
 
     /**

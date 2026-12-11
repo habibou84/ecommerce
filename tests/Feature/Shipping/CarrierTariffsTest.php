@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Shipping;
 
+use App\Enums\Role;
 use App\Models\CarrierTariffRequest;
 use App\Models\Place;
 use App\Models\StockLocation;
@@ -189,6 +190,39 @@ class CarrierTariffsTest extends TestCase
         $this->assertFalse($carrier['pickup_covered']);
         $this->assertNull($carrier['fee']);
         $this->assertSame('Pas de ramassage à Angré.', $carrier['error']);
+    }
+
+    public function test_the_commune_of_the_departure_is_chosen_from_the_official_list_inside_the_order_form(): void
+    {
+        $location = StockLocation::findOrFail($this->storeApi($this->store, 'GET', 'stock/locations')->assertOk()->json('data.0.id'));
+        $this->storeApi($this->store, 'POST', 'orders/delivery-options', ['place_id' => $this->angre->id])
+            ->assertOk()->assertJsonPath('data.departure.needs_place', true);
+
+        // Liste officielle : les communes avec leurs quartiers, puis les villes sans commune
+        $list = collect($this->storeApi($this->store, 'GET', 'places/departure')->assertOk()->json('data'));
+        $cocody = $list->firstWhere('name', 'Cocody');
+        $this->assertSame('Abidjan', $cocody['city']);
+        $this->assertContains($this->angre->id, array_column($cocody['quarters'], 'id'));
+        $this->assertNull($list->firstWhere('name', 'Abidjan'));
+        $this->assertSame(Place::whereNull('store_id')->where('type', 'commune')->count(), $list->whereNotNull('city')->count());
+        $this->assertNull($list->firstWhere('name', 'Bouaké')['city']);
+
+        // La commune suffit : enregistrée sur l'adresse, elle n'est plus demandée
+        $this->storeApi($this->store, 'PUT', 'orders/delivery-options/departure', ['location_id' => $location->id, 'place_id' => $cocody['id']])
+            ->assertOk()->assertJsonPath('data.place', 'Cocody');
+        $this->storeApi($this->store, 'POST', 'orders/delivery-options', ['place_id' => $this->angre->id])
+            ->assertOk()->assertJsonPath('data.departure.needs_place', false)->assertJsonPath('data.departure.place', 'Cocody');
+        // Le quartier la précise
+        $this->storeApi($this->store, 'PUT', 'orders/delivery-options/departure', ['location_id' => $location->id, 'place_id' => $this->angre->id])
+            ->assertOk()->assertJsonPath('data.place', 'Angré, Cocody');
+        $this->assertSame($this->angre->id, $location->fresh()->place_id);
+
+        // Hors de la liste officielle : refusé ; sans le droit de saisir des commandes : refusé
+        $own = Place::create(['country' => 'CI', 'parent_id' => $cocody['id'], 'type' => 'neighborhood', 'name' => 'Chez moi', 'slug' => 'chez-moi', 'store_id' => $this->store->id, 'is_active' => true]);
+        $this->storeApi($this->store, 'PUT', 'orders/delivery-options/departure', ['location_id' => $location->id, 'place_id' => $own->id])->assertStatus(422);
+        $this->actingAs($this->addMember($this->store, null, Role::ConfirmationAgent));
+        $this->storeApi($this->store, 'PUT', 'orders/delivery-options/departure', ['location_id' => $location->id, 'place_id' => $cocody['id']])->assertForbidden();
+        $this->assertSame($this->angre->id, $location->fresh()->place_id);
     }
 
     public function test_a_course_leaves_with_the_place_of_its_departure(): void

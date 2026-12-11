@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import Alert from '../../../components/Alert.vue'
 import Field from '../../../components/Field.vue'
 import Modal from '../../../components/Modal.vue'
-import PlacePicker from '../../../components/PlacePicker.vue'
+import DeparturePlace from '../../../components/DeparturePlace.vue'
 import StockTabs from '../../../components/StockTabs.vue'
 import http, { errorMessage, fieldErrors } from '../../../lib/http'
 
@@ -104,8 +104,8 @@ async function save() {
         <Field id="l-address" label="Adresse">
           <input id="l-address" v-model="editing.address" class="input" maxlength="500" />
         </Field>
-        <Field id="l-place" label="Quartier" hint="Point de départ de vos colis : les entreprises de livraison donnent leurs prix depuis ce quartier.">
-          <PlacePicker id="l-place" v-model="editing.place" />
+        <Field id="l-place" label="Commune" hint="Point de départ de vos colis : les entreprises de livraison donnent leurs prix depuis cette commune.">
+          <DeparturePlace id="l-place" v-model="editing.place" />
         </Field>
         <Field id="l-landmark" label="Point de repère">
           <input id="l-landmark" v-model="editing.landmark" class="input" maxlength="200" />
