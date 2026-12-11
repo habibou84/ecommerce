@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { boot } from '../lib/boot'
 import { useAuthStore } from '../stores/auth'
 import { useConsoleStore } from '../stores/console'
+import { platformOn } from '../lib/platform'
 
 // jibiat-marchand.com : création de boutique, retrouver ses boutiques
 const platformRoutes = [
@@ -246,12 +247,6 @@ router.beforeEach(async (to) => {
   if (to.meta.platform && !platformOn(auth, to.meta.platform)) return '/gestion'
   return true
 })
-
-/** Fonction allumée pour la boutique (« a|b » : l'une ou l'autre). Profil sans liste : tout est visible. */
-export function platformOn(auth, keys) {
-  const features = auth.profile?.features
-  return !features || keys.split('|').some((k) => features[k] !== false)
-}
 
 router.afterEach((to) => {
   const store = boot.zone === 'console' ? 'Console Jibiat Marchand' : useAuthStore().store?.name ?? boot.store?.name

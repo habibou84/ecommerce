@@ -54,7 +54,8 @@ export const useAuthStore = defineStore('auth', {
     // Changer de boutique sans changer d'adresse ni recharger l'application : même rubrique dans la nouvelle
     // boutique (une page propre à l'ancienne, comme une commande, ramène à sa liste)
     async switchTo(id, path = null) {
-      const { default: router } = await import('../router')
+      // Routeur posé sur le store dans app.js : pas d'import ici, pour que ce fichier ne change pas de nom avec lui
+      const router = this.router
       const current = router.currentRoute.value
       chooseStore(id)
       await this.fetch()

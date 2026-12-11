@@ -14,7 +14,7 @@ import http, { errorMessage } from '../../../lib/http'
 import { money } from '../../../lib/format'
 import { connectWhatsappDirect } from '../../../lib/whatsappConnect'
 import { useAuthStore } from '../../../stores/auth'
-import { platformOn } from '../../../router'
+import { platformOn } from '../../../lib/platform'
 import { livesChanged, livesVersion } from '../../../lib/fullscreen'
 
 /**

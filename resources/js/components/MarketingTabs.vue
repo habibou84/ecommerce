@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { platformOn } from '../router'
+import { platformOn } from '../lib/platform'
 import { useAuthStore } from '../stores/auth'
 
 const router = useRouter()

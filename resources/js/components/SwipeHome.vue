@@ -1,19 +1,16 @@
 <script setup>
 import StateBadge from './StateBadge.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ColorIcon from './ColorIcon.vue'
 import Icon from './Icon.vue'
-import CustomerList from '../views/gestion/customers/CustomerList.vue'
-import LivePrepare from '../views/gestion/marketing/LivePrepare.vue'
-import BoostPanel from './marketing/BoostPanel.vue'
 import WhatsAppHub from './WhatsAppHub.vue'
 import http from '../lib/http'
 import { money } from '../lib/format'
 import { tabCount } from '../lib/orders'
 import DayProgress from './DayProgress.vue'
 import DayOrderCard from './DayOrderCard.vue'
-import { platformOn } from '../router'
+import { platformOn } from '../lib/platform'
 import { boot } from '../lib/boot'
 import { credits, loadCredits } from '../lib/credits'
 import { offerLink, offerState } from '../lib/offre'
@@ -25,6 +22,11 @@ import { useAuthStore } from '../stores/auth'
  * onglets signalent ce qui demande de l'attention (rouge qui pulse : urgent, orange : à surveiller). Les chiffres
  * viennent de l'accueil (GET dashboard, déjà chargé) ; les listes ne se chargent qu'à l'arrivée sur leur page.
  */
+// Pages lourdes : chargées à l'arrivée sur leur onglet, pas avec l'accueil
+const CustomerList = defineAsyncComponent(() => import('../views/gestion/customers/CustomerList.vue'))
+const LivePrepare = defineAsyncComponent(() => import('../views/gestion/marketing/LivePrepare.vue'))
+const BoostPanel = defineAsyncComponent(() => import('./marketing/BoostPanel.vue'))
+
 const props = defineProps({ stats: { type: Object, default: null } })
 const router = useRouter()
 const route = useRoute()
