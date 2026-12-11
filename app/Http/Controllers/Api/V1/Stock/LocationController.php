@@ -20,7 +20,7 @@ class LocationController extends Controller
 
         $units = StockLevel::groupBy('location_id')->selectRaw('location_id, SUM(on_hand) AS units')->pluck('units', 'location_id');
 
-        return response()->json(['data' => StockLocation::orderByDesc('is_active')->orderBy('priority')->orderBy('id')->get()
+        return response()->json(['data' => StockLocation::with('place.parent')->orderByDesc('is_active')->orderBy('priority')->orderBy('id')->get()
             ->map(fn (StockLocation $l) => $this->present($l) + ['units' => (int) ($units[$l->id] ?? 0)])]);
     }
 
@@ -61,6 +61,8 @@ class LocationController extends Controller
             'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
             'phone' => ['nullable', 'string', 'max:20'],
+            // Quartier de l'adresse : point de départ des colis (prix et ramassage des entreprises de livraison)
+            'place_id' => ['sometimes', 'nullable', 'integer', Rule::exists('places', 'id')->where('is_active', true)->whereNull('store_id')],
             'is_pickup_point' => ['sometimes', 'boolean'],
             'fulfills_online_orders' => ['sometimes', 'boolean'],
             'priority' => ['sometimes', 'integer', 'min:0', 'max:100'],
@@ -80,6 +82,7 @@ class LocationController extends Controller
             'latitude' => $location->latitude,
             'longitude' => $location->longitude,
             'phone' => $location->phone,
+            'place' => $location->place ? ['id' => $location->place->id, 'label' => $location->place->loadMissing('parent')->label(), 'ancestor_ids' => array_values(array_filter([$location->place->parent_id]))] : null,
             'is_pickup_point' => $location->is_pickup_point,
             'fulfills_online_orders' => $location->fulfills_online_orders,
             'priority' => $location->priority,

@@ -26,6 +26,9 @@ Si PostgreSQL ou Redis sont arrêtés : `service postgresql start; service redis
 - Pilote : `app/Services/Shipping/Drivers/DeliveryAppDriver.php` ; lecture d'une course :
   `RemoteShipment::fromDeliveryApp` ; statuts : `ShipmentStatus::fromDeliveryApp` ; webhooks : `CarrierEvents` ;
   actions sur la course (modifier, décider, retour, note) : `ShipmentDesk`.
+- Point de départ d'un colis : `Departures` (adresse de ramassage et son quartier, `stock_locations.place_id`). Les
+  tarifs d'une entreprise de Jibiat se lisent chez elle (`CarrierTariffs`, avant comme après la connexion) : on ne les
+  saisit pas ici. Une entreprise qui ne ramasse pas au point de départ ne peut pas être choisie (`pickup_covered`).
 - Contrat avec Jibiat dans `habibou84/socle` (`contract/v1`) : `tests/Feature/Shipping/ShippingTest.php` simule Jibiat
   avec `Contract::example()` et vérifie que chaque statut, course et webhook du contrat est compris. Utiliser ces
   exemples plutôt que des réponses écrites à la main.

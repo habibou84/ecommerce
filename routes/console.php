@@ -36,6 +36,7 @@ use App\Services\Shipping\CarrierConnections;
 use App\Services\Shipping\CarrierDirectConnect;
 use App\Services\Shipping\CarrierEvents;
 use App\Services\Shipping\CarrierException;
+use App\Services\Shipping\CarrierTariffs;
 use App\Services\Social\SocialPublisher;
 use App\Services\WhatsApp\CustomerMessenger;
 use App\Services\WhatsApp\MerchantCatchUp;
@@ -76,6 +77,8 @@ Schedule::call(function () {
 })->everyFifteenMinutes()->name('shipping:connect-requests')->withoutOverlapping();
 // Colis en attente d'un compte : sans réponse 24 h après (et Jibiat muet), la commande revient « à assigner »
 Schedule::call(fn () => app(CarrierDirectConnect::class)->expireOverdue())->everyFiveMinutes()->name('shipping:connect-overdue')->withoutOverlapping();
+// Demandes de tarifs : le marchand est prévenu dès que l'entreprise a défini ses prix (contrat 1.24)
+Schedule::call(fn () => app(CarrierTariffs::class)->watch())->hourly()->name('shipping:tariff-requests')->withoutOverlapping();
 
 /*
  * Zones des transporteurs relues chaque nuit : une zone ouverte ou fermée chez eux l'est aussi ici, sans attendre

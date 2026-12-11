@@ -67,7 +67,7 @@ class ShipmentDesk
      *
      * @return list<array{connection_id: int, name: string, driver: string, fee: ?int, zone: ?string, earliest_date: ?string, day_message: ?string, error: ?string}>
      */
-    public function quotesFor(int $storeId, ?int $placeId, bool $fragile, ?float $weightKg): array
+    public function quotesFor(int $storeId, ?int $placeId, bool $fragile, ?float $weightKg, ?string $pickupCode = null): array
     {
         $quotes = [];
         foreach (CarrierConnection::forStore($storeId)->where('status', 'active')->orderBy('name')->get() as $connection) {
@@ -80,9 +80,15 @@ class ShipmentDesk
                 $quote['error'] = $placeId === null || ! $hasZones ? null : 'Quartier non couvert (ou sans correspondance de zone).';
             } elseif ($connection->isApi()) {
                 try {
-                    $quote['fee'] = $this->remoteQuote($connection, $zone->remote_id, $fragile, $weightKg) ?? $zone->fee;
+                    $quote['fee'] = $this->remoteQuote($connection, $zone->remote_id, $fragile, $weightKg, $pickupCode) ?? $zone->fee;
+                    $quote['pickup_covered'] = $pickupCode !== null ? true : null;
                 } catch (CarrierException $e) {
-                    $quote['error'] = $quote['fee'] === null ? $e->getMessage() : null;
+                    if (in_array($e->refusedField, ['pickup_place', 'pickup_zone_id'], true)) {
+                        // L'entreprise ne ramasse pas au point de départ : elle ne peut pas être choisie
+                        $quote = [...$quote, 'fee' => null, 'pickup_covered' => false, 'error' => $e->getMessage()];
+                    } else {
+                        $quote['error'] = $quote['fee'] === null ? $e->getMessage() : null;
+                    }
                 }
                 $day = $this->deliveryDay($connection);
                 $quote['earliest_date'] = $day['earliest_delivery_date'] ?? null;
@@ -102,9 +108,9 @@ class ShipmentDesk
      * du formulaire n'attend plus un appel par transporteur. Les erreurs ne sont pas gardées (nouvel essai au
      * prochain affichage). Le prix facturé reste celui de la course créée.
      */
-    private function remoteQuote(CarrierConnection $connection, int|string|null $zoneId, bool $fragile, ?float $weightKg): ?int
+    private function remoteQuote(CarrierConnection $connection, int|string|null $zoneId, bool $fragile, ?float $weightKg, ?string $pickupCode = null): ?int
     {
-        $key = 'carrier-quote:'.$connection->id.':'.md5(json_encode([$zoneId, $fragile, $weightKg]));
+        $key = 'carrier-quote:'.$connection->id.':'.md5(json_encode([$zoneId, $fragile, $weightKg, $pickupCode]));
         $cached = Cache::get($key);
         if (is_int($cached)) {
             return $cached;
@@ -114,6 +120,7 @@ class ShipmentDesk
             'zone_id' => $zoneId,
             'is_fragile' => $fragile,
             'weight_kg' => $weightKg,
+            'pickup_place' => $pickupCode,
         ]);
         if (is_int($fee)) {
             Cache::put($key, $fee, now()->addMinutes(self::QUOTE_CACHE_MINUTES));
@@ -1053,6 +1060,8 @@ class ShipmentDesk
             'delivery_scheduled_date' => $order->scheduled_date && $order->scheduled_date->isFuture() ? $order->scheduled_date->toDateString() : null,
             'delivery_time_slot' => $order->time_slot,
             'pickup_hub_id' => $fromHub && $origin->remote_hub_id ? (int) $origin->remote_hub_id : null,
+            // Quartier du point de départ (contrat 1.24) : prix du vrai trajet ; l'entreprise refuse si elle n'y ramasse pas
+            'pickup_place' => ! $fromHub ? app(Departures::class)->code($origin?->loadMissing('place.parent.parent')) : null,
             'pickup_address' => ! $fromHub && $origin ? ($origin->address ?: $order->store->address) : null,
             'pickup_landmark' => ! $fromHub && $origin ? $origin->landmark : null,
             'pickup_contact_name' => ! $fromHub ? $order->store->name : null,

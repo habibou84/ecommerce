@@ -87,6 +87,7 @@ use App\Http\Controllers\Api\V1\SetupGuideController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierBalanceController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierMoneyController;
+use App\Http\Controllers\Api\V1\Shipping\CarrierTariffController;
 use App\Http\Controllers\Api\V1\Shipping\ReturnHandoverController;
 use App\Http\Controllers\Api\V1\Shipping\ShipmentController;
 use App\Http\Controllers\Api\V1\Shipping\ShippingRuleController;
@@ -483,6 +484,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('orders/delivery-options/places', [DeliveryOptionsController::class, 'places'])->name('orders.delivery-options.places');
                 Route::get('orders/delivery-options/cities', [DeliveryOptionsController::class, 'cities'])->name('orders.delivery-options.cities');
                 Route::get('orders/delivery-options/carriers/{carrier}', [DeliveryOptionsController::class, 'tariffs'])->whereNumber('carrier')->name('orders.delivery-options.tariffs');
+                // Tarifs d'une entreprise de Jibiat depuis le point de départ de la boutique (contrat 1.24)
+                Route::get('carrier-tariffs', [CarrierTariffController::class, 'show'])->middleware('throttle:60,1')->name('carrier-tariffs.show');
                 Route::post('orders/{order}/status', [OrderController::class, 'transition'])->whereNumber('order')->name('orders.status');
                 Route::post('orders/{order}/payments', [OrderController::class, 'payment'])->whereNumber('order')->name('orders.payments');
                 // Reçu de paiement envoyé sur WhatsApp : la photo, et « Je ne le vois pas »
@@ -541,6 +544,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('carriers/connect/start', [CarrierController::class, 'connectStart'])->middleware('throttle:20,1')->name('carriers.connect.start');
                 Route::post('carriers/connect/finish', [CarrierController::class, 'connectFinish'])->middleware('throttle:10,1')->name('carriers.connect.finish');
                 Route::post('carriers/connect/direct', [CarrierController::class, 'connectDirect'])->middleware('throttle:20,1')->name('carriers.connect.direct');
+                Route::post('carrier-tariffs/requests', [CarrierTariffController::class, 'request'])->middleware('throttle:20,1')->name('carrier-tariffs.requests');
                 Route::post('carriers/requests/{carrierRequest}/refresh', [CarrierController::class, 'refreshRequest'])->whereNumber('carrierRequest')->middleware('throttle:20,1')->name('carriers.requests.refresh');
                 Route::delete('carriers/requests/{carrierRequest}', [CarrierController::class, 'cancelRequest'])->whereNumber('carrierRequest')->name('carriers.requests.cancel');
                 Route::post('carriers/manual', [CarrierController::class, 'connectManual'])->name('carriers.manual');
