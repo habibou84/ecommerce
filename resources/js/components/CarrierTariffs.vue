@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import Alert from './Alert.vue'
+import DeparturePlace from './DeparturePlace.vue'
 import http, { errorMessage } from '../lib/http'
 import { money } from '../lib/format'
 
@@ -38,6 +39,27 @@ function changeDeparture(event) {
   load()
 }
 
+// Adresse sans commune : choisie ici dans la liste officielle, enregistrée tout de suite sur l'adresse
+const fixing = ref(null)
+const fixed = ref(null)
+const saving = ref(false)
+async function setPlace(chosen) {
+  if (!chosen) return
+  saving.value = true
+  error.value = ''
+  const id = data.value.location_id
+  try {
+    await http.put('/orders/delivery-options/departure', { location_id: id, place_id: chosen.id })
+    fixing.value = id
+    fixed.value = chosen
+    await load()
+  } catch (e) {
+    error.value = errorMessage(e)
+  } finally {
+    saving.value = false
+  }
+}
+
 const departure = computed(() => data.value?.departures.find((d) => d.id === data.value.location_id) ?? null)
 const requestedOn = computed(() => (data.value?.requested_at ? new Date(data.value.requested_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : null))
 
@@ -67,10 +89,11 @@ async function ask() {
         </select>
         <p v-else id="tariffs-departure" class="rounded-lg bg-slate-50 px-3 py-2.5 font-medium">{{ departure?.name }}{{ departure?.place ? ` · ${departure.place}` : '' }}</p>
       </div>
-      <p v-if="data.needs_place" class="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900">
-        Cette adresse n'a pas de quartier : les prix peuvent être faux.
-        <RouterLink to="/gestion/stock/emplacements" class="font-semibold underline">Indiquer le quartier</RouterLink>
-      </p>
+      <div v-if="data.needs_place || fixing === data.location_id" class="space-y-1.5 rounded-lg bg-amber-50 p-2.5">
+        <label for="tariffs-commune" class="block text-xs font-semibold text-amber-900">Commune du point de départ</label>
+        <DeparturePlace id="tariffs-commune" :model-value="fixed" :disabled="saving" @update:model-value="setPlace" />
+        <p class="text-xs text-amber-900">{{ fixed ? 'Enregistrée pour cette adresse.' : 'Sans elle, les prix peuvent être faux.' }}</p>
+      </div>
 
       <p v-if="!data.available" class="explain-detail card p-3">{{ data.name }} ne donne pas encore sa liste de tarifs ici.</p>
       <div v-else-if="data.defined === false" class="space-y-2 rounded-lg border border-slate-200 p-3">
@@ -84,7 +107,7 @@ async function ask() {
       <p v-else-if="data.pickup && !data.pickup.covered" class="rounded-lg bg-red-50 p-3 font-medium text-red-800">
         {{ data.pickup.message || `${data.name} ne ramasse pas à ce point de départ.` }}
       </p>
-      <p v-else-if="!data.pickup" class="explain-detail card p-3">Indiquez le quartier de votre adresse de ramassage pour voir les prix.</p>
+      <p v-else-if="!data.pickup" class="explain-detail card p-3">Choisissez la commune de votre point de départ pour voir les prix.</p>
       <template v-else>
         <p class="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">✓ Ramasse à {{ data.pickup.zone }}</p>
         <ul class="max-h-[50vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
