@@ -62,12 +62,12 @@ function leave(event) {
       </div>
       <ul class="max-h-60 overflow-y-auto py-1" role="listbox">
         <li v-if="empty && !search">
-          <button type="button" class="w-full px-3 py-2 text-left text-sm text-slate-600 hover:bg-emerald-50" @mousedown.prevent @click="choose(null)">{{ empty }}</button>
+          <button type="button" class="w-full px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-50" @mousedown.prevent @click="choose(null)">{{ empty }}</button>
         </li>
         <template v-for="g in groups" :key="g.name">
           <li v-if="g.name" class="px-3 pb-1 pt-2 text-xs font-bold uppercase tracking-wide text-slate-500">{{ g.name }}</li>
           <li v-for="o in g.list" :key="o.id">
-            <button type="button" role="option" :aria-selected="o.id === modelValue" class="w-full px-3 py-2 text-left text-sm hover:bg-emerald-50" :class="{ 'bg-emerald-50 font-semibold': o.id === modelValue }" @mousedown.prevent @click="choose(o.id)">{{ o.name }}</button>
+            <button type="button" role="option" :aria-selected="o.id === modelValue" class="w-full px-3 py-2 text-left text-sm hover:bg-slate-50" :class="{ 'bg-slate-100 font-semibold': o.id === modelValue }" @mousedown.prevent @click="choose(o.id)">{{ o.name }}</button>
           </li>
         </template>
         <li v-if="!found.length" class="px-3 py-2 text-sm text-slate-500">Aucun résultat pour « {{ search }} ».</li>
