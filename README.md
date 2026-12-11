@@ -119,7 +119,7 @@ vendor/bin/pint      # style du code
 | `docs/LANCEMENT.md` | Mise en production (Caddy, tâches, sauvegardes), supervision, déclaration ARTCI, pilote |
 | `docs/DEPLOIEMENT-PREPROD.md` | Préproduction sur le serveur de Delivery App (LWS, ISPConfig) : DNS Cloudflare, script `deploy/install-apache.sh`, mises à jour |
 | `app/Services/Promotions` | Prix de vente : ventes flash, prix par quantité, codes promo (`Pricing`), utilisé par le panier et par la saisie des commandes |
-| `app/Services/Marketing` | API Conversions de Meta (`Conversions`), lien court et image de partage d'un produit (`ShareImages`, polices dans `resources/fonts`) |
+| `app/Services/Marketing` | API Conversions de Meta (`Conversions` : achat à la commande, puis `PurchaseDelivered` quand la commande de la boutique en ligne est livrée et payée en entier, y compris sur webhook de Jibiat), lien court et image de partage d'un produit (`ShareImages`, polices dans `resources/fonts`) |
 | `app/Services/Reports` | Statistiques avancées (`StoreStats`) et rapport du jour (`DailyReport`) |
 | `app/Services/Shipping/DeliveryAdvisor.php` | Comparateur livreurs / transporteurs et règles d'affectation (suggestion ou automatique) |
 | `app/Services/WhatsApp` | WhatsApp Cloud API au nom du marchand : envoi des modèles (`WhatsAppCloud`), messages automatiques et réponses des clients (`CustomerMessenger`) ; boîte Messages (`Inbox`) ; WhatsApp relié par QR code (`WhatsAppBridge`) ; paniers du catalogue WhatsApp transformés en commandes (`CatalogOrders`) |

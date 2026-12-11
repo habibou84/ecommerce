@@ -35,6 +35,7 @@ use App\Services\Billing\PlanLimits;
 use App\Services\Couriers\CourierDays;
 use App\Services\Customers\CustomerBook;
 use App\Services\Customers\Loyalty;
+use App\Services\Marketing\Conversions;
 use App\Services\Places\DeliveryRates;
 use App\Services\Places\Places;
 use App\Services\Promotions\Pricing;
@@ -344,6 +345,10 @@ class OrderDesk
                     'method' => $method,
                     'kind' => $method === PaymentMethod::Cash ? PaymentKind::CodCash : PaymentKind::CodMobile,
                 ], $actor);
+            }
+
+            if ($to === OrderStatus::Completed) {
+                app(Conversions::class)->queueDelivered($order);
             }
 
             if ($order->customer) {
@@ -728,6 +733,9 @@ class OrderDesk
                 default => PaymentStatus::PartiallyPaid,
             },
         ])->save();
+
+        // Livrée et payée : la vente réelle est envoyée à Meta (boutique reliée seulement)
+        app(Conversions::class)->queueDelivered($order);
     }
 
     private function refreshRisk(Order $order): void
