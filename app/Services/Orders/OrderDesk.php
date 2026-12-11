@@ -199,9 +199,22 @@ class OrderDesk
             $newDate = $order->isDirty('scheduled_date') ? $order->scheduled_date?->toDateString() : null;
             $this->ensureDeliveryDate($order->store, $order);
 
+            // Point de départ changé : le stock réservé suit, tant qu'aucune course n'est confiée
+            $departureChanged = ! empty($data['location_id']) && (int) $data['location_id'] !== (int) $order->location_id;
+            if ($departureChanged) {
+                if (Shipment::forStore($order->store_id)->where('order_id', $order->id)->get()->contains(fn (Shipment $s) => ! $s->status->isFinal())) {
+                    throw new BusinessRuleException('La course est déjà confiée : le point de départ ne se change plus ici.', 'location_id');
+                }
+                // Sans nouvelle liste d'articles, les mêmes sont réservés de nouveau au nouveau point de départ
+                $data['items'] ??= $order->items()->get()->map(fn ($i) => ['variant_id' => $i->variant_id, 'title' => $i->title, 'quantity' => $i->quantity, 'unit_price' => $i->unit_price])->all();
+            }
             $itemsChanged = array_key_exists('items', $data);
             if ($itemsChanged) {
                 $this->releaseItems($order, $actor, 'Commande modifiée');
+                if ($departureChanged) {
+                    $order->location_id = $this->location($order->store, (int) $data['location_id'])->id;
+                    $order->unsetRelation('location');
+                }
                 $order->items()->delete();
                 $this->replaceItems($order, $data['items'], $actor);
             }
@@ -515,7 +528,9 @@ class OrderDesk
                         $this->stock->reserve($actor, $line['variant'], $location, $line['quantity'], $order);
                     }
                 } catch (BusinessRuleException $e) {
-                    throw new BusinessRuleException($e->getMessage(), "items.{$index}.quantity");
+                    // Le stock est suivi par adresse : on dit laquelle quand ce n'est pas celle par défaut
+                    $where = $location->id === $this->stock->defaultLocation($order->store)->id ? '' : " Point de départ : {$location->name}.";
+                    throw new BusinessRuleException($e->getMessage().$where, "items.{$index}.quantity");
                 }
                 $item->forceFill(['stock_state' => 'reserved'])->save();
             }
