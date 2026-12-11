@@ -154,6 +154,11 @@ async function save(extra = {}) {
           <span>{{ data.conversions_sent }} achat(s) envoyé(s) par le serveur ces 30 derniers jours.</span>
           <button type="button" class="text-red-600 underline" @click="save({ remove_capi_token: true })">Retirer le jeton</button>
         </p>
+        <p v-if="data.conversions_ready" class="text-sm text-slate-600">
+          {{ data.delivered_sent }} commande(s) livrée(s) et encaissée(s) envoyée(s) ces 30 derniers jours (événement
+          <span class="font-mono">{{ data.delivered_event }}</span>) : dans le Gestionnaire d'événements, créez une conversion
+          personnalisée sur cet événement pour que vos publicités visent les ventes réellement payées.
+        </p>
       </section>
       <section class="card space-y-4 p-4">
         <h3 class="font-semibold">TikTok</h3>

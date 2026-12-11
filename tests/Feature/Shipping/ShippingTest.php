@@ -323,6 +323,31 @@ class ShippingTest extends TestCase
         $this->get($this->storeUrl($this->store, '/suivi/'.$order->tracking_token))->assertOk()->assertSee('Rapide Express')->assertSee('LV-7K2M-QX9P');
     }
 
+    public function test_an_online_order_delivered_by_the_carrier_is_sent_to_meta_as_a_paid_sale(): void
+    {
+        $this->store->forceFill(['marketing' => ['meta_pixel_id' => '123456789012345'], 'meta_capi_token' => 'EAAB-secret-0123456789abcdefghijklmnopqrstuvwxyz'])->save();
+        $this->stub(['https://graph.facebook.com/*' => Http::response(['events_received' => 1])]);
+        $connection = $this->connect();
+        $order = $this->confirmedOrder();
+        $order->forceFill(['source' => 'online_store', 'conversion_context' => ['fbp' => 'fb.1.1700000000000.42', 'user_agent' => 'Mozilla/5.0 Test']])->save();
+        $this->ship($order, $connection);
+        $delivered = fn (HttpRequest $r) => str_contains($r->url(), 'graph.facebook.com') && $r['data'][0]['event_name'] === 'PurchaseDelivered';
+
+        // En route, puis échec : rien n'est envoyé
+        $this->webhook($connection, 'order.status_changed', ['order' => $this->remoteOrder('picked_up')], 'evt-1')->assertOk();
+        $this->webhook($connection, 'order.status_changed', ['order' => $this->remoteOrder('failed')], 'evt-2')->assertOk();
+        Http::assertNotSent($delivered);
+
+        // Livrée et encaissée par l'entreprise de livraison : la vente part, une seule fois
+        $payload = ['order' => $this->remoteOrder('delivered', ['amounts' => ['collected_amount' => 31500]])];
+        $this->webhook($connection, 'order.status_changed', $payload, 'evt-3')->assertOk();
+        $this->webhook($connection, 'order.status_changed', $payload, 'evt-4')->assertOk();
+        $this->assertCount(1, Http::recorded(fn (HttpRequest $r) => $delivered($r)));
+        Http::assertSent(fn (HttpRequest $r) => $delivered($r) && $r['data'][0]['event_id'] === 'delivered-'.$order->id
+            && $r['data'][0]['custom_data']['value'] === $order->total && $r['data'][0]['user_data']['fbp'] === 'fb.1.1700000000000.42');
+        $this->assertNotNull($order->fresh()->delivered_conversion_sent_at);
+    }
+
     public function test_cancel_reject_failure_and_return(): void
     {
         $connection = $this->connect();

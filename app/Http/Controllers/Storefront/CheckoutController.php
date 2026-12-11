@@ -140,13 +140,16 @@ class CheckoutController extends Controller
 
         // Achat envoyé à Meta par le serveur (API Conversions), si la boutique l'a configurée
         if ($store->marketingId('meta_pixel_id') && app(MetaAds::class)->conversionsToken($store) !== null) {
-            SendPurchaseConversion::dispatch($order->id, [
+            $visit = [
                 'ip' => $request->ip(),
                 'user_agent' => mb_substr((string) $request->userAgent(), 0, 500),
                 'fbp' => $request->cookie('_fbp'),
                 'fbc' => $request->cookie('_fbc'),
                 'url' => $store->url('/commande'),
-            ]);
+            ];
+            // Gardée pour l'événement « livrée et encaissée », envoyé plus tard
+            $order->forceFill(['conversion_context' => $visit])->save();
+            SendPurchaseConversion::dispatch($order->id, $visit);
         }
         if (! $online) {
             return response()->json(['redirect' => $thanks], 201);
