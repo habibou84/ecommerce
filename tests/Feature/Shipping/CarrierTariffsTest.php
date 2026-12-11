@@ -4,7 +4,9 @@ namespace Tests\Feature\Shipping;
 
 use App\Enums\Role;
 use App\Models\CarrierTariffRequest;
+use App\Models\Order;
 use App\Models\Place;
+use App\Models\StockLevel;
 use App\Models\StockLocation;
 use App\Models\Store;
 use App\Services\Catalog\CatalogWriter;
@@ -247,5 +249,44 @@ class CarrierTariffsTest extends TestCase
 
             return $r['pickup_place'] === 'abidjan-cocody-angre';
         });
+    }
+
+    public function test_the_departure_can_be_added_or_changed_without_leaving_the_order_form(): void
+    {
+        $first = $this->departure();
+        $marcory = Place::whereNull('store_id')->where('type', 'commune')->where('name', 'Marcory')->firstOrFail();
+
+        // Nouveau point de départ : son nom et sa commune suffisent, il est proposé tout de suite
+        $this->storeApi($this->store, 'POST', 'orders/delivery-options/departures', ['name' => 'Dépôt Marcory'])->assertStatus(422);
+        $id = $this->storeApi($this->store, 'POST', 'orders/delivery-options/departures', ['name' => 'Dépôt Marcory', 'place_id' => $marcory->id, 'address' => 'Près du marché'])
+            ->assertCreated()->assertJsonPath('data.place', 'Marcory')->json('data.location_id');
+        $this->storeApi($this->store, 'POST', 'orders/delivery-options/departures', ['name' => 'dépôt marcory', 'place_id' => $marcory->id])->assertStatus(422);
+        $options = $this->storeApi($this->store, 'POST', 'orders/delivery-options', ['place_id' => $this->angre->id, 'location_id' => $id])->assertOk()
+            ->assertJsonPath('data.departure.location_id', $id)->assertJsonPath('data.departure.place_id', $marcory->id);
+        $this->assertSame(['Boutique', 'Dépôt Marcory'], array_column($options->json('data.departure.options'), 'name'));
+
+        // Sa commune se change depuis la commande, même déjà renseignée
+        $this->storeApi($this->store, 'PUT', 'orders/delivery-options/departure', ['location_id' => $id, 'place_id' => $this->angre->id])
+            ->assertOk()->assertJsonPath('data.place', 'Angré, Cocody');
+
+        // Le stock est suivi par adresse : la nouvelle n'en a pas, la commande le dit
+        $robe = app(CatalogWriter::class)->save($this->store, null, ['title' => 'Robe wax', 'variants' => [['price' => 15000, 'on_hand' => 5]]]);
+        $variant = $robe->variants()->first();
+        $order = ['source' => 'whatsapp', 'customer_phone' => '0506070809', 'delivery_method' => 'delivery', 'shipping_place_id' => $this->angre->id,
+            'items' => [['variant_id' => $variant->id, 'quantity' => 2]], 'shipping_fee' => 1500];
+        $refused = $this->storeApi($this->store, 'POST', 'orders', $order + ['location_id' => $id])->assertStatus(422);
+        $this->assertStringContainsString('Point de départ : Dépôt Marcory.', $refused->json('message'));
+
+        // Commande existante : changer le point de départ déplace le stock réservé
+        $orderId = $this->storeApi($this->store, 'POST', 'orders', $order)->assertCreated()->json('data.id');
+        $reserved = fn (int $location) => (int) StockLevel::where('variant_id', $variant->id)->where('location_id', $location)->value('reserved');
+        $this->assertSame(2, $reserved($first->id));
+        $this->storeApi($this->store, 'PUT', "orders/{$orderId}", ['location_id' => $id])->assertStatus(422);
+        $this->assertSame(2, $reserved($first->id));
+        StockLevel::updateOrCreate(['variant_id' => $variant->id, 'location_id' => $id], ['store_id' => $this->store->id, 'on_hand' => 3, 'reserved' => 0]);
+        $this->storeApi($this->store, 'PUT', "orders/{$orderId}", ['location_id' => $id])->assertOk();
+        $this->assertSame(0, $reserved($first->id));
+        $this->assertSame(2, $reserved($id));
+        $this->assertSame($id, Order::findOrFail($orderId)->location_id);
     }
 }

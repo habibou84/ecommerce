@@ -117,7 +117,7 @@ class DeliveryOptionsController extends Controller
             'directory' => $place !== null && $request->user()->can(Permission::CarriersManage->value) ? $this->directory($store, $place, $fragile, $grams, $departures->guess($store, $origin)) : [],
             // Point de départ retenu et adresses de ramassage de la boutique
             'departure' => [
-                'location_id' => $origin->id, 'name' => $origin->name, 'place' => $origin->place?->label(),
+                'location_id' => $origin->id, 'name' => $origin->name, 'place' => $origin->place?->label(), 'place_id' => $origin->place_id,
                 'needs_place' => $departures->needsPlace($origin), 'options' => $departures->options($store),
             ],
             'recent' => $recent,
@@ -136,25 +136,44 @@ class DeliveryOptionsController extends Controller
     }
 
     /**
-     * Commune du point de départ, choisie dans le formulaire de commande : enregistrée tout de suite sur l'adresse de
-     * ramassage, pour ne plus être demandée. Qui saisit des commandes peut la donner ou la préciser ; en changer
-     * pour une autre commune reste réservé à qui gère le stock.
+     * Commune du point de départ, choisie ou changée dans le formulaire de commande : enregistrée tout de suite sur
+     * l'adresse de ramassage, pour ne plus être demandée.
      */
     public function departure(Request $request, Departures $departures): JsonResponse
     {
         $data = $request->validate(['location_id' => ['required', 'integer'], 'place_id' => ['required', 'integer']]);
         $store = $this->currentStore();
-        $location = StockLocation::forStore($store->id)->where('is_active', true)->with('place')->findOrFail($data['location_id']);
+        $location = StockLocation::forStore($store->id)->where('is_active', true)->findOrFail($data['location_id']);
         $place = $departures->official($data['place_id']);
         if ($place === null || $location->type === StockLocationType::CarrierHub) {
             throw new BusinessRuleException('Choisissez une commune de la liste.', 'place_id');
         }
-        if (! $departures->refines($location->place, $place) && ! $request->user()->can(Permission::StockManage->value)) {
-            throw new BusinessRuleException('Cette adresse a déjà une commune : elle se change dans Stock › Emplacements.', 'place_id');
-        }
         $location->update(['place_id' => $place->id]);
 
         return response()->json(['data' => ['location_id' => $location->id, 'name' => $location->name, 'place' => $place->label()]]);
+    }
+
+    /**
+     * Nouveau point de départ, ajouté sans quitter la commande : son nom et sa commune suffisent.
+     */
+    public function addDeparture(Request $request, Departures $departures): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'place_id' => ['required', 'integer'],
+            'address' => ['nullable', 'string', 'max:500'],
+        ], [], ['name' => 'nom', 'place_id' => 'commune', 'address' => 'adresse']);
+        $store = $this->currentStore();
+        $place = $departures->official($data['place_id']);
+        if ($place === null) {
+            throw new BusinessRuleException('Choisissez une commune de la liste.', 'place_id');
+        }
+        if (StockLocation::forStore($store->id)->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($data['name']))])->exists()) {
+            throw new BusinessRuleException('Vous avez déjà une adresse de ce nom.', 'name');
+        }
+        $location = $departures->add($store, trim($data['name']), $place, $data['address'] ?? null);
+
+        return response()->json(['data' => ['location_id' => $location->id, 'name' => $location->name, 'place' => $place->label()]], 201);
     }
 
     /**
