@@ -19,6 +19,7 @@ use App\Services\Billing\Credits;
 use App\Services\WhatsApp\WhatsAppCloud;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Jibiat\Socle\Money;
 use RuntimeException;
@@ -63,6 +64,12 @@ class BoostAds
     public const BUDGETS = [1000, 2500, 5000];
 
     public const DAYS = [3, 7, 14];
+
+    /**
+     * Commandes livrées et encaissées envoyées à Meta en 30 jours à partir desquelles un boost les vise, plutôt que
+     * les commandes : en dessous, Meta n'a pas assez d'exemples pour apprendre et la pub se diffuse mal.
+     */
+    public const DELIVERED_MIN = 50;
 
     public function __construct(
         private readonly WhatsAppCloud $graph,
@@ -114,11 +121,26 @@ class BoostAds
             'collections' => Collection::query()->withCount('products')->orderBy('title')->get()
                 ->filter(fn ($c) => $c->products_count > 0)->map(fn ($c) => ['id' => $c->id, 'name' => $c->title, 'products' => $c->products_count])->values()->all(),
             'catalog_products' => Product::where('status', 'active')->count(),
+            // Ce que la pub cherche : les ventes encaissées dès que la boutique en envoie assez à Meta
+            'goal' => ['delivered' => $this->aimsAtDelivered($store), 'sent' => $this->deliveredSent($store), 'needed' => self::DELIVERED_MIN],
             'budgets' => self::BUDGETS,
             'days' => self::DAYS,
             // Solde : commandes venues des boosts retirées du solde (sauf illimité ou commandes gratuites)
             'fee' => ['counted' => $this->credits->counting($store), 'weight' => $s['boost_weight'], 'orders' => (int) $store->order_credits],
         ];
+    }
+
+    /**
+     * Commandes livrées et encaissées envoyées à Meta ces 30 derniers jours.
+     */
+    public function deliveredSent(Store $store): int
+    {
+        return Order::forStore($store->id)->where('delivered_conversion_sent_at', '>=', now()->subDays(30))->count();
+    }
+
+    public function aimsAtDelivered(Store $store): bool
+    {
+        return $store->marketingId('meta_pixel_id') !== null && $this->deliveredSent($store) >= self::DELIVERED_MIN;
     }
 
     /**
@@ -359,7 +381,19 @@ class BoostAds
         } elseif ($sales) {
             $adset['promoted_object'] = ['pixel_id' => $pixel, 'custom_event_type' => 'PURCHASE'];
         }
-        $boost->update(['adset_id' => (string) ($this->graph->graph('POST', $act.'/adsets', $token, $adset)['id'] ?? '')]);
+        // Produits (hors catalogue) : la pub vise les ventes encaissées quand Meta en reçoit assez ; s'il refuse cet
+        // événement personnalisé, elle est créée sur les commandes comme avant
+        $adsetId = null;
+        if ($sales && $boost->kind !== 'catalog' && $this->aimsAtDelivered($store)) {
+            try {
+                $delivered = ['promoted_object' => ['pixel_id' => $pixel, 'custom_event_type' => 'OTHER', 'custom_event_str' => Conversions::DELIVERED]];
+                $adsetId = (string) ($this->graph->graph('POST', $act.'/adsets', $token, $delivered + $adset)['id'] ?? '');
+                $boost->update(['goal' => 'delivered']);
+            } catch (RuntimeException $e) {
+                Log::info('Boost : Meta refuse de viser les ventes encaissées', ['boost' => $boost->id, 'error' => $e->getMessage()]);
+            }
+        }
+        $boost->update(['adset_id' => $adsetId ?? (string) ($this->graph->graph('POST', $act.'/adsets', $token, $adset)['id'] ?? '')]);
 
         $shop = ['type' => 'SHOP_NOW'];
         $creative = ['name' => 'Boost '.$boost->id];
@@ -557,7 +591,7 @@ class BoostAds
             ])->values()->all() : [],
             'daily_budget' => $boost->daily_budget, 'days' => $boost->days, 'zones' => $boost->zones ?? [], 'age_min' => $boost->age_min,
             'age_max' => $boost->age_max, 'gender' => $boost->gender, 'message' => $boost->message,
-            'ad_account_id' => $boost->ad_account_id, 'page_id' => $boost->page_id,
+            'ad_account_id' => $boost->ad_account_id, 'page_id' => $boost->page_id, 'goal' => $boost->goal ?? 'purchase',
             'budget_total' => $boost->daily_budget * $boost->days, 'spend' => $boost->spend, 'clicks' => $boost->clicks,
             'impressions' => $boost->impressions, 'orders' => $boost->orders, 'sales' => $boost->sales, 'credits_used' => $boost->credits_used,
             'cost_per_order' => $boost->orders > 0 ? (int) round($boost->spend / $boost->orders) : null,

@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\Place;
 use App\Models\Product;
 use App\Models\SocialAccount;
+use App\Models\StockLevel;
 use App\Models\Store;
 use App\Services\Ai\Assistant;
 use App\Services\Billing\Credits;
@@ -153,6 +154,41 @@ class BoostAdsTest extends TestCase
         $this->sent('/adset1');
         $this->storeApi($this->store, 'POST', "marketing/boosts/{$boost['id']}/action", ['action' => 'stop'])->assertOk();
         $this->assertSame('ended', Boost::find($boost['id'])->status);
+    }
+
+    public function test_a_boost_aims_at_paid_sales_once_meta_receives_enough_of_them(): void
+    {
+        $this->fakeMeta();
+        // Pas assez de ventes encaissées envoyées : la pub vise les commandes
+        $this->storeApi($this->store, 'GET', 'marketing/boost/setup')->assertOk()->assertJsonPath('data.goal', ['delivered' => false, 'sent' => 0, 'needed' => 50]);
+
+        StockLevel::query()->update(['on_hand' => 100]);
+        foreach (range(1, 50) as $i) {
+            $this->order([])->forceFill(['delivered_conversion_sent_at' => now()->subDays(3)])->save();
+        }
+        $this->storeApi($this->store, 'GET', 'marketing/boost/setup')->assertOk()->assertJsonPath('data.goal.delivered', true);
+        $this->launch()->assertCreated()->assertJsonPath('data.goal', 'delivered');
+        $this->assertSame(['pixel_id' => '222222', 'custom_event_type' => 'OTHER', 'custom_event_str' => 'PurchaseDelivered'], $this->sent('/act_5/adsets')['promoted_object']);
+
+        // Le catalogue reste sur les commandes
+        $this->launch(['kind' => 'catalog', 'product_ids' => []])->assertCreated()->assertJsonPath('data.goal', 'purchase');
+    }
+
+    public function test_a_boost_falls_back_to_orders_when_meta_refuses_the_paid_sales_event(): void
+    {
+        $tries = [];
+        $this->fakeMeta(['graph.facebook.com/*/act_5/adsets' => function (Request $r) use (&$tries) {
+            $tries[] = $r['promoted_object']['custom_event_type'];
+
+            return $r['promoted_object']['custom_event_type'] === 'OTHER' ? Http::response(['error' => ['message' => 'Invalid parameter']], 400) : Http::response(['id' => 'adset1']);
+        }]);
+        StockLevel::query()->update(['on_hand' => 100]);
+        foreach (range(1, 50) as $i) {
+            $this->order([])->forceFill(['delivered_conversion_sent_at' => now()->subDays(3)])->save();
+        }
+
+        $this->launch()->assertCreated()->assertJsonPath('data.goal', 'purchase')->assertJsonPath('data.status', 'review');
+        $this->assertSame(['OTHER', 'PURCHASE'], $tries);
     }
 
     public function test_carousel_and_catalog_boosts(): void

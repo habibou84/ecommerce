@@ -57,7 +57,7 @@ const ICON = { product: '🎯', products: '🎠', catalog: '🗂️' }
         <b class="min-w-0 flex-1 text-sm">{{ ICON[b.kind] }} {{ b.name }}</b>
         <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-extrabold" :class="STATUS[b.status][1]">{{ STATUS[b.status][0] }}{{ b.status === 'active' ? ` · jour ${b.day} sur ${b.days}` : '' }}</span>
       </div>
-      <p class="text-xs text-slate-500">{{ money(b.daily_budget) }} / jour · {{ b.days }} jours</p>
+      <p class="text-xs text-slate-500">{{ money(b.daily_budget) }} / jour · {{ b.days }} jours{{ b.goal === 'delivered' ? ' · vise les ventes encaissées' : '' }}</p>
       <p v-if="b.error && ['refused', 'failed'].includes(b.status)" class="rounded-lg bg-red-50 p-2 text-xs text-red-800">{{ b.error }}</p>
 
       <template v-if="!['failed', 'review'].includes(b.status) || b.spend">
