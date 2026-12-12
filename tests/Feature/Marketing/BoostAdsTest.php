@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Marketing;
 
+use App\Enums\CancelReason;
+use App\Enums\OrderStatus;
 use App\Models\Boost;
 use App\Models\Collection;
 use App\Models\Order;
@@ -189,6 +191,34 @@ class BoostAdsTest extends TestCase
 
         $this->launch()->assertCreated()->assertJsonPath('data.goal', 'purchase')->assertJsonPath('data.status', 'review');
         $this->assertSame(['OTHER', 'PURCHASE'], $tries);
+    }
+
+    public function test_the_real_outcome_counts_only_delivered_and_paid_orders(): void
+    {
+        $this->fakeMeta();
+        $boost = Boost::find($this->launch()->assertCreated()->json('data.id'));
+        $boost->update(['status' => 'active']);
+        $desk = app(OrderDesk::class);
+        $utm = ['utm_source' => 'facebook', 'utm_content' => $boost->tag()];
+        $confirmed = fn () => $desk->transition($this->order($utm), OrderStatus::Confirmed, $this->store->owner);
+
+        // Trois commandes venues de la pub : une livrée et payée, une annulée, une en cours ; une livrée sans la pub
+        $desk->transition($confirmed(), OrderStatus::Completed, $this->store->owner, ['collect_payment' => true]);
+        $desk->cancel($confirmed(), CancelReason::Other, null, $this->store->owner);
+        $confirmed();
+        $desk->transition($desk->transition($this->order([]), OrderStatus::Confirmed, $this->store->owner), OrderStatus::Completed, $this->store->owner, ['collect_payment' => true]);
+
+        // Sans prix d'achat : pas de bilan
+        $paid = Order::where('status', 'completed')->where('utm->utm_content', $boost->tag())->first();
+        $outcome = $this->storeApi($this->store, 'GET', 'marketing/boosts')->assertOk()->json('data.0.outcome');
+        $this->assertSame(['paid' => 1, 'paid_sales' => $paid->total, 'lost' => 1, 'pending' => 1, 'cost_per_paid' => 8199, 'profit' => null, 'final' => false], $outcome);
+
+        // Prix d'achat connu : marge de la vente encaissée (15 000 − 10 000) moins la pub relue chez Meta (8 199 F) ; définitif une fois tout réglé
+        Order::where('utm->utm_content', $boost->tag())->update(['cost_total' => 10000]);
+        Order::where('utm->utm_content', $boost->tag())->where('status', 'confirmed')->update(['status' => 'returned']);
+        $boost->update(['status' => 'ended']);
+        $outcome = $this->storeApi($this->store, 'GET', 'marketing/boosts')->assertOk()->json('data.0.outcome');
+        $this->assertSame([1, 2, 0, -3199, true], [$outcome['paid'], $outcome['lost'], $outcome['pending'], $outcome['profit'], $outcome['final']]);
     }
 
     public function test_carousel_and_catalog_boosts(): void

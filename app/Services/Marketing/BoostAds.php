@@ -579,6 +579,36 @@ class BoostAds
         };
     }
 
+    /**
+     * Résultat réel d'un boost : parmi les commandes venues de la pub, celles livrées et payées en entier, celles
+     * perdues (annulées ou retournées) et celles encore en cours. Bilan : marge des ventes encaissées (comme dans les
+     * statistiques : articles moins remises moins prix d'achat) moins la pub ; null tant qu'un prix d'achat manque.
+     *
+     * @return array{paid: int, paid_sales: int, lost: int, pending: int, cost_per_paid: ?int, profit: ?int, final: bool}
+     */
+    public function outcome(Boost $boost): array
+    {
+        $paid = "status = 'completed' AND payment_status = 'paid'";
+        $row = Order::forStore($boost->store_id)->where('utm->utm_content', $boost->tag())->toBase()->selectRaw("
+            COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN {$paid} THEN 1 ELSE 0 END), 0) AS paid,
+            COALESCE(SUM(CASE WHEN {$paid} THEN total ELSE 0 END), 0) AS paid_sales,
+            COALESCE(SUM(CASE WHEN {$paid} AND cost_total IS NOT NULL THEN subtotal - discount_total - points_discount - referral_discount - cost_total ELSE 0 END), 0) AS margin,
+            COALESCE(SUM(CASE WHEN {$paid} AND cost_total IS NULL THEN 1 ELSE 0 END), 0) AS without_cost,
+            COALESCE(SUM(CASE WHEN status IN ('cancelled', 'returned') THEN 1 ELSE 0 END), 0) AS lost
+        ")->first();
+        $count = (int) $row->paid;
+        $pending = (int) $row->total - $count - (int) $row->lost;
+
+        return [
+            'paid' => $count, 'paid_sales' => (int) $row->paid_sales, 'lost' => (int) $row->lost, 'pending' => $pending,
+            'cost_per_paid' => $count > 0 ? (int) round($boost->spend / $count) : null,
+            'profit' => (int) $row->without_cost === 0 && ($count > 0 || $boost->spend > 0) ? (int) $row->margin - $boost->spend : null,
+            // Définitif : la pub ne dépense plus et plus aucune commande n'attend d'être livrée
+            'final' => $pending === 0 && ! in_array($boost->status, Boost::LIVE, true),
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function present(Boost $boost): array
     {
@@ -596,6 +626,7 @@ class BoostAds
             'impressions' => $boost->impressions, 'orders' => $boost->orders, 'sales' => $boost->sales, 'credits_used' => $boost->credits_used,
             'cost_per_order' => $boost->orders > 0 ? (int) round($boost->spend / $boost->orders) : null,
             'advice' => $this->advice($boost),
+            'outcome' => $this->outcome($boost),
             'day' => min($boost->days, (int) floor($boost->created_at->diffInDays(now())) + 1),
             'ends_at' => $boost->ends_at->toIso8601String(), 'created_at' => $boost->created_at->toIso8601String(),
         ];
