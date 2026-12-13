@@ -96,9 +96,19 @@
 @utility shadow-soft {
     box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 6px 20px -8px rgb(15 23 42 / 0.12);
 }
+/* Vert de la marque en dégradé doux (cartes du jour, boutons principaux, bouton +) */
 @utility bg-brand-grad {
     background-color: var(--color-emerald-700);
-    background-image: linear-gradient(140deg, #13a058 0%, var(--color-emerald-800) 100%);
+    background-image: linear-gradient(135deg, #349663 0%, #016d38 100%);
+}
+/* Ombre verte légère sous ce qui porte le dégradé de la marque */
+@utility shadow-brand {
+    box-shadow: 0 10px 24px -12px rgb(1 124 64 / 0.75);
+}
+@utility bg-blue-grad {
+    background-color: #1e4a94;
+    background-image: linear-gradient(135deg, #4f7fc9 0%, #1e4a94 100%);
+    box-shadow: 0 14px 28px -18px rgb(30 74 148 / 0.7);
 }
 @utility bg-live-grad {
     background-color: #e54a6e;
@@ -109,7 +119,7 @@
     @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-brand {
-    @apply btn bg-emerald-700 text-white shadow-sm shadow-emerald-900/10 hover:bg-emerald-800;
+    @apply btn bg-brand-grad shadow-brand text-white hover:brightness-95;
 }
 @utility btn-primary {
     @apply btn bg-slate-900 text-white hover:bg-slate-700;
