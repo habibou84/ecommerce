@@ -17,6 +17,8 @@ use App\Services\Accounts\ConsoleTwoFactor;
 use App\Services\Accounts\StoreDataExport;
 use App\Services\Billing\Billing;
 use App\Services\Billing\Credits;
+use App\Services\Billing\PaymentPhone;
+use App\Services\Billing\WaveNotifications;
 use App\Services\Console\SupportSessions;
 use App\Services\Couriers\CourierMorning;
 use App\Services\Couriers\MissionResponses;
@@ -210,6 +212,12 @@ Artisan::command('billing:run', function (Billing $billing) {
 })->purpose('Abonnements : rappels, fins d\'essai, échéances et retards');
 
 Schedule::command('billing:run')->dailyAt('07:10')->withoutOverlapping();
+
+Artisan::command('billing:watch-phone', function (PaymentPhone $phone, WaveNotifications $notifications) {
+    $this->line(($phone->watch() ? 'Validateur prévenu' : 'Rien à signaler').' · '.$notifications->remind().' relance(s)');
+})->purpose('Téléphone des paiements : alerte s\'il ne répond plus, relance des paiements Wave déclarés payés');
+
+Schedule::command('billing:watch-phone')->everyMinute()->withoutOverlapping();
 
 Artisan::command('live:expire', function (LiveSales $live) {
     $this->line($live->expire().' réservation(s) de live libérée(s)');

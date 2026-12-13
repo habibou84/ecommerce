@@ -151,6 +151,49 @@ async function uploadQr(event) {
   }
 }
 
+// Téléphone des paiements (application Passerelle) : validation automatique des paiements par lien Wave
+const gatewayPassword = ref('')
+const gatewayCode = ref('')
+const gatewayBusy = ref(false)
+const gatewayCopied = ref(false)
+const notifications = ref(null)
+const OUTCOMES = { matched: 'Facture validée', unmatched: 'Aucune facture en attente', ambiguous: 'Plusieurs factures : à vous de choisir', ignored: 'Pas un paiement reçu' }
+
+async function linkGateway() {
+  error.value = ''
+  if (!gatewayPassword.value) {
+    error.value = 'Tapez votre mot de passe pour relier le téléphone des paiements.'
+    return
+  }
+  if (settings.value.gateway.linked && !window.confirm('Relier un autre téléphone ? Le téléphone déjà relié ne transmettra plus rien.')) return
+  gatewayBusy.value = true
+  try {
+    const data = (await http.post('/console/payments/gateway', { current_password: gatewayPassword.value })).data.data
+    settings.value.gateway = data.gateway
+    gatewayCode.value = data.gateway_code
+    gatewayPassword.value = ''
+  } catch (e) {
+    error.value = errorMessage(e)
+  } finally {
+    gatewayBusy.value = false
+  }
+}
+
+async function unlinkGateway() {
+  if (!window.confirm('Délier le téléphone des paiements ? Les paiements Wave ne se valideront plus seuls.')) return
+  settings.value.gateway = (await http.delete('/console/payments/gateway')).data.data.gateway
+  gatewayCode.value = ''
+}
+
+async function copyGatewayCode() {
+  await navigator.clipboard.writeText(gatewayCode.value)
+  gatewayCopied.value = true
+}
+
+async function loadNotifications() {
+  notifications.value = (await http.get('/console/payments/notifications')).data.data
+}
+
 async function removeQr() {
   if (!window.confirm('Retirer le QR code Wave ?')) return
   fill((await http.delete('/console/payments/wave-qr')).data.data)
@@ -225,6 +268,55 @@ async function removeQr() {
       </template>
 
       <div class="flex items-center gap-2"><button class="btn-brand" @click="save">Enregistrer</button><span v-if="saved" class="text-emerald-700">Enregistré ✓</span></div>
+    </section>
+
+    <section v-if="settings && form.provider === 'wave_link'" class="card space-y-3 p-4 text-sm">
+      <h3 class="text-base font-semibold">Validation automatique (téléphone des paiements)</h3>
+      <p class="text-slate-600">
+        Installez l'application Passerelle sur le téléphone où Wave Business reçoit les abonnements. Elle transmet la notification « Paiement reçu » :
+        la facture en attente du même numéro et du même montant est validée seule. Dans le doute, rien n'est validé et vous décidez comme avant.
+      </p>
+      <p v-if="settings.gateway.app_url">
+        <a :href="settings.gateway.app_url" class="font-medium text-blue-600 underline">⬇ Télécharger l'application Passerelle</a>
+        <span class="text-slate-600"> · à ouvrir depuis le téléphone des paiements.</span>
+      </p>
+      <p v-if="settings.gateway.linked" :class="settings.gateway.seen_at ? 'text-emerald-700' : 'text-amber-700'">
+        {{ settings.gateway.seen_at ? `✓ Téléphone relié, vu le ${formatDateTime(settings.gateway.seen_at)}.` : '✗ Code de liaison créé, mais le téléphone ne s\'est pas encore manifesté : collez le code dans l\'application, puis touchez « Essayer ».' }}
+      </p>
+      <p v-else class="text-slate-600">Aucun téléphone relié : les paiements Wave sont validés à la main.</p>
+      <template v-if="settings.gateway.linked && settings.gateway.seen_at">
+        <p v-for="problem in settings.gateway.problems" :key="problem.code" class="rounded-lg bg-red-50 p-2 font-medium text-red-800">📵 {{ problem.label }}</p>
+        <p v-if="settings.gateway.monitored && !settings.gateway.problems.length" class="text-emerald-700">
+          ✓ Téléphone surveillé<span v-if="settings.gateway.battery !== null"> · batterie {{ settings.gateway.battery }} %{{ settings.gateway.charging ? ', branché' : (settings.gateway.charging === false ? ', débranché' : '') }}</span><span v-if="settings.gateway.version"> · version {{ settings.gateway.version }}</span>
+        </p>
+        <p :class="settings.gateway.pin_set ? 'text-emerald-700' : 'text-amber-700'">
+          🔒 Seul ce téléphone peut annoncer un paiement avec ce code de liaison.
+          {{ settings.gateway.pin_set ? 'Un code est demandé pour répondre « Reçu » depuis le téléphone.' : 'Choisissez le code de validation dans l\'application (étape 7) pour répondre depuis le téléphone.' }}
+        </p>
+      </template>
+      <div v-if="gatewayCode" class="space-y-2 rounded-lg bg-emerald-50 p-3">
+        <p class="font-medium text-emerald-900">Code de liaison, montré une seule fois : collez-le dans l'application Passerelle (étape 2).</p>
+        <p class="break-all rounded bg-white p-2 font-mono text-xs">{{ gatewayCode }}</p>
+        <button type="button" class="btn-secondary" @click="copyGatewayCode">{{ gatewayCopied ? 'Copié ✓' : 'Copier le code' }}</button>
+      </div>
+      <div class="flex flex-wrap items-end gap-2">
+        <label class="grow">Votre mot de passe<PasswordInput v-model="gatewayPassword" autocomplete="current-password" class="input mt-1" /></label>
+        <button type="button" class="btn-brand" :disabled="gatewayBusy" @click="linkGateway">{{ settings.gateway.linked ? 'Relier un autre téléphone' : 'Relier le téléphone' }}</button>
+        <button v-if="settings.gateway.linked" type="button" class="text-red-600 underline" @click="unlinkGateway">Délier</button>
+      </div>
+      <div v-if="settings.gateway.linked">
+        <button type="button" class="text-blue-600 underline" @click="loadNotifications">{{ notifications ? 'Actualiser les notifications reçues' : 'Voir les dernières notifications reçues' }}</button>
+        <ul v-if="notifications" class="mt-2 space-y-2">
+          <li v-if="!notifications.length" class="text-slate-600">Aucune notification reçue pour l'instant.</li>
+          <li v-for="n in notifications" :key="n.id" class="rounded-lg border border-slate-200 p-2">
+            <p :class="n.outcome === 'matched' ? 'font-medium text-emerald-700' : 'font-medium text-amber-700'">
+              {{ OUTCOMES[n.outcome] || n.outcome }}<span v-if="n.invoice"> · {{ n.invoice }}<span v-if="n.store"> ({{ n.store }})</span></span>
+            </p>
+            <p class="text-slate-700">{{ n.text }}</p>
+            <p class="text-xs text-slate-500">Reçue le {{ formatDateTime(n.received_at) }}</p>
+          </li>
+        </ul>
+      </div>
     </section>
 
     <section v-if="settings && form.provider === 'wave_link'" class="card space-y-4 p-4 text-sm">

@@ -301,14 +301,17 @@ class Billing
 
     /**
      * Décision du validateur sur un paiement par lien Wave : reçu (l'offre ou la recharge s'active) ou non reçu.
+     * $how : comment il a été validé (notification de Wave Business, réponse sur le téléphone des paiements).
+     *
+     * @param  array<string, mixed>  $how
      */
-    public function decide(SubscriptionInvoice $invoice, bool $received): SubscriptionInvoice
+    public function decide(SubscriptionInvoice $invoice, bool $received, array $how = []): SubscriptionInvoice
     {
         if ($invoice->status !== 'pending' || $invoice->provider !== 'wave_link') {
             return $invoice;
         }
         if ($received) {
-            return $this->activate($invoice, 'paid', 'wave', ($invoice->raw ?? []) + ['validated_at' => now()->toIso8601String()]);
+            return $this->activate($invoice, 'paid', 'wave', ($invoice->raw ?? []) + ['validated_at' => now()->toIso8601String()] + $how);
         }
 
         $invoice->update(['status' => 'failed']);
