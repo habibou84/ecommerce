@@ -12,7 +12,8 @@ import { slugify } from '../../lib/format'
 const form = reactive({ store_name: '', slug: '', name: '', phone: '', password: '', partner: null, key: null })
 // Carte à QR code scannée (lien « ?cle= ») : activée à la création de la boutique
 const accessKey = ref(null)
-// Invitation d'une entreprise de livraison de l'annuaire (lien « ?partenaire= ») : un mois d'essai en plus
+// Invitation d'une entreprise de livraison de Jibiat (lien « ?partenaire= ») : un mois d'essai en plus, et
+// l'entreprise est connectée à la boutique dès l'inscription
 const partner = ref(null)
 
 onMounted(async () => {
@@ -108,14 +109,14 @@ function done(data) {
     <form v-else class="space-y-4" @submit.prevent="submit">
       <Alert v-if="error">{{ error }}</Alert>
       <div v-if="accessKey" class="rounded-xl p-3 text-sm text-white" :class="accessKey.premium ? 'bg-slate-950' : 'bg-emerald-900'">
-        <p v-if="accessKey.premium" class="font-semibold text-amber-300">🏅 {{ accessKey.badge }}</p>
+        <p v-if="accessKey.premium" class="font-semibold text-yellow-300">🏅 {{ accessKey.badge }}</p>
         <p v-if="accessKey.offered_by">Offerte par <strong>{{ accessKey.offered_by.name }}</strong></p>
         <p>Offre <strong>{{ accessKey.plan }}</strong> {{ accessKey.founder ? 'à vie' : `pendant ${accessKey.months} mois` }}<template v-if="accessKey.offered_by">, puis −{{ Math.round(accessKey.discount_rate * 100) }} %</template> · clé {{ accessKey.code }}</p>
       </div>
       <p v-if="errors.key" class="text-sm text-red-700">{{ errors.key }}</p>
-      <div v-if="partner && !accessKey" class="flex items-center gap-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
+      <div v-if="partner && !accessKey" class="flex items-center gap-3 rounded-xl bg-slate-100 p-3 text-sm text-slate-900 ring-1 ring-slate-200">
         <img v-if="partner.logo_url" :src="partner.logo_url" alt="" class="h-10 w-10 shrink-0 rounded-lg bg-white object-contain" />
-        <p>Invité par <strong>{{ partner.name }}</strong> : <strong>{{ partner.trial }}</strong> offerts pour bien démarrer.</p>
+        <p>Invité par <strong>{{ partner.name }}</strong> : <strong>{{ partner.trial }}</strong> offerts pour bien démarrer. {{ partner.name }} sera votre entreprise de livraison, déjà connectée à votre boutique.</p>
       </div>
 
       <Field id="store_name" label="Nom de la boutique" :error="errors.store_name">
@@ -123,7 +124,7 @@ function done(data) {
       </Field>
 
       <Field id="slug" label="Adresse de votre boutique" :error="errors.slug || (slugState.available === false ? slugState.message : '')">
-        <div class="flex items-stretch overflow-hidden rounded-lg border border-slate-300 focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/20">
+        <div class="flex items-stretch overflow-hidden rounded-lg border border-field focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/20">
           <input
             id="slug"
             v-model="form.slug"
@@ -155,14 +156,14 @@ function done(data) {
         <PasswordInput id="password" v-model="form.password" class="input" autocomplete="new-password" minlength="8" required />
       </Field>
 
-      <p class="text-xs text-slate-500">En créant votre espace marchand, vous acceptez les <a href="/cgu" target="_blank" class="underline">conditions d'utilisation et de vente</a> et la <a href="/confidentialite" target="_blank" class="underline">politique de confidentialité</a>.</p>
+      <p class="explain-detail">En créant votre espace marchand, vous acceptez les <a href="/cgu" target="_blank" class="underline">conditions d'utilisation et de vente</a> et la <a href="/confidentialite" target="_blank" class="underline">politique de confidentialité</a>.</p>
       <button class="btn-brand w-full" :disabled="busy || slugState.available === false">
         {{ busy ? 'Un instant…' : 'Continuer' }}
       </button>
     </form>
 
     <template #footer>
-      Vous avez déjà un espace marchand ? <RouterLink to="/connexion" class="font-medium text-emerald-700 hover:underline">Se connecter</RouterLink>
+      Vous avez déjà un espace marchand ? <RouterLink to="/connexion" class="link-ink">Se connecter</RouterLink>
     </template>
   </AuthShell>
 </template>

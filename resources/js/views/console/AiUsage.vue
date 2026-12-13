@@ -29,7 +29,7 @@ const tokens = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} M` : n >=
       <select v-model="month" class="input w-auto" aria-label="Mois" @change="load">
         <option v-for="m in data?.months ?? []" :key="m" :value="m">{{ monthLabel(m) }}</option>
       </select>
-      <p class="text-sm text-slate-500">Coût estimé au prix public des modèles, 1 $ = {{ data?.usd_rate }} F. La facture Anthropic fait foi.</p>
+      <p class="explain-detail">Coût estimé au prix public des modèles, 1 $ = {{ data?.usd_rate }} F. La facture Anthropic fait foi.</p>
     </div>
     <Alert v-if="error">{{ error }}</Alert>
 
@@ -52,7 +52,7 @@ const tokens = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} M` : n >=
           </thead>
           <tbody class="divide-y divide-slate-100">
             <tr v-for="s in data.stores" :key="s.store.id">
-              <td class="px-4 py-2"><RouterLink :to="`/console/boutiques/${s.store.id}`" class="text-emerald-800 hover:underline">{{ s.store.name }}</RouterLink></td>
+              <td class="px-4 py-2"><RouterLink :to="`/console/boutiques/${s.store.id}`" class="link-ink">{{ s.store.name }}</RouterLink></td>
               <td>{{ s.plan ?? '—' }}</td>
               <td class="text-right">{{ s.actions }}<span v-if="s.quota !== null && s.quota !== undefined" class="text-slate-400"> / {{ s.quota }}</span><span v-if="s.failures" class="text-amber-700"> ({{ s.failures }} échec{{ s.failures > 1 ? 's' : '' }})</span></td>
               <td class="text-right text-slate-500">{{ tokens(s.input_tokens) }} / {{ tokens(s.output_tokens) }}</td>
@@ -65,7 +65,7 @@ const tokens = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} M` : n >=
           </tbody>
         </table>
       </div>
-      <p class="text-xs text-slate-500">En rouge : l'IA coûte plus de 30 % du prix mensuel de l'offre de l'espace marchand.</p>
+      <p class="explain-detail">En rouge : l'IA coûte plus de 30 % du prix mensuel de l'offre de l'espace marchand.</p>
     </template>
   </div>
 </template>

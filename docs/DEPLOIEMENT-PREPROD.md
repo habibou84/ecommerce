@@ -103,6 +103,7 @@ Durée : 5 à 10 minutes, surtout pour les paquets, Composer et la compilation d
 | `INSTANCE` | `jibiat-marchand` | Nom de l'installation (dossier, utilisateur, base, Apache…) ; la production : `jibiat-production` |
 | `APP_DIR` | `/var/www/INSTANCE` | Dossier de l'application |
 | `DELIVERY_APP_DOMAINS` | — | Domaine(s) des serveurs Delivery App que les marchands peuvent connecter |
+| `JIBIAT_PREMIUM_SECRET`, `CONNECT_JIBIAT_MARCHAND_SECRET` | — | Secrets partagés avec Jibiat (cartes Premium, connexion directe). Se règlent aussi, comme les domaines, dans la console : Réglages › Liaison avec Jibiat (valeur de la console prioritaire, secrets chiffrés, empreinte à comparer avec celle de la console de Jibiat) |
 
 ## 5. Premiers essais
 
@@ -184,7 +185,7 @@ afficher `redis`) et `redis-cli -n 4 dbsize` (nombre de sessions ouvertes).
 |---|---|
 | Erreurs de l'application | `/var/www/jibiat-marchand/storage/logs/laravel-AAAA-MM-JJ.log` |
 | Apache | `/var/log/apache2/jibiat-marchand-error.log` |
-| File d'attente | `supervisorctl status jibiat-marchand-queue`, `/var/www/jibiat-marchand/storage/logs/queue.log` |
+| File d'attente | `supervisorctl status jibiat-marchand-queue: jibiat-marchand-queue-long`, `/var/www/jibiat-marchand/storage/logs/queue.log` (et `queue-long.log` : exports, IA) |
 | Certificat | `certbot certificates` ; essai de renouvellement : `certbot renew --dry-run` |
 | Configuration | `/var/www/jibiat-marchand/.env` (puis `sudo -u jibiat php artisan optimize`) |
 

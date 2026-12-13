@@ -1,8 +1,9 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import Alert from '../../../components/Alert.vue'
 import Field from '../../../components/Field.vue'
 import Modal from '../../../components/Modal.vue'
+import DeparturePlace from '../../../components/DeparturePlace.vue'
 import StockTabs from '../../../components/StockTabs.vue'
 import http, { errorMessage, fieldErrors } from '../../../lib/http'
 
@@ -22,15 +23,36 @@ function open(location) {
   error.value = ''
   editing.value = location
     ? { ...location }
-    : { name: '', type: 'warehouse', address: '', landmark: '', phone: '', is_pickup_point: false, fulfills_online_orders: true, priority: locations.value.length, is_active: true }
+    : { name: '', type: 'warehouse', address: '', place: null, landmark: '', latitude: null, longitude: null, phone: '', is_pickup_point: false, fulfills_online_orders: true, priority: locations.value.length, is_active: true }
+}
+
+// Épingle sur la carte : point de départ du livreur
+const MapView = defineAsyncComponent(() => import('../../../components/MapView.vue'))
+const pin = computed(() => (editing.value?.latitude != null ? [{ lat: editing.value.latitude, lng: editing.value.longitude, kind: 'pin', title: editing.value.name }] : []))
+const locating = ref(false)
+function setPin({ lat, lng }) {
+  editing.value.latitude = lat
+  editing.value.longitude = lng
+}
+function useMyPosition() {
+  if (!navigator.geolocation) return (error.value = 'Cet appareil ne donne pas sa position.')
+  locating.value = true
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    setPin({ lat: +coords.latitude.toFixed(6), lng: +coords.longitude.toFixed(6) })
+    locating.value = false
+  }, () => {
+    locating.value = false
+    error.value = 'Position refusée : autorisez la localisation pour ce site, ou touchez la carte.'
+  }, { enableHighAccuracy: true, timeout: 20000 })
 }
 
 async function save() {
   busy.value = true
   errors.value = {}
   try {
-    if (editing.value.id) await http.put(`/stock/locations/${editing.value.id}`, editing.value)
-    else await http.post('/stock/locations', editing.value)
+    const body = { ...editing.value, place_id: editing.value.place?.id ?? null }
+    if (editing.value.id) await http.put(`/stock/locations/${editing.value.id}`, body)
+    else await http.post('/stock/locations', body)
     editing.value = null
     await load()
   } catch (e) {
@@ -55,7 +77,7 @@ async function save() {
           <button class="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-slate-50" :class="{ 'opacity-60': !l.is_active }" @click="open(l)">
             <span class="min-w-0 flex-1">
               <span class="block font-medium">{{ l.name }}</span>
-              <span class="block text-slate-500">{{ l.type_label }}{{ l.address ? ` · ${l.address}` : '' }}{{ l.is_pickup_point ? ' · retrait possible' : '' }}</span>
+              <span class="block text-slate-500">{{ l.type_label }}{{ l.place ? ` · ${l.place.label}` : '' }}{{ l.address ? ` · ${l.address}` : '' }}{{ l.is_pickup_point ? ' · retrait possible' : '' }}</span>
             </span>
             <span class="text-right">
               <span class="block font-medium">{{ l.units }} article(s)</span>
@@ -82,9 +104,22 @@ async function save() {
         <Field id="l-address" label="Adresse">
           <input id="l-address" v-model="editing.address" class="input" maxlength="500" />
         </Field>
+        <Field id="l-place" label="Commune" hint="Point de départ de vos colis : les entreprises de livraison donnent leurs prix depuis cette commune.">
+          <DeparturePlace id="l-place" v-model="editing.place" />
+        </Field>
         <Field id="l-landmark" label="Point de repère">
           <input id="l-landmark" v-model="editing.landmark" class="input" maxlength="200" />
         </Field>
+        <div class="space-y-2">
+          <p class="label">Position sur la carte <span class="font-normal text-slate-400">(départ du livreur)</span></p>
+          <div class="h-48"><MapView :points="pin" pick @pick="setPin" /></div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn-secondary px-3 py-1.5 text-sm" :disabled="locating" @click="useMyPosition">{{ locating ? 'Position…' : '📍 Utiliser ma position' }}</button>
+            <button v-if="editing.latitude != null" type="button" class="btn-ghost px-3 py-1.5 text-sm" @click="editing.latitude = null; editing.longitude = null">Effacer</button>
+          </div>
+          <p class="explain-detail">Touchez la carte pour placer ou déplacer l'épingle.</p>
+          <p v-if="errors.latitude" class="text-sm text-red-600">{{ errors.latitude }}</p>
+        </div>
         <label class="flex items-center gap-2 text-sm"><input v-model="editing.is_pickup_point" type="checkbox" class="h-4 w-4 accent-emerald-700" /> Les clients peuvent y retirer leurs commandes</label>
         <label class="flex items-center gap-2 text-sm"><input v-model="editing.fulfills_online_orders" type="checkbox" class="h-4 w-4 accent-emerald-700" /> Prépare les commandes en ligne</label>
         <label v-if="editing.id" class="flex items-center gap-2 text-sm"><input v-model="editing.is_active" type="checkbox" class="h-4 w-4 accent-emerald-700" /> Actif</label>

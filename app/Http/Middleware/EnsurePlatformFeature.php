@@ -21,9 +21,13 @@ class EnsurePlatformFeature
     public function handle(Request $request, Closure $next, string ...$keys): Response
     {
         $any = ($keys[0] ?? null) === 'any';
-        $open = collect($any ? array_slice($keys, 1) : $keys)->map(fn ($key) => $this->features->enabled($key, $this->tenancy->store()));
+        $store = $this->tenancy->store();
+        $open = collect($any ? array_slice($keys, 1) : $keys)->mapWithKeys(fn ($key) => [$key => $this->features->enabled($key, $store)]);
         if ($any ? ! $open->contains(true) : $open->contains(false)) {
-            return response()->json(['message' => 'Cette fonction n\'est pas encore disponible.', 'code' => 'feature_off'], 403);
+            // Retirée par l'offre de la boutique : le message le dit, changer d'offre l'ouvre
+            $byPlan = $store !== null && $open->reject()->keys()->contains(fn ($key) => $this->features->stateFor($store, $key)['source'] === Features::BY_PLAN);
+
+            return response()->json(['message' => $byPlan ? 'Cette fonction n\'est pas comprise dans votre offre. Changez d\'offre dans Réglages › Abonnement.' : 'Cette fonction n\'est pas encore disponible.', 'code' => 'feature_off'], 403);
         }
 
         return $next($request);

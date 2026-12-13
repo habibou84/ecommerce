@@ -14,7 +14,7 @@ const tabs = [
       :key="tab.to"
       :to="tab.to"
       class="whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium"
-      :class="(tab.exact ? $route.path === tab.to : $route.path.startsWith(tab.to)) ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-900'"
+      :class="(tab.exact ? $route.path === tab.to : $route.path.startsWith(tab.to)) ? 'border-emerald-700 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-900'"
     >
       {{ tab.label }}
     </RouterLink>

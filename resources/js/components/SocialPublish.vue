@@ -106,7 +106,7 @@ async function publish() {
           </select>
           <button type="button" class="btn-secondary px-3 py-1" :disabled="busy" @click="propose">{{ busy && !proposals.length ? 'Rédaction…' : 'Proposer' }}</button>
         </div>
-        <button v-for="(p, i) in proposals" :key="i" type="button" class="block w-full whitespace-pre-line rounded-lg border border-slate-200 p-2 text-left hover:border-emerald-600" @click="use(p)">
+        <button v-for="(p, i) in proposals" :key="i" type="button" class="block w-full whitespace-pre-line rounded-lg border border-slate-200 p-2 text-left hover:border-slate-400" @click="use(p)">
           {{ p.text }}<span class="block text-sky-700">{{ p.hashtags.join(' ') }}</span>
         </button>
       </div>

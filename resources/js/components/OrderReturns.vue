@@ -100,7 +100,7 @@ async function act(r, action) {
         </div>
         <p v-for="(l, i) in r.items" :key="i">{{ l.quantity }} × {{ l.label }}<template v-if="l.replacement"> → {{ l.replacement_quantity }} × {{ l.replacement }}</template></p>
         <p v-if="r.reason" class="text-slate-600">Motif : {{ r.reason }}</p>
-        <p v-if="r.exchange_order">Commande d'échange : <RouterLink :to="`/gestion/commandes/${r.exchange_order.id}`" class="text-emerald-700">{{ r.exchange_order.reference }}</RouterLink> · {{ r.exchange_order.status_label }}<template v-if="r.exchange_order.amount_due"> · le client paie {{ money(r.exchange_order.amount_due) }}</template></p>
+        <p v-if="r.exchange_order">Commande d'échange : <RouterLink :to="`/gestion/commandes/${r.exchange_order.id}`" class="link-ink">{{ r.exchange_order.reference }}</RouterLink> · {{ r.exchange_order.status_label }}<template v-if="r.exchange_order.amount_due"> · le client paie {{ money(r.exchange_order.amount_due) }}</template></p>
         <p v-if="r.refund_due" class="text-slate-600">À rembourser : {{ money(r.refund_due) }}<template v-if="r.refunded_amount"> · remboursé {{ money(r.refunded_amount) }}</template></p>
         <div v-if="r.status === 'pending' && auth.can('orders.manage')" class="flex gap-2 pt-1">
           <button class="btn-secondary px-3 py-1" @click="act(r, 'receive')">Articles reçus</button>

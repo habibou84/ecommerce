@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappLink;
 use App\Notifications\CustomerMessage;
+use App\Services\Platform\Features;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -44,7 +45,7 @@ class WhatsAppLinkTest extends TestCase
             'http://127.0.0.1:3210/sessions/*' => fn () => Http::response($this->live),
         ]);
         $this->store = $this->createStore(['slug' => 'awa', 'name' => 'Awa Mode']);
-        $this->store->forceFill(['whatsapp_qr_enabled' => true])->save();
+        app(Features::class)->decide($this->store, 'whatsapp_qr', 'on', 'Autorisée pour le test');
         $this->actingAs($this->store->owner);
     }
 
@@ -238,23 +239,24 @@ class WhatsAppLinkTest extends TestCase
         $console('GET', "stores/{$this->store->id}")->assertOk()
             ->assertJsonPath('data.whatsapp_qr', ['enabled' => true, 'status' => 'connected']);
 
-        // Coupée : le téléphone relié est déconnecté
-        $console('PUT', "stores/{$this->store->id}/whatsapp-qr", ['enabled' => false])->assertOk()
-            ->assertJsonPath('data.whatsapp_qr', ['enabled' => false, 'status' => 'none']);
-        $this->assertFalse($this->store->fresh()->whatsapp_qr_enabled);
+        // Autorisation retirée dans Fonctions : le téléphone relié est déconnecté
+        $console('PUT', "stores/{$this->store->id}/features/whatsapp_qr", ['state' => null])->assertOk();
+        $console('GET', "stores/{$this->store->id}")->assertJsonPath('data.whatsapp_qr', ['enabled' => false, 'status' => 'none']);
         $this->assertSame(0, WhatsappLink::withoutGlobalScopes()->count());
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/sessions/store-'.$this->store->id.'/logout'));
 
-        // Autorisée de nouveau
-        $console('PUT', "stores/{$this->store->id}/whatsapp-qr", ['enabled' => true])->assertOk()->assertJsonPath('data.whatsapp_qr.enabled', true);
-        $this->assertTrue($this->store->fresh()->whatsapp_qr_enabled);
+        // Autorisée de nouveau ; « couper » une fonction sur autorisation revient à retirer l'autorisation
+        $console('PUT', "stores/{$this->store->id}/features/whatsapp_qr", ['state' => 'on', 'reason' => 'Demande du marchand'])->assertOk();
+        $console('GET', "stores/{$this->store->id}")->assertJsonPath('data.whatsapp_qr.enabled', true);
+        $console('PUT', "stores/{$this->store->id}/features/whatsapp_qr", ['state' => 'off', 'reason' => 'Abus'])->assertOk();
+        $console('GET', "stores/{$this->store->id}")->assertJsonPath('data.whatsapp_qr.enabled', false);
     }
 
     public function test_a_store_without_qr_code_link_does_not_see_it(): void
     {
         $this->storeApi($this->store, 'GET', 'auth/me')->assertJsonPath('data.whatsapp_qr', true);
 
-        $this->store->forceFill(['whatsapp_qr_enabled' => false])->save();
+        app(Features::class)->decide($this->store, 'whatsapp_qr', null);
         $this->storeApi($this->store, 'GET', 'auth/me')->assertJsonPath('data.whatsapp_qr', false);
         $this->storeApi($this->store, 'GET', 'whatsapp/link')->assertOk()
             ->assertJsonPath('data.enabled', false)->assertJsonPath('data.available', false);
@@ -273,7 +275,7 @@ class WhatsAppLinkTest extends TestCase
             ->assertJsonPath('numbers.1.kind', 'linked')->assertJsonPath('numbers.1.phone', '+2250700000001');
 
         // Liaison par QR code coupée par la console : la déconnexion reste possible
-        $this->store->forceFill(['whatsapp_qr_enabled' => false])->save();
+        app(Features::class)->decide($this->store, 'whatsapp_qr', null);
         $this->storeApi($this->store, 'DELETE', 'whatsapp/link')->assertOk();
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/logout'));
         $this->storeApi($this->store, 'DELETE', 'whatsapp')->assertOk();

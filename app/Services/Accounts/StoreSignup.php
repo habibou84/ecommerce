@@ -8,6 +8,7 @@ use App\Enums\SubscriptionStatus;
 use App\Enums\UserStatus;
 use App\Enums\VerificationPurpose;
 use App\Exceptions\BusinessRuleException;
+use App\Jobs\ConnectInvitingPartner;
 use App\Models\PhoneVerification;
 use App\Models\Plan;
 use App\Models\Store;
@@ -115,7 +116,7 @@ class StoreSignup
 
     /**
      * Nouvelle boutique du propriétaire, avec l'essai de l'offre (sauf si un abonnement existant la couvre).
-     * Invitée par une entreprise de livraison de l'annuaire ($partner) : l'essai dure un mois de plus.
+     * Invitée par une entreprise de livraison de Jibiat ($partner) : l'essai dure un mois de plus.
      */
     public function createStore(User $owner, string $name, string $slug, bool $trial = true, ?string $partner = null): Store
     {
@@ -152,6 +153,11 @@ class StoreSignup
                     'current_period_start' => now(),
                     'current_period_end' => now()->addDays($days),
                 ]);
+            }
+
+            // Invitée par une entreprise de livraison : son compte chez elle est ouvert et connecté sans autre geste
+            if ($partner !== null) {
+                ConnectInvitingPartner::dispatch($store->id)->afterCommit();
             }
 
             return $store;

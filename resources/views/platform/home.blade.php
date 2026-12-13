@@ -99,7 +99,7 @@
         {{-- Qui fait quoi : le live reste sur TikTok --}}
         <section id="qui-fait-quoi" class="scroll-mt-20 py-14 sm:py-20">
             <div class="mx-auto max-w-3xl px-4">
-                <p class="text-center font-bold text-emerald-700">Qui fait quoi</p>
+                <p class="text-center font-bold text-slate-500">Qui fait quoi</p>
                 <h2 class="mt-1 text-center text-3xl font-black tracking-tight text-balance sm:text-4xl">3 applications, chacune son rôle</h2>
                 <ol class="mx-auto mt-8 max-w-xl space-y-3">
                     <li class="flex items-center gap-4 rounded-2xl bg-slate-100 p-4">
@@ -151,7 +151,7 @@
         {{-- Et tous les jours --}}
         <section class="py-14 sm:py-20">
             <div class="mx-auto max-w-5xl px-4">
-                <p class="text-center font-bold text-emerald-700">Et tous les jours</p>
+                <p class="text-center font-bold text-slate-500">Et tous les jours</p>
                 <h2 class="mt-1 text-center text-3xl font-black tracking-tight sm:text-4xl">Toute ta boutique au même endroit</h2>
                 <div class="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
                     @foreach ([
@@ -173,7 +173,7 @@
         {{-- Prix --}}
         <section id="prix" class="scroll-mt-20 bg-slate-50 py-14 sm:py-20">
             <div class="mx-auto max-w-xl px-4">
-                <p class="text-center font-bold text-emerald-700">Prix</p>
+                <p class="text-center font-bold text-slate-500">Prix</p>
                 <h2 class="mt-1 text-center text-3xl font-black tracking-tight sm:text-4xl">L'application est gratuite</h2>
                 <div class="mt-8 divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white text-lg ring-1 ring-slate-200">
                     <p class="flex justify-between gap-4 p-4"><span>Commandes, stock, livraisons, boutique en ligne</span><b class="shrink-0 text-emerald-700">Gratuit</b></p>
@@ -204,17 +204,17 @@
                 <div class="mt-8 divide-y divide-slate-200 rounded-2xl ring-1 ring-slate-200">
                     @foreach ($faq as [$q, $a])
                         <details class="group p-5">
-                            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-semibold">{{ $q }}<span class="text-xl text-emerald-700 transition group-open:rotate-45" aria-hidden="true">+</span></summary>
+                            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-semibold">{{ $q }}<span class="text-xl text-slate-900 transition group-open:rotate-45" aria-hidden="true">+</span></summary>
                             <p class="mt-3 text-slate-600">{{ $a }}</p>
                         </details>
                     @endforeach
                 </div>
-                <p class="mt-6 text-center"><a href="/bien-demarrer" class="font-semibold text-emerald-700 hover:underline">▶ Bien démarrer : les étapes essentielles en courtes vidéos</a></p>
+                <p class="mt-6 text-center"><a href="/bien-demarrer" class="link-ink">▶ Bien démarrer : les étapes essentielles en courtes vidéos</a></p>
             </div>
         </section>
 
         {{-- Appel final --}}
-        <section class="bg-emerald-800 py-14 text-center text-white">
+        <section class="bg-slate-900 py-14 text-center text-white">
             <div class="mx-auto max-w-3xl px-4">
                 <h2 class="text-3xl font-black tracking-tight text-balance sm:text-4xl">Ton prochain live TikTok, sans rien noter</h2>
                 <a href="{{ $signupUrl }}" class="btn-brand mt-8 bg-white px-8 py-3 text-base font-extrabold text-emerald-900 hover:bg-emerald-50">Créer mon espace marchand gratuit</a>

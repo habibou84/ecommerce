@@ -32,10 +32,11 @@ async function copyLink() {
   <section class="card space-y-4 p-4 text-sm">
     <div>
       <h3 class="font-semibold">🎓 Se former au live</h3>
-      <p class="mt-1 text-slate-600">Des vidéos d'une minute pour préparer, animer et réussir vos lives, dans l'ordre ou selon votre besoin.</p>
+      <p class="explain mt-1">Des vidéos d'une minute pour réussir vos lives.</p>
+      <p class="explain-detail">Préparer, animer, vendre : dans l'ordre ou selon votre besoin.</p>
     </div>
 
-    <div v-if="current" class="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
+    <div v-if="current" class="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
       <div class="flex items-start justify-between gap-2">
         <p class="font-semibold">Module {{ current.n }} · {{ current.title }}</p>
         <button type="button" class="btn-ghost shrink-0 px-2 py-1 text-xs" @click="open = null">Fermer</button>
@@ -70,7 +71,7 @@ async function copyLink() {
           <span v-else class="grid h-16 w-9 shrink-0 place-items-center rounded bg-slate-100 text-xs">{{ m.n }}</span>
           <span class="min-w-0 flex-1">
             <span class="block font-medium leading-snug [overflow-wrap:anywhere]">{{ m.n }}. {{ m.title }}</span>
-            <span class="text-xs" :class="m.seconds ? 'text-emerald-700' : ''">{{ m.seconds ? `▶ ${duration(m.seconds)}` : 'Bientôt' }}</span>
+            <span class="text-xs" :class="m.seconds ? 'text-slate-900' : ''">{{ m.seconds ? `▶ ${duration(m.seconds)}` : 'Bientôt' }}</span>
           </span>
         </button>
       </div>

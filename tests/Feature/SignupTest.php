@@ -83,7 +83,11 @@ class SignupTest extends TestCase
 
     public function test_a_delivery_company_of_the_directory_offers_one_more_month(): void
     {
-        Http::fake(['https://jibiat.com/api/public/directory' => Http::response(Contract::example('directory'))]);
+        Http::fake([
+            'https://jibiat.com/api/public/directory' => Http::response(Contract::example('directory')),
+            // Ni dans l'annuaire ni connue par sa fiche courte
+            'https://jibiat.com/api/public/directory/*' => Http::response(['message' => 'Entreprise introuvable.'], 404),
+        ]);
 
         $this->platformApi('GET', 'signup/partner?slug=rapide')->assertOk()
             ->assertJsonPath('data.name', 'Rapide Express')->assertJsonPath('data.trial', "2 mois de l'offre Pro");
@@ -95,7 +99,7 @@ class SignupTest extends TestCase
         $this->assertSame('rapide', $store->referred_by);
         $this->assertTrue($store->currentSubscription->trial_ends_at->between(now()->addDays(60)->subMinute(), now()->addDays(60)->addMinute()));
 
-        // Entreprise absente de l'annuaire : essai habituel, sans parrain
+        // Entreprise inconnue de Jibiat : essai habituel, sans parrain
         $this->platformApi('POST', 'signup', $this->signupData(['password' => 'password', 'slug' => 'awa-deux', 'partner' => 'inconnue']))->assertCreated();
         $other = Store::where('slug', 'awa-deux')->sole();
         $this->assertNull($other->referred_by);
