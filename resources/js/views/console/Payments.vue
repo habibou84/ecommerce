@@ -2,6 +2,7 @@
 import PasswordInput from '../../components/PasswordInput.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import Alert from '../../components/Alert.vue'
+import ExplainMore from '../../components/ExplainMore.vue'
 import http, { errorMessage } from '../../lib/http'
 import { formatDateTime, money } from '../../lib/format'
 import { useConsoleStore } from '../../stores/console'
@@ -274,9 +275,13 @@ async function removeQr() {
     <section v-if="settings && form.provider === 'wave_link'" class="card space-y-3 p-4 text-sm">
       <h3 class="text-base font-semibold">Validation automatique (téléphone des paiements)</h3>
       <p class="text-slate-600">
-        Installez l'application Passerelle sur le téléphone où Wave Business reçoit les abonnements. Elle transmet la notification « Paiement reçu » :
-        la facture en attente du même numéro et du même montant est validée seule. Dans le doute, rien n'est validé et vous décidez comme avant.
+        <b class="block text-slate-900">Le téléphone où Wave Business reçoit les abonnements valide les paiements seul.</b>
+        Installez-y l'application Passerelle, puis reliez-le ici.
       </p>
+      <ExplainMore>
+        L'application transmet la notification « Paiement reçu » : la facture en attente du même numéro et du même montant est validée seule.
+        Dans le doute, rien n'est validé et vous décidez comme avant.
+      </ExplainMore>
       <p v-if="settings.gateway.app_url">
         <a :href="settings.gateway.app_url" class="font-medium text-blue-600 underline">⬇ Télécharger l'application Passerelle</a>
         <span class="text-slate-600"> · à ouvrir depuis le téléphone des paiements.</span>
