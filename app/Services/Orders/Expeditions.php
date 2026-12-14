@@ -53,7 +53,8 @@ class Expeditions
     /**
      * Dépôt à la gare : compagnie, frais payés, ticket et photo du reçu.
      *
-     * @param  array{company: string, fee: int, ticket?: ?string, advanced?: bool}  $data
+     * @param  array{company: string, fee: int, ticket?: ?string, advanced?: bool, by_carrier?: bool}  $data  by_carrier : frais payés par
+     *                                                                                                        l'entreprise de livraison, retenus sur son reversement (pas de dépense de caisse)
      * @param  UploadedFile|string|null  $receipt  photo du reçu (ou chemin déjà enregistré par l'étape du livreur)
      */
     public function record(Order $order, array $data, UploadedFile|string|null $receipt, ?User $actor, ?Courier $courier = null): Order
@@ -99,7 +100,7 @@ class Expeditions
             }
             // Compris dans le prix convenu, ou offerts : une dépense de transport de la boutique (pas avancée par le
             // livreur, déjà comptée dans sa paie)
-            if (in_array($order->expedition_payer, ['included', 'store'], true) && $fee > 0 && ! $advanced) {
+            if (in_array($order->expedition_payer, ['included', 'store'], true) && $fee > 0 && ! $advanced && ! ($data['by_carrier'] ?? false)) {
                 CashMovement::create([
                     'store_id' => $order->store_id, 'type' => 'expense', 'category' => 'transport', 'amount' => $fee, 'method' => 'other',
                     'note' => 'Expédition '.$order->reference().' · '.$order->expedition_company, 'occurred_at' => now(), 'created_by' => $actor?->id,

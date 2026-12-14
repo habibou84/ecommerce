@@ -18,6 +18,7 @@ use App\Services\Accounts\TeamNotifier;
 use App\Services\Partners\PartnerReferrals;
 use App\Services\Payments\Gateways\GatewayResult;
 use App\Services\Payments\PaymentDesk;
+use App\Services\Platform\Features;
 use App\Support\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -107,6 +108,8 @@ class Billing
             'usage' => $this->limits->usage($store),
             'features' => collect(PlanLimits::FEATURES)->map(fn ($label, $key) => ['label' => $label, 'enabled' => $plan->hasFeature($key), 'soon' => in_array($key, PlanLimits::COMING_SOON, true)])->all(),
             'coming_soon' => PlanLimits::COMING_SOON,
+            // Fonctions offertes à cette boutique depuis la console, en plus de son offre
+            'offered' => app(Features::class)->offeredTo($store),
             'plans' => Plan::where('is_public', true)->orderBy('sort')->get()->map(fn (Plan $p) => [
                 'code' => $p->code, 'name' => $p->name, 'monthly_price' => $p->monthly_price, 'weekly_price' => $p->weekly_price, 'yearly_price' => $p->yearly_price,
                 'limits' => $p->limits, 'features' => array_keys(array_filter($p->features ?? [])),

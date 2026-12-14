@@ -53,7 +53,7 @@ async function save() {
             <Field id="l-value" label="Valeur d'un point (F)"><input id="l-value" v-model.number="form.point_value" type="number" min="1" class="input" /></Field>
             <Field id="l-min" label="Minimum pour utiliser"><input id="l-min" v-model.number="form.min_points" type="number" min="1" class="input" /></Field>
           </div>
-          <p v-if="form.enabled" class="text-sm text-emerald-800">Exemple : une commande de 20 000 F rapporte {{ 20 * form.points_per_1000 }} point(s), soit {{ money(20 * form.points_per_1000 * form.point_value) }} de réduction ({{ Math.round(form.points_per_1000 * form.point_value / 10) / 100 }} % redonnés au client).</p>
+          <p v-if="form.enabled" class="text-sm text-slate-700">Exemple : une commande de 20 000 F rapporte {{ 20 * form.points_per_1000 }} point(s), soit {{ money(20 * form.points_per_1000 * form.point_value) }} de réduction ({{ Math.round(form.points_per_1000 * form.point_value / 10) / 100 }} % redonnés au client).</p>
         </section>
         <section class="space-y-3 border-t border-slate-200 pt-4">
           <label class="flex items-center gap-2 font-semibold"><input v-model="form.referral_enabled" type="checkbox" class="h-4 w-4 accent-emerald-700" /> Parrainage</label>
@@ -70,7 +70,7 @@ async function save() {
         <h3 class="mb-2 font-semibold">Meilleurs clients</h3>
         <ul class="divide-y divide-slate-100">
           <li v-for="c in data.top" :key="c.id" class="flex justify-between py-2">
-            <RouterLink :to="`/gestion/clients/${c.id}`" class="hover:text-emerald-700">{{ c.name || phoneDisplay(c.phone) }}</RouterLink>
+            <RouterLink :to="`/gestion/clients/${c.id}`" class="hover:text-slate-900">{{ c.name || phoneDisplay(c.phone) }}</RouterLink>
             <span class="font-medium">{{ c.loyalty_points }} pts</span>
           </li>
         </ul>

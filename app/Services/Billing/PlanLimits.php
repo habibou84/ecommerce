@@ -16,6 +16,8 @@ use App\Models\StoreInvitation;
 use App\Models\StoreUser;
 use App\Notifications\BillingNotice;
 use App\Services\Accounts\TeamNotifier;
+use App\Services\Ai\Assistant;
+use App\Services\Platform\Features;
 use Carbon\CarbonImmutable;
 
 /**
@@ -89,9 +91,15 @@ class PlanLimits
         return $main;
     }
 
+    /**
+     * La boutique a-t-elle cette fonction d'offre ? Le registre tranche (interrupteur général, exception de la console
+     * pour la boutique, puis offre) ; une fonction hors du catalogue ne dépend que de l'offre.
+     */
     public function hasFeature(Store $store, string $feature): bool
     {
-        return $this->plan($store)?->hasFeature($feature) ?? false;
+        return isset(Features::FEATURES[$feature])
+            ? app(Features::class)->allows($store, $feature)
+            : ($this->plan($store)?->hasFeature($feature) ?? false);
     }
 
     /**
@@ -112,6 +120,10 @@ class PlanLimits
     public function ensureFeature(Store $store, string $feature): void
     {
         if (! $this->hasFeature($store, $feature)) {
+            // Éteinte ou coupée par la console : changer d'offre n'y ferait rien
+            if (isset(Features::FEATURES[$feature]) && app(Features::class)->stateFor($store, $feature)['source'] !== Features::BY_PLAN) {
+                throw new QuotaExceededException((self::FEATURES[$feature] ?? $feature).' : cette fonction n\'est pas disponible pour votre boutique.');
+            }
             $plan = Plan::where('is_public', true)->orderBy('sort')->get()->first(fn (Plan $p) => $p->hasFeature($feature));
 
             throw new QuotaExceededException((self::FEATURES[$feature] ?? $feature).' : fonction comprise '.($plan ? "à partir de l'offre {$plan->name}" : 'dans les offres supérieures').'. Changez d\'offre dans Réglages › Abonnement.');
@@ -182,7 +194,7 @@ class PlanLimits
             'payment_accounts' => PaymentAccount::forStore($store->id)->count(),
             // La boutique elle-même et celles que son abonnement couvre
             'stores' => 1 + Store::where('billing_store_id', $store->id)->count(),
-            'ai_actions_per_month' => AiUsage::forStore($store->id)->where('succeeded', true)
+            'ai_actions_per_month' => AiUsage::forStore($store->id)->where('succeeded', true)->whereNotIn('feature', Assistant::INCLUDED)
                 ->where('created_at', '>=', CarbonImmutable::now($store->timezone)->startOfMonth()->utc())->count(),
             default => 0,
         };

@@ -137,10 +137,10 @@ async function cancel(post) {
           {{ account('tiktok')?.connected ? 'Reconnecter TikTok' : 'Connecter TikTok' }}
         </button>
       </div>
-      <p class="text-slate-500">
-        Instagram se connecte avec la page Facebook : le compte Instagram doit être professionnel et lié à la page.
-        Une fois connectés, les messages Messenger et Instagram arrivent dans <RouterLink to="/gestion/messages" class="underline">Messages</RouterLink>.
-      </p>
+      <div>
+        <p class="explain">Les messages Messenger et Instagram arrivent dans <RouterLink to="/gestion/messages" class="link-ink">Messages</RouterLink>.</p>
+        <p class="explain-detail">Instagram se connecte avec la page Facebook : le compte doit être professionnel et lié à la page.</p>
+      </div>
       <p v-if="!data.available.meta || !data.available.tiktok" class="text-amber-800">
         {{ !data.available.meta ? 'La connexion Facebook / Instagram' : 'La connexion TikTok' }} n'est pas encore activée sur la plateforme.
       </p>
@@ -162,12 +162,12 @@ async function cancel(post) {
           <p class="text-slate-500">{{ networks[n]?.orders ?? 0 }} commande(s) · {{ networks[n]?.clicks ?? 0 }} clic(s) · {{ networks[n]?.posts ?? 0 }} publication(s)</p>
         </div>
       </div>
-      <p class="text-slate-500">Commandes venues des liens publiés depuis l'application, des publicités Facebook et TikTok (suivi publicitaire), et des commandes saisies avec le canal du réseau.</p>
+      <p class="explain-detail">Commandes venues de vos liens publiés, de vos publicités et des commandes saisies avec ce réseau.</p>
     </section>
 
     <section v-if="data" class="card p-4 text-sm">
       <h3 class="mb-1 font-semibold">Publications</h3>
-      <p class="mb-2 text-slate-500">Pour publier un produit : ouvrez sa fiche dans Produits, puis « Publier sur les réseaux ».</p>
+      <p class="explain-detail mb-2">Pour publier un produit : sa fiche dans Produits › « Publier sur les réseaux ».</p>
       <p v-if="!data.stats.posts.length" class="py-4 text-slate-500">Aucune publication sur la période.</p>
       <ul class="divide-y divide-slate-100">
         <li v-for="p in data.stats.posts" :key="p.id" class="space-y-1 py-3">
@@ -182,7 +182,7 @@ async function cancel(post) {
               <NetworkMark :network="n.network" />
               <span class="rounded-full px-1.5" :class="STATUS[n.status]?.[1]">{{ STATUS[n.status]?.[0] ?? n.status }}</span>
               {{ n.clicks }} clic(s) · {{ n.orders }} cde · {{ money(n.revenue) }}
-              <a v-if="n.url" :href="n.url" target="_blank" rel="noopener" class="text-emerald-700 underline">voir</a>
+              <a v-if="n.url" :href="n.url" target="_blank" rel="noopener" class="link-ink">voir</a>
               <span v-if="n.error" class="text-red-700" :title="n.error"><Icon name="alert" :size="14" /></span>
             </span>
           </div>
@@ -193,7 +193,7 @@ async function cancel(post) {
     <Modal v-if="pages" title="Quelle page Facebook ?" @close="pages = null">
       <ul class="space-y-2 text-sm">
         <li v-for="p in pages" :key="p.id">
-          <button class="w-full rounded-lg border border-slate-200 p-3 text-left hover:border-emerald-600" :disabled="busy" @click="choose(p)">
+          <button class="w-full rounded-lg border border-slate-200 p-3 text-left hover:border-slate-400" :disabled="busy" @click="choose(p)">
             <span class="flex items-center gap-1.5 font-medium"><NetworkMark network="facebook" />{{ p.name }}</span>
             <span class="block text-slate-500">{{ p.instagram ? `Instagram @${p.instagram.name}` : 'Pas de compte Instagram professionnel lié' }}</span>
           </button>

@@ -17,6 +17,7 @@ use App\Services\Live\LiveImages;
 use App\Services\Live\LiveSales;
 use App\Services\Live\LiveScreens;
 use App\Services\Places\Places;
+use App\Services\Platform\Features;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\LiveProductsHavePhotos;
@@ -79,7 +80,7 @@ class LiveSalesTest extends TestCase
         $this->app->instance(AiClient::class, $this->ai);
         $this->store = $this->createStore(['slug' => 'awa', 'name' => 'Awa Mode']);
         // WhatsApp par QR code autorisé pour la boutique (console)
-        $this->store->forceFill(['whatsapp_qr_enabled' => true])->save();
+        app(Features::class)->decide($this->store, 'whatsapp_qr', 'on', 'Autorisée pour le test');
         // L'assistant IA n'est compris dans aucune offre : actions rechargées
         $this->store->forceFill(['ai_credits' => 100])->save();
         app(Places::class)->provisionDefaultZone($this->store);

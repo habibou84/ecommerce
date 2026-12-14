@@ -16,6 +16,8 @@ use App\Services\Catalog\CatalogWriter;
 use App\Services\Places\Places;
 use App\Services\Storefront\CartService;
 use App\Services\Storefront\ThemeSettings;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -228,6 +230,38 @@ class StorefrontTest extends TestCase
         $this->assertStringContainsString('frais à confirmer', Order::sole()->internal_note);
     }
 
+    public function test_checkout_asks_cloudflare_turnstile_when_configured(): void
+    {
+        [$sRouge] = $this->robe->variants->all();
+        $data = ['name' => 'Fatou', 'phone' => '0506070809', 'delivery_method' => 'delivery', 'place_id' => $this->place('Angré')->id];
+        $cart = fn () => $this->addToCart($sRouge->id, 1)->getCookie(CartService::COOKIE)->getValue();
+
+        // Sans clés : ni widget ni vérification
+        $token = $cart();
+        $this->withCookie(CartService::COOKIE, $token)->get($this->storeUrl($this->store, '/commande'))->assertOk()->assertDontSee('cf-turnstile');
+
+        config(['services.turnstile.site_key' => '0x4AAAAAAA-site', 'services.turnstile.secret_key' => '0x4AAAAAAA-secret']);
+        Http::fake(['challenges.cloudflare.com/*' => fn (HttpRequest $r) => Http::response(['success' => $r['response'] === 'jeton-humain'])]);
+
+        $this->withCookie(CartService::COOKIE, $token)->get($this->storeUrl($this->store, '/commande'))->assertOk()
+            ->assertSee('data-sitekey="0x4AAAAAAA-site"', false)->assertDontSee('0x4AAAAAAA-secret');
+
+        // Robot : pas de jeton, ou un jeton refusé par Cloudflare
+        $this->ajax('POST', '/commande', $data, $token)->assertStatus(422)->assertJsonPath('errors.form.0', 'La vérification anti-robot a échoué. Rechargez la page et réessayez.');
+        $this->ajax('POST', '/commande', $data + ['cf-turnstile-response' => 'faux'], $token)->assertStatus(422);
+        Http::assertNotSent(fn (HttpRequest $r) => $r['response'] === null);
+        $this->assertSame(0, Order::count());
+
+        // Personne : jeton accepté, avec la clé secrète et l'adresse du client
+        $this->ajax('POST', '/commande', $data + ['cf-turnstile-response' => 'jeton-humain'], $token)->assertCreated();
+        Http::assertSent(fn (HttpRequest $r) => $r['secret'] === '0x4AAAAAAA-secret' && $r['response'] === 'jeton-humain' && filled($r['remoteip']));
+
+        // Cloudflare en panne : la commande passe quand même (les autres limites restent)
+        Http::fake(['challenges.cloudflare.com/*' => Http::response('', 503)]);
+        $this->ajax('POST', '/commande', $data + ['cf-turnstile-response' => 'jeton-humain'], $cart())->assertCreated();
+        $this->assertSame(2, Order::count());
+    }
+
     public function test_fake_orders_cannot_flood_a_store(): void
     {
         [$sRouge] = $this->robe->variants->all();
@@ -264,6 +298,16 @@ class StorefrontTest extends TestCase
         $themes->activate($this->store->refresh(), 'marche');
         $this->get($this->storeUrl($this->store))->assertOk()
             ->assertSee('cards-rounded')->assertSee('--brand: #c2410c', false)->assertSee('La mode wax');
+
+        // Couleur trop claire : texte foncé sur les boutons, version assombrie (4,5:1) pour les liens et les prix
+        $themes->update($this->store->refresh(), ['primary_color' => '#facc15']);
+        $page = $this->get($this->storeUrl($this->store))->assertOk()->assertSee('--brand-contrast: #111827', false);
+        preg_match('/--brand-text: (#[0-9a-f]{6})/', $page->getContent(), $m);
+        $this->assertGreaterThanOrEqual(4.5, ThemeSettings::contrast($m[1], '#ffffff'));
+        $this->assertGreaterThanOrEqual(4.5, ThemeSettings::contrast($m[1], '#fffbf5'));
+        // Vert vif : texte foncé sur les boutons (le blanc n'aurait que 2,3:1)
+        $themes->update($this->store->refresh(), ['primary_color' => '#22c55e']);
+        $this->get($this->storeUrl($this->store))->assertSee('--brand-contrast: #111827', false);
     }
 
     public function test_preproduction_is_never_indexed(): void

@@ -20,7 +20,10 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\ThemeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Http\Client\Events\RequestSending;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
+use Jibiat\Socle\Contract\Contract;
 use Jibiat\Socle\PhoneNumber;
 use Jibiat\Socle\Sms\SmsGateway;
 
@@ -37,10 +40,29 @@ abstract class TestCase extends BaseTestCase
 
         $this->seed([RolesAndPermissionsSeeder::class, PlanSeeder::class, PlacesSeeder::class, ThemeSeeder::class]);
 
+        // Contrat des envois (socle 1.23) : tout ce qu'un test envoie à l'API publique d'une entreprise de livraison
+        // est vérifié contre le schéma de la route (champ inconnu, type faux, champ obligatoire absent).
+        $this->contractErrors = [];
+        Event::listen(function (RequestSending $event) {
+            $request = $event->request;
+            if (str_contains($request->url(), '/api/public/v1/')) {
+                array_push($this->contractErrors, ...Contract::validateRequest($request->method(), $request->url(), $request->isJson() ? $request->data() : []));
+            }
+        });
+
         // Toutes les fonctions allumées : chaque test essaie la sienne (l'extinction a ses propres tests)
         foreach (array_keys(Features::FEATURES) as $key) {
             PlatformSetting::put("feature.{$key}", 'on');
         }
+    }
+
+    /** @var list<string> */
+    private array $contractErrors = [];
+
+    protected function assertPostConditions(): void
+    {
+        $this->assertSame([], array_values(array_unique($this->contractErrors)), 'Envoi à l\'entreprise de livraison hors du contrat (socle, contract/v1/requests)');
+        parent::assertPostConditions();
     }
 
     /**

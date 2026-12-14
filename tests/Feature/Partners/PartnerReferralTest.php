@@ -154,10 +154,10 @@ class PartnerReferralTest extends TestCase
         $this->assertSame(1, AdminAction::where('action', 'referral_paid')->count());
 
         // Nouvelle part : comptée pour les paiements suivants
-        $this->console('PUT', 'referrals/settings', ['rate' => 0.25, 'months' => 6])->assertOk()->assertJsonPath('data.settings.months', 6);
+        $this->console('PUT', 'referrals/settings', ['enabled' => true, 'rate' => 0.25, 'months' => 6])->assertOk()->assertJsonPath('data.settings.months', 6);
         $this->paidInvoice(10000);
         $this->assertSame(2500, ReferralCommission::latest('id')->first()->amount);
         $this->assertSame(now()->addMonths(6)->toDateString(), app(PartnerReferrals::class)->endsAt($this->store)->toDateString());
-        $this->console('PUT', 'referrals/settings', ['rate' => 0.9, 'months' => 6])->assertStatus(422);
+        $this->console('PUT', 'referrals/settings', ['enabled' => true, 'rate' => 0.9, 'months' => 6])->assertStatus(422);
     }
 }

@@ -142,7 +142,10 @@ const editingTotal = computed(() => (editing.value?.items ?? []).reduce((s, i) =
   <div class="space-y-4">
     <StockTabs />
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <p class="text-sm text-slate-600">Préparez vos commandes aux fournisseurs, envoyez-les par WhatsApp, puis réceptionnez la marchandise : elle entre en stock.</p>
+      <div>
+        <p class="explain">Commandez à vos fournisseurs par WhatsApp.</p>
+        <p class="explain-detail">Puis réceptionnez la marchandise : elle entre en stock.</p>
+      </div>
       <div class="flex gap-2">
         <button class="btn-secondary" @click="editSupplier()">+ Fournisseur</button>
         <button class="btn-brand" @click="edit()">+ Bon de commande</button>
@@ -173,7 +176,7 @@ const editingTotal = computed(() => (editing.value?.items ?? []).reduce((s, i) =
       <ul class="mt-2 divide-y divide-slate-100">
         <li v-for="s in suppliers" :key="s.id" class="flex items-center gap-2 py-2">
           <span class="flex-1">{{ s.name }}<span v-if="s.phone_display" class="text-slate-500"> · {{ s.phone_display }}</span><span v-if="s.orders_count" class="text-slate-400"> · {{ s.orders_count }} commande(s)</span></span>
-          <button class="text-emerald-700" @click="editSupplier(s)">Modifier</button>
+          <button class="link-ink" @click="editSupplier(s)">Modifier</button>
         </li>
       </ul>
     </details>

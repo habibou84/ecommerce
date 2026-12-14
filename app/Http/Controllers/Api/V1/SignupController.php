@@ -49,7 +49,7 @@ class SignupController extends Controller
         return response()->json(['data' => $company === null ? null : [
             'slug' => $company['slug'],
             'name' => $company['name'],
-            'logo_url' => $company['logo_url'],
+            'logo_url' => $company['logo_url'] ?? null,
             'trial' => TrialOffer::duration(TrialOffer::partnerDays()).' de l\'offre '.TrialOffer::planName(),
         ]]);
     }
@@ -74,7 +74,7 @@ class SignupController extends Controller
             'password' => 'mot de passe',
         ]);
         $data['phone'] = PhoneNumber::normalize($data['phone']);
-        // Parrainage reconnu seulement pour une entreprise présente dans l'annuaire
+        // Parrainage reconnu pour toute entreprise active de Jibiat, dans l'annuaire ou non (fiche courte)
         $data['partner'] = filled($data['partner'] ?? null) ? $directory->find($data['partner'])['slug'] ?? null : null;
         // Clé d'accès de la carte scannée : vérifiée maintenant, activée à la création de la boutique
         if (filled($data['key'] ?? null)) {

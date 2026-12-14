@@ -10,6 +10,7 @@ use App\Services\Shipping\Drivers\RemoteShipment;
 use App\Support\Tenancy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Jibiat\Socle\Webhooks\WebhookSignature;
 use Throwable;
 
@@ -71,10 +72,16 @@ class CarrierEvents
     {
         match ($event) {
             'order.created', 'order.status_changed', 'order.incident', 'order.updated' => isset($data['order']['tracking_code'])
-                ? $this->applyOrder($connection, RemoteShipment::fromDeliveryApp($data['order'], $occurredAt), 'carrier_webhook', $data['change']['note'] ?? null)
+                ? $this->applyOrder($connection, RemoteShipment::fromDeliveryApp($data['order'], $occurredAt), 'carrier_webhook', $data['change']['note'] ?? null,
+                    // Modification demandée par la boutique, refusée par l'agence : la course reste comme avant
+                    changeRefused: in_array('change_request', (array) ($data['change']['fields'] ?? []), true))
                 : null,
             'payout.paid' => isset($data['payout']['reference']) ? $this->payouts->import($connection, (string) $data['payout']['reference']) : null,
-            default => null, // ping, stock.low : rien à faire ici
+            // Contrat 1.14 : livreur chez le marchand avec des colis retournés, remise confirmée, contestée…
+            'return_handover.updated' => isset($data['return_handover']) ? app(ReturnHandovers::class)->apply($connection, (array) $data['return_handover']) : null,
+            // Contrat 1.20 : stock bas à l'entrepôt de l'entreprise, l'équipe est prévenue
+            'stock.low' => isset($data['product']) ? app(CarrierStock::class)->low($connection, (array) $data['product']) : null,
+            default => null, // ping : rien à faire ici
         };
     }
 
@@ -101,6 +108,10 @@ class CarrierEvents
         $applied = 0;
         foreach ($changed as $remote) {
             $applied += $this->applyOrder($connection, $remote, 'carrier_sync') ? 1 : 0;
+        }
+        // Créations sans réponse pas encore retrouvées : cherchées par leur référence, ou closes passé le délai
+        foreach ($this->unconfirmed($connection) as $waiting) {
+            $applied += $this->shipments->confirmUnconfirmed($waiting) ? 1 : 0;
         }
         $this->syncPayouts($connection);
         $connection->forceFill(['last_synced_at' => $started, 'last_error' => null])->save();
@@ -132,18 +143,38 @@ class CarrierEvents
         }
     }
 
-    private function applyOrder(CarrierConnection $connection, RemoteShipment $remote, string $source, ?string $note = null): bool
+    /**
+     * Livraisons de cette connexion dont la création n'a pas eu de réponse claire.
+     *
+     * @return Collection<int, Shipment>
+     */
+    private function unconfirmed(CarrierConnection $connection): Collection
+    {
+        return Shipment::forStore($connection->store_id)->where('carrier_connection_id', $connection->id)
+            ->where('carrier_status', ShipmentDesk::UNCONFIRMED)->whereNull('carrier_tracking_code')
+            ->with(['order', 'connection'])->orderBy('id')->limit(50)->get();
+    }
+
+    private function applyOrder(CarrierConnection $connection, RemoteShipment $remote, string $source, ?string $note = null, bool $changeRefused = false): bool
     {
         $shipment = Shipment::forStore($connection->store_id)
             ->where('carrier_connection_id', $connection->id)
             ->where('carrier_tracking_code', $remote->trackingCode)
             ->first();
 
+        // Création restée sans réponse : la course reçue porte sa référence
+        if ($shipment === null && $remote->merchantReference !== null) {
+            $waiting = $this->unconfirmed($connection)->first(fn (Shipment $s) => $s->reference() === $remote->merchantReference);
+            if ($waiting !== null && $this->shipments->confirmUnconfirmed($waiting, $remote)) {
+                $shipment = $waiting->fresh();
+            }
+        }
+
         if ($shipment === null) {
             return false; // course créée hors de la boutique
         }
 
-        $this->shipments->apply($shipment, $remote, $source, $note);
+        $this->shipments->apply($shipment, $remote, $source, $note, changeRefused: $changeRefused);
 
         return true;
     }

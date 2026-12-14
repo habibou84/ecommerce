@@ -42,7 +42,7 @@ async function refresh() {
 <template>
   <section class="card p-4 sm:p-5">
     <div class="flex items-center gap-2">
-      <h3 class="flex-1 text-[17px] font-extrabold">État chez Meta</h3>
+      <h3 class="flex-1 text-lg font-extrabold">État chez Meta</h3>
       <span class="rounded-full px-2.5 py-1 text-xs font-bold" :class="BADGE[meta.state] ?? BADGE.unknown">{{ meta.title }}</span>
     </div>
     <ul class="mt-2 divide-y divide-slate-100">
@@ -60,7 +60,7 @@ async function refresh() {
     <p v-if="error" class="mt-2 text-sm text-red-700">{{ error }}</p>
     <div class="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500">
       <span>{{ checked }}</span>
-      <button type="button" class="font-semibold text-emerald-700" :disabled="busy" @click="refresh">{{ busy ? 'Vérification…' : 'Actualiser' }}</button>
+      <button type="button" class="link-ink" :disabled="busy" @click="refresh">{{ busy ? 'Vérification…' : 'Actualiser' }}</button>
     </div>
   </section>
 </template>

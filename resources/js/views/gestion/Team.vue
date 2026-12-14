@@ -155,7 +155,7 @@ const editable = (member) => !member.is_owner && member.user_id !== auth.user?.i
               <option v-for="role in invitableRoles()" :key="role.value" :value="role.value">{{ role.label }}</option>
             </select>
           </div>
-          <button v-if="!differentRoles" type="button" class="text-sm text-emerald-700 underline" @click="differentRoles = true; otherStores.forEach((s) => (storeRoles[s.id] = form.role))">Rôle différent par boutique</button>
+          <button v-if="!differentRoles" type="button" class="text-sm link-ink" @click="differentRoles = true; otherStores.forEach((s) => (storeRoles[s.id] = form.role))">Rôle différent par boutique</button>
           <p v-if="formErrors.stores" class="text-sm text-red-600">{{ formErrors.stores }}</p>
         </fieldset>
         <p class="text-sm text-slate-500 sm:col-span-2">{{ roles.find((r) => r.value === form.role)?.description }}</p>
@@ -198,7 +198,7 @@ const editable = (member) => !member.is_owner && member.user_id !== auth.user?.i
             <select v-if="invitableRoles().some((r) => r.value === member.role)" class="input sm:w-56" :value="member.role" @change="updateMember(member, { role: $event.target.value })">
               <option v-for="role in invitableRoles()" :key="role.value" :value="role.value">{{ role.label }}</option>
             </select>
-            <span v-else class="text-sm text-slate-600 sm:w-56">{{ member.role_label }}<template v-if="member.role === 'courier'"> · partage dans Vue d'ensemble › Livreurs</template></span>
+            <span v-else class="text-sm text-slate-600 sm:w-56">{{ member.role_label }}<template v-if="member.role === 'courier'"> · partage dans Toutes mes boutiques › Livreurs</template></span>
             <div class="flex gap-2">
               <button class="btn-secondary px-3 py-2" @click="updateMember(member, { status: member.status === 'active' ? 'suspended' : 'active' })">
                 {{ member.status === 'active' ? 'Suspendre' : 'Réactiver' }}

@@ -1,8 +1,8 @@
 <script setup>
+import ExplainMore from '../../../components/ExplainMore.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import Alert from '../../../components/Alert.vue'
 import Field from '../../../components/Field.vue'
-import MarketingTabs from '../../../components/MarketingTabs.vue'
 import Modal from '../../../components/Modal.vue'
 import http, { errorMessage } from '../../../lib/http'
 import { formatDateTime, money } from '../../../lib/format'
@@ -106,13 +106,13 @@ const audienceText = (a) => a.type === 'inactive' ? `Sans commande depuis ${a.da
 
 <template>
   <div class="space-y-4">
-    <MarketingTabs />
+    <RouterLink to="/gestion/whatsapp" class="back-link inline-flex items-center gap-1 text-sm link-ink">← WhatsApp</RouterLink>
     <div class="flex flex-wrap items-start justify-between gap-2">
-      <p class="max-w-2xl text-sm text-slate-600">
-        Envoyez un message WhatsApp à vos anciens clients : nouvelle collection, promotion, retour d'un article.
-        Seuls les clients qui ont accepté vos offres reçoivent le message, au plus une fois par semaine, et chacun peut répondre STOP.
-        Meta facture chaque message (environ {{ money(meta.message_price) }}).
-      </p>
+      <div class="max-w-2xl">
+        <p class="explain">Écrivez sur WhatsApp à vos anciens clients.</p>
+        <p class="explain-detail">Nouvelle collection, promotion, retour d'un article. Meta facture chaque message (environ {{ money(meta.message_price) }}).</p>
+        <ExplainMore>Seuls les clients qui ont accepté vos offres le reçoivent, au plus une fois par semaine. Chacun peut répondre STOP.</ExplainMore>
+      </div>
       <button class="btn-brand" @click="edit()">Nouvelle relance</button>
     </div>
     <Alert v-if="!meta.whatsapp_ready" tone="warning">
@@ -126,7 +126,7 @@ const audienceText = (a) => a.type === 'inactive' ? `Sans commande depuis ${a.da
           <span class="font-semibold">{{ c.title }}</span>
           <span class="rounded px-2 py-0.5 text-xs" :class="c.status === 'sent' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'">{{ c.status === 'sent' ? 'Envoyée' : 'Brouillon' }}</span>
           <span class="text-slate-500">{{ audienceText(c.audience) }}</span>
-          <button v-if="c.status === 'draft'" class="ml-auto text-emerald-700" @click="edit(c)">Modifier / envoyer</button>
+          <button v-if="c.status === 'draft'" class="ml-auto link-ink" @click="edit(c)">Modifier / envoyer</button>
         </div>
         <p class="text-slate-700">{{ c.message }}</p>
         <div v-if="c.results" class="grid grid-cols-2 gap-2 sm:grid-cols-5">
@@ -170,7 +170,7 @@ const audienceText = (a) => a.type === 'inactive' ? `Sans commande depuis ${a.da
         <div v-if="preview" class="rounded-lg bg-slate-50 p-3 text-sm">
           <p><strong>{{ preview.recipients }}</strong> client(s) recevront le message · coût estimé <strong>{{ money(preview.estimated_cost) }}</strong></p>
           <p v-if="preview.sample.length" class="text-xs text-slate-500">Par exemple : {{ preview.sample.join(', ') }}</p>
-          <p class="mt-1 text-xs text-slate-500">{{ preview.consented }} client(s) ont accepté vos offres<template v-if="preview.buyers_without_consent"> ; {{ preview.buyers_without_consent }} client(s) livrés ne l'ont pas encore fait</template>.</p>
+          <p class="explain-detail mt-1">{{ preview.consented }} client(s) ont accepté vos offres<template v-if="preview.buyers_without_consent"> ; {{ preview.buyers_without_consent }} client(s) livrés ne l'ont pas encore fait</template>.</p>
         </div>
 
         <Field id="cp-msg" label="Votre message" hint="Une phrase ou deux, sans retour à la ligne (règle de Meta).">
