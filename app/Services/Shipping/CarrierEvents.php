@@ -24,6 +24,7 @@ class CarrierEvents
         private readonly ShipmentDesk $shipments,
         private readonly CarrierConnections $connections,
         private readonly PayoutReconciler $payouts,
+        private readonly OutsideCourses $outside,
     ) {}
 
     /**
@@ -97,6 +98,12 @@ class CarrierEvents
 
         try {
             $changed = $this->connections->driver($connection)->changedSince($connection, $since);
+            // Première fois : les courses déjà en cours chez l'entreprise sont reprises aussi
+            if ($connection->isApi() && ! $this->outside->started($connection)) {
+                $known = array_map(fn (RemoteShipment $r) => $r->trackingCode, $changed);
+                $changed = [...$changed, ...array_filter($this->outside->open($connection), fn (RemoteShipment $r) => ! in_array($r->trackingCode, $known, true))];
+                $this->outside->start($connection);
+            }
         } catch (CarrierException $e) {
             $connection->forceFill(['last_error' => mb_substr($e->getMessage(), 0, 250)])->save();
 
@@ -170,8 +177,10 @@ class CarrierEvents
             }
         }
 
+        // Course créée chez l'entreprise sans passer par la boutique : reprise (commande et livraison), son statut
+        // du moment compris
         if ($shipment === null) {
-            return false; // course créée hors de la boutique
+            return $this->outside->adopt($connection, $remote) !== null;
         }
 
         $this->shipments->apply($shipment, $remote, $source, $note, changeRefused: $changeRefused);
