@@ -3,6 +3,7 @@
 namespace App\Services\Billing;
 
 use App\Models\SubscriptionInvoice;
+use App\Notifications\PaymentPhoneAlert;
 use App\Notifications\WavePaymentToValidate;
 use App\Support\Tenancy;
 use Illuminate\Support\Facades\Log;
@@ -68,6 +69,39 @@ class PaymentAlerts
             'mail' => ['ok' => $mail === null, 'detail' => $mail ?? 'E-mail envoyé à '.$this->settings->validatorEmail().'. Regardez aussi dans les spams.'],
             'sms' => ['ok' => $sms === null, 'detail' => $sms ?? 'SMS envoyé au '.$this->settings->validatorPhone().'.'],
         ];
+    }
+
+    /**
+     * Téléphone des paiements (application Passerelle) en panne, ou de retour : e-mail au validateur, SMS sinon.
+     *
+     * @param  list<string>  $problems
+     * @return string|null canal utilisé : mail, sms, ou null si rien n'est parti
+     */
+    public function phone(array $problems, bool $recovered): ?string
+    {
+        $details = ['problems' => $problems, 'recovered' => $recovered, 'console_url' => Tenancy::consoleUrl('/console/paiements')];
+        $email = $this->settings->validatorEmail();
+        $mailer = $this->settings->mailer();
+        if ($email !== null && $mailer !== null) {
+            try {
+                Notification::route('mail', $email)->notifyNow(new PaymentPhoneAlert($details, $mailer['mailer'], $mailer['from']));
+
+                return 'mail';
+            } catch (Throwable $e) {
+                Log::warning('E-mail du téléphone des paiements non envoyé, passage au SMS', ['error' => $e->getMessage()]);
+            }
+        }
+        if (($phone = $this->settings->validatorPhone()) !== null && $this->settings->smsReady()) {
+            try {
+                $this->sms->send($phone, PaymentPhoneAlert::text($details));
+
+                return 'sms';
+            } catch (Throwable $e) {
+                Log::warning('SMS du téléphone des paiements non envoyé', ['error' => $e->getMessage()]);
+            }
+        }
+
+        return null;
     }
 
     /**
