@@ -69,6 +69,13 @@ final class RemoteShipment
          * false quand elle dit qu'il n'y en a pas, null quand elle ne l'envoie pas (version plus ancienne)
          */
         public readonly array|false|null $pendingChange = null,
+        /**
+         * Ce que la course contient et quand elle a été créée : sert à reprendre une course créée chez l'entreprise
+         * sans passer par la boutique (OutsideCourses).
+         *
+         * @var array{description?: string, items?: list<array{label: string, quantity: int, unit_price: int}>, fee_payer?: string, zone_name?: string, created_at?: string}
+         */
+        public readonly array $content = [],
     ) {}
 
     /**
@@ -123,6 +130,16 @@ final class RemoteShipment
             shipping: is_array($order['delivery']['shipping'] ?? null) ? $order['delivery']['shipping'] : null,
             shippingFee: isset($order['amounts']['shipping_fee']) ? (int) $order['amounts']['shipping_fee'] : null,
             pendingChange: array_key_exists('pending_change', $order) ? (is_array($order['pending_change']) ? $order['pending_change'] : false) : null,
+            content: array_filter([
+                'description' => is_string($order['description'] ?? null) ? trim($order['description']) : null,
+                'items' => collect(is_array($order['items'] ?? null) ? $order['items'] : [])
+                    ->filter(fn ($item) => is_array($item) && filled($item['label'] ?? null))
+                    ->map(fn (array $item) => ['label' => (string) $item['label'], 'quantity' => max(1, (int) ($item['quantity'] ?? 1)), 'unit_price' => max(0, (int) ($item['unit_price'] ?? 0))])
+                    ->values()->all(),
+                'fee_payer' => is_string($order['amounts']['fee_payer'] ?? null) ? $order['amounts']['fee_payer'] : null,
+                'zone_name' => is_string($order['delivery']['zone_name'] ?? null) ? $order['delivery']['zone_name'] : null,
+                'created_at' => is_string($order['created_at'] ?? null) ? $order['created_at'] : null,
+            ], fn ($v) => $v !== null && $v !== '' && $v !== []),
         );
     }
 

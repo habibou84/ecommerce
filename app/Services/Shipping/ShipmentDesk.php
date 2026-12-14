@@ -239,6 +239,32 @@ class ShipmentDesk
         return $shipment->fresh(['order', 'connection']);
     }
 
+    /**
+     * Course créée chez l'entreprise sans passer par la boutique (OutsideCourses) : la livraison est enregistrée
+     * avec son code de suivi et son statut du moment, sans rien envoyer à l'entreprise.
+     */
+    public function adopt(Order $order, CarrierConnection $connection, RemoteShipment $remote): Shipment
+    {
+        $recipientPays = ($remote->content['fee_payer'] ?? null) === 'recipient';
+        $shipment = Shipment::create([
+            'store_id' => $order->store_id,
+            'order_id' => $order->id,
+            'sequence' => 1,
+            'mode' => 'carrier',
+            'status' => ShipmentStatus::Requested,
+            'carrier_connection_id' => $connection->id,
+            'idempotency_key' => (string) Str::uuid(),
+            'cod_amount' => $remote->codAmount ?? $order->amountDue(),
+            'fee_payer' => $recipientPays ? 'customer' : 'store',
+            'scheduled_date' => $remote->scheduledDate,
+            'requested_at' => isset($remote->content['created_at']) ? Carbon::parse($remote->content['created_at']) : now(),
+        ]);
+        $shipment->setRelation('order', $order)->setRelation('connection', $connection);
+        $this->created($shipment, $order, $remote, null, $connection, 'Course créée chez '.$connection->name.' (pas depuis la boutique), reprise ici');
+
+        return $shipment->fresh(['order', 'connection']);
+    }
+
     /** Création envoyée sans réponse claire (carrier_status) : à retrouver chez l'entreprise par sa référence */
     public const UNCONFIRMED = 'unconfirmed';
 

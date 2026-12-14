@@ -167,13 +167,13 @@ class DashboardController extends Controller
 
     /**
      * Ventes du jour par canal (WhatsApp, Facebook, live, boutique en ligne…), le plus fort en premier.
-     * Saisie à la main, import et API sont regroupés dans « Autre ».
+     * Saisie à la main, import, API et courses créées chez l'entreprise de livraison sont regroupés dans « Autre ».
      *
      * @return list<array{source: string, label: string, amount: int, count: int}>
      */
     private function channels(): array
     {
-        $other = [OrderSource::Manual->value, OrderSource::Import->value, OrderSource::Api->value];
+        $other = [OrderSource::Manual->value, OrderSource::Import->value, OrderSource::Api->value, OrderSource::Carrier->value];
 
         // À montant égal, le canal de la première commande du jour d'abord (ordre stable, quelle que soit la base)
         return Order::where('created_at', '>=', now()->startOfDay())->where('status', '!=', OrderStatus::Cancelled->value)

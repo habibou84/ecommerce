@@ -18,6 +18,8 @@ enum OrderSource: string
     case Import = 'import';
     case Api = 'api';
     case Live = 'live';
+    // Course créée chez l'entreprise de livraison pour la boutique, reprise ici (OutsideCourses)
+    case Carrier = 'carrier';
 
     public function label(): string
     {
@@ -33,6 +35,7 @@ enum OrderSource: string
             self::Import => 'Import',
             self::Api => 'API',
             self::Live => 'Live',
+            self::Carrier => 'Entreprise de livraison',
         };
     }
 
