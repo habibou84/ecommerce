@@ -8,6 +8,8 @@ use App\Models\SubscriptionInvoice;
 use App\Services\Billing\Billing;
 use App\Services\Billing\BillingSettings;
 use App\Services\Billing\PaymentAlerts;
+use App\Services\Billing\PaymentPhone;
+use App\Services\Billing\WaveNotifications;
 use App\Services\Mail\GoogleMail;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -32,6 +34,8 @@ class ConsolePaymentsController extends Controller
 
         return response()->json(['data' => $this->settings->present() + [
             'mode' => config('platform.billing.mode'),
+            // Téléphone des paiements (application Passerelle) : validation automatique des paiements par lien Wave
+            'gateway' => app(PaymentPhone::class)->state(),
             'last_failure' => $failed ? [
                 'number' => $failed->number,
                 'at' => $failed->updated_at?->toIso8601String(),
@@ -151,6 +155,35 @@ class ConsolePaymentsController extends Controller
         $this->log($request, 'billing_wave_qr_removed');
 
         return $this->settings();
+    }
+
+    /**
+     * Relier le téléphone des paiements (application Passerelle) : nouveau code de liaison, montré une seule fois ; un
+     * téléphone déjà relié n'est plus écouté. Ce téléphone valide des paiements : le mot de passe est redemandé.
+     */
+    public function linkGateway(Request $request, PaymentPhone $phone): JsonResponse
+    {
+        $request->validate(['current_password' => ['required', 'string', 'current_password']], ['current_password.current_password' => 'Mot de passe incorrect.'], ['current_password' => 'mot de passe']);
+        $code = $phone->link();
+        $this->log($request, 'billing_gateway_linked');
+
+        return response()->json(['data' => ['gateway' => $phone->state(), 'gateway_code' => $code]]);
+    }
+
+    public function unlinkGateway(Request $request, PaymentPhone $phone): JsonResponse
+    {
+        $phone->unlink();
+        $this->log($request, 'billing_gateway_unlinked');
+
+        return response()->json(['data' => ['gateway' => $phone->state()]]);
+    }
+
+    /**
+     * Dernières notifications de Wave Business reçues du téléphone, et ce qu'elles ont donné.
+     */
+    public function notifications(WaveNotifications $notifications): JsonResponse
+    {
+        return response()->json(['data' => $notifications->recent()]);
     }
 
     /**

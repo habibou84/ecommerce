@@ -16,6 +16,7 @@ use App\Http\Controllers\Webhooks\BillingWebhookController;
 use App\Http\Controllers\Webhooks\CarrierWebhookController;
 use App\Http\Controllers\Webhooks\MetaWhatsAppWebhookController;
 use App\Http\Controllers\Webhooks\PaymentWebhookController;
+use App\Http\Controllers\Webhooks\WaveNotificationController;
 use App\Http\Controllers\Webhooks\WhatsAppBridgeWebhookController;
 use App\Http\Controllers\Webhooks\WhatsAppWebhookController;
 use App\Support\Tenancy;
@@ -170,6 +171,11 @@ Route::post('/webhooks/whatsapp-bridge', WhatsAppBridgeWebhookController::class)
 // api.jibiat-marchand.com : notifications du prestataire de paiement de la plateforme (abonnements)
 Route::match(['get', 'post'], '/webhooks/billing', BillingWebhookController::class)
     ->middleware(['zone:api', 'throttle:carrier-webhooks'])->name('webhooks.billing');
+
+// api.jibiat-marchand.com : téléphone des paiements de la plateforme (application Passerelle), avec son code de liaison
+// et la signature de sa clé : notifications de Wave Business, signe de vie, réponse donnée sur le téléphone
+Route::post('/webhooks/wave-notifications', WaveNotificationController::class)
+    ->middleware(['zone:api', 'throttle:60,1'])->name('webhooks.wave-notifications');
 
 // api.jibiat-marchand.com : notifications des prestataires de paiement
 Route::match(['get', 'post'], '/webhooks/payments/{uuid}', PaymentWebhookController::class)
