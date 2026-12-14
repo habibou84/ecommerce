@@ -29,6 +29,9 @@ Si PostgreSQL ou Redis sont arrêtés : `service postgresql start; service redis
 - Point de départ d'un colis : `Departures` (adresse de ramassage et son quartier, `stock_locations.place_id`). Les
   tarifs d'une entreprise de Jibiat se lisent chez elle (`CarrierTariffs`, avant comme après la connexion) : on ne les
   saisit pas ici. Une entreprise qui ne ramasse pas au point de départ ne peut pas être choisie (`pickup_covered`).
+- Course créée chez l'entreprise sans passer par la boutique : reprise en commande (canal `carrier`) et livraison par
+  `OutsideCourses` (webhook ou synchronisation). Reprises : les courses créées depuis le début de la reprise et celles
+  encore en cours ; pas les anciennes courses terminées (elles fausseraient l'argent à recevoir).
 - Contrat avec Jibiat dans `habibou84/socle` (`contract/v1`) : `tests/Feature/Shipping/ShippingTest.php` simule Jibiat
   avec `Contract::example()` et vérifie que chaque statut, course et webhook du contrat est compris. Utiliser ces
   exemples plutôt que des réponses écrites à la main.

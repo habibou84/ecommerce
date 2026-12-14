@@ -78,7 +78,12 @@ class OrderDesk
      */
     public function create(Store $store, array $data, ?User $actor, string $actorType = 'user'): Order
     {
-        $this->limits->ensureOrderQuota($store);
+        // Course créée chez l'entreprise de livraison, reprise ici ($data['adopted']) : elle existe déjà, la limite de
+        // l'offre ne la refuse pas et l'équipe est prévenue par l'alerte de la course (pas « Nouvelle commande »)
+        $adopted = (bool) ($data['adopted'] ?? false);
+        if (! $adopted) {
+            $this->limits->ensureOrderQuota($store);
+        }
 
         $order = DB::transaction(function () use ($store, $data, $actor, $actorType) {
             // Vente au comptoir : le client peut rester anonyme (pas de numéro)
@@ -150,8 +155,10 @@ class OrderDesk
             return $order;
         });
 
-        DB::afterCommit(fn () => $this->notifier->notify($store, Permission::OrdersView->value, new OrderPlaced($order), $actor));
-        if ($order->isExpedition()) {
+        if (! $adopted) {
+            DB::afterCommit(fn () => $this->notifier->notify($store, Permission::OrdersView->value, new OrderPlaced($order), $actor));
+        }
+        if ($order->isExpedition() && ! $adopted) {
             Expeditions::prepareMessage($order);
         }
 
