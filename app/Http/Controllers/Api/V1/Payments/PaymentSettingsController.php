@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Payments;
 
+use App\Http\Controllers\Api\V1\Orders\DeliveryRatesController;
 use App\Http\Controllers\Controller;
 use App\Models\PaymentAccount;
 use App\Models\PaymentRoute;
@@ -9,6 +10,7 @@ use App\Services\Billing\PlanLimits;
 use App\Services\Payments\FeeSimulator;
 use App\Services\Payments\PaymentDesk;
 use App\Support\Tenancy;
+use chillerlan\QRCode\QRCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +32,9 @@ class PaymentSettingsController extends Controller
         return response()->json(['data' => [
             'online_payment' => $store->online_payment,
             'deposit_percent' => $store->deposit_percent,
+            // Lien Wave de la boutique : QR code montré par le livreur, lien envoyé avant une expédition
+            'wave_link' => $store->wave_link,
+            'wave_qr' => filled($store->wave_link) ? (new QRCode)->render($store->wave_link) : null,
             'accounts' => PaymentAccount::orderBy('id')->get()->map(fn ($a) => $this->presentAccount($a)),
             'routes' => (object) $routes->all(),
             'methods' => PaymentDesk::METHODS,
@@ -50,6 +55,22 @@ class PaymentSettingsController extends Controller
             'deposit_percent' => ['nullable', 'integer', 'between:5,90', 'required_if:online_payment,deposit'],
         ], [], ['deposit_percent' => 'acompte']);
         $this->currentStore()->forceFill($data)->save();
+
+        return $this->show();
+    }
+
+    /**
+     * Lien de paiement Wave de la boutique (compte Wave du marchand, sans API) : vide pour le retirer.
+     */
+    public function waveLink(Request $request): JsonResponse
+    {
+        if (filled($request->input('wave_link'))) {
+            $request->merge(['wave_link' => DeliveryRatesController::extractWaveLink((string) $request->input('wave_link'))]);
+        }
+        $data = $request->validate([
+            'wave_link' => ['present', 'nullable', 'string', 'max:255', 'url:https', 'regex:#^https://([a-z0-9-]+\.)*wave\.[a-z]{2,}/#i'],
+        ], [], ['wave_link' => 'lien de paiement Wave']);
+        $this->currentStore()->forceFill(['wave_link' => filled($data['wave_link']) ? trim($data['wave_link']) : null])->save();
 
         return $this->show();
     }

@@ -15,6 +15,7 @@ use App\Http\Resources\OrderResource;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Services\Couriers\WaveAtDoor;
 use App\Services\Customers\CustomerBook;
 use App\Services\Live\LiveCheckout;
 use App\Services\Orders\NewDateMessage;
@@ -317,6 +318,18 @@ class OrderController extends Controller
         $model = Order::findOrFail($order);
         abort_if($model->payment_proof_at === null, 422, 'Aucun reçu à vérifier.');
         app(LiveCheckout::class)->paymentRejected($model);
+
+        return $this->show($order, $customers, $messages);
+    }
+
+    /**
+     * Paiement Wave signalé par le livreur chez le client : la boutique vérifie dans son Wave, puis valide (la
+     * commande est payée, le livreur remet le colis) ou refuse (le livreur encaisse autrement).
+     */
+    public function waveDoor(Request $request, int $order, string $decision, WaveAtDoor $wave, CustomerBook $customers, OrderMessages $messages): JsonResponse
+    {
+        $model = Order::findOrFail($order);
+        $decision === 'accept' ? $wave->accept($model, $request->user()) : $wave->reject($model, $request->user());
 
         return $this->show($order, $customers, $messages);
     }

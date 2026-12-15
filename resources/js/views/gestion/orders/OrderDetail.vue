@@ -8,6 +8,7 @@ import Icon from '../../../components/Icon.vue'
 import Modal from '../../../components/Modal.vue'
 import ExpeditionPanel from '../../../components/ExpeditionPanel.vue'
 import PaymentProofCard from '../../../components/PaymentProofCard.vue'
+import WaveDoorCard from '../../../components/WaveDoorCard.vue'
 import OrderReturns from '../../../components/OrderReturns.vue'
 import ParcelLabelCard from '../../../components/ParcelLabelCard.vue'
 import ShipmentPanel from '../../../components/ShipmentPanel.vue'
@@ -189,6 +190,7 @@ async function addNote() {
 
     <Alert v-if="error">{{ error }}</Alert>
     <!-- Reçu de paiement à vérifier : en haut, le colis attend pour partir -->
+    <WaveDoorCard v-if="order.wave_door" :order="order" :can-manage="auth.can('orders.manage')" @changed="load" />
     <PaymentProofCard v-if="order.upfront?.payment_proof_at && order.upfront.due > 0" :order="order" :can-manage="auth.can('orders.manage')" @changed="load" />
     <Alert v-if="order.duplicates.length" tone="warning">
       Autre(s) commande(s) en cours de ce client depuis 24 h :

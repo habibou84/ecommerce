@@ -5,6 +5,7 @@ namespace Tests\Feature\Couriers;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
 use App\Enums\Role;
 use App\Models\CashCollection;
 use App\Models\Courier;
@@ -13,6 +14,7 @@ use App\Models\CourierPayRule;
 use App\Models\DeliveryZone;
 use App\Models\Order;
 use App\Models\ParcelLabel;
+use App\Models\Payment;
 use App\Models\PaymentAccount;
 use App\Models\PaymentLink;
 use App\Models\Place;
@@ -25,6 +27,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use App\Services\Catalog\CatalogWriter;
+use App\Services\Orders\OrderAlerts;
 use App\Services\Orders\OrderDesk;
 use App\Services\Orders\OrderDocuments;
 use App\Services\Orders\ParcelLabels;
@@ -174,6 +177,91 @@ class CourierTest extends TestCase
         $this->assertSame(OrderStatus::Completed, $order->fresh()->status);
         $this->assertSame(0, CashCollection::count());
         $this->storeApi($this->store, 'GET', 'courier/me')->assertJsonPath('data.cash_held', 0);
+    }
+
+    public function test_wave_at_the_door_is_paid_on_the_shop_account_and_validated_by_the_shop(): void
+    {
+        [$courier, $user] = $this->onboardCourier();
+        $order = $this->order();
+        $shipment = $this->assign($order, $courier);
+        $mission = "courier/missions/{$shipment->id}";
+
+        $this->asCourier($user);
+        $this->step($shipment, ['status' => 'in_transit'])->assertOk();
+        // Plus de déclaration à la main : « payé par Wave » sur parole est refusé
+        foreach (['wave', 'orange_money', 'mtn_momo', 'moov_money'] as $method) {
+            $this->step($shipment, ['status' => 'delivered', 'code' => $shipment->delivery_code, 'payment_method' => $method])->assertStatus(422);
+        }
+        $this->assertSame(0, Payment::count());
+        // Pas de lien Wave : pas de paiement Wave à la porte
+        $this->storeApi($this->store, 'GET', $mission)->assertJsonPath('data.wave_door.available', false);
+        $this->storeApi($this->store, 'POST', "{$mission}/wave-payment")->assertStatus(422);
+
+        $this->store->forceFill(['wave_link' => 'https://pay.wave.com/m/M_ci_abc/c/ci/'])->save();
+        $this->storeApi($this->store, 'GET', $mission)->assertJsonPath('data.wave_door.available', true)->assertJsonPath('data.wave_door.pending', null);
+        $qr = $this->storeApi($this->store, 'POST', "{$mission}/wave-payment")->assertOk()->assertJsonPath('data.amount', $order->total)->json('data');
+        $this->assertSame('https://pay.wave.com/m/M_ci_abc/c/ci/?amount='.$order->total, $qr['url']);
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $qr['qr']);
+        $this->assertSame(0, Payment::count());
+
+        // « Le client a payé » : rien n'est payé, la boutique est prévenue, le livreur ne peut pas livrer
+        $this->storeApi($this->store, 'POST', "{$mission}/wave-payment/declare")->assertCreated()
+            ->assertJsonPath('data.wave_door.pending.amount', $order->total)->assertJsonPath('data.amount_due', $order->total);
+        $this->storeApi($this->store, 'POST', "{$mission}/wave-payment/declare")->assertCreated();
+        $this->assertSame(['pending', 'wave_door', $order->total], [Payment::sole()->status, Payment::sole()->provider, Payment::sole()->amount]);
+        $this->assertSame(PaymentStatus::Unpaid, $order->fresh()->payment_status);
+        $this->assertNotNull($this->store->owner->notifications()->get()->first(fn ($n) => ($n->data['kind'] ?? null) === 'order_alert_wave_door'));
+        $this->step($shipment, ['status' => 'delivered', 'code' => $shipment->delivery_code, 'payment_method' => 'cash'])->assertStatus(422);
+
+        // La boutique ne voit pas le paiement : le livreur le sait, la commande reste à encaisser
+        $this->asCourier($this->store->owner);
+        $this->storeApi($this->store, 'GET', "orders/{$order->id}")->assertJsonPath('data.wave_door.amount', $order->total)->assertJsonPath('data.wave_door.courier', $user->name);
+        $this->assertSame(1, OrderAlerts::proofs(Order::query())->count());
+        $this->storeApi($this->store, 'POST', "orders/{$order->id}/wave-door/reject")->assertOk()->assertJsonPath('data.wave_door', null);
+        $this->storeApi($this->store, 'POST', "orders/{$order->id}/wave-door/accept")->assertStatus(422);
+        $this->asCourier($user);
+        $this->storeApi($this->store, 'GET', $mission)->assertJsonPath('data.wave_door.refused', true)->assertJsonPath('data.wave_door.pending', null)->assertJsonPath('data.amount_due', $order->total);
+
+        // Le client repaie, la boutique valide : la commande est payée, le livreur n'a rien à encaisser
+        $this->storeApi($this->store, 'POST', "{$mission}/wave-payment/declare")->assertCreated();
+        $this->asCourier($this->store->owner);
+        $this->storeApi($this->store, 'POST', "orders/{$order->id}/wave-door/accept")->assertOk()->assertJsonPath('data.wave_door', null)->assertJsonPath('data.payment_status', 'paid');
+        $this->asCourier($user);
+        $this->storeApi($this->store, 'GET', $mission)->assertJsonPath('data.amount_due', 0)->assertJsonPath('data.wave_door.refused', false);
+        $this->step($shipment, ['status' => 'delivered', 'code' => $shipment->delivery_code])->assertOk();
+
+        $this->assertSame(OrderStatus::Completed, $order->fresh()->status);
+        $this->assertSame($order->total, $order->fresh()->amount_paid);
+        $this->assertSame([PaymentKind::CodMobile, PaymentMethod::Wave], [Payment::where('status', 'succeeded')->sole()->kind, Payment::where('status', 'succeeded')->sole()->method]);
+        // Rien en espèces chez le livreur
+        $this->assertSame(['wave'], CashCollection::pluck('method')->all());
+        $this->storeApi($this->store, 'GET', 'courier/me')->assertJsonPath('data.cash_held', 0);
+    }
+
+    public function test_the_courier_withdraws_a_wave_request_when_the_customer_pays_cash(): void
+    {
+        [$courier, $user] = $this->onboardCourier();
+        $order = $this->order();
+        $shipment = $this->assign($order, $courier);
+        // La boutique colle son lien Wave dans ses réglages de paiement (tout le message de Wave, le lien seul est gardé)
+        $this->storeApi($this->store, 'PUT', 'payments/wave-link', ['wave_link' => 'Veuillez payer ici https://pay.wave.com/m/M_ci_abc/c/ci/'])->assertOk()
+            ->assertJsonPath('data.wave_link', 'https://pay.wave.com/m/M_ci_abc/c/ci/');
+        $this->storeApi($this->store, 'PUT', 'payments/wave-link', ['wave_link' => 'https://exemple.com/payer'])->assertStatus(422);
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $this->storeApi($this->store, 'GET', 'payments/settings')->json('data.wave_qr'));
+
+        $this->asCourier($user);
+        $this->step($shipment, ['status' => 'in_transit'])->assertOk();
+        $this->storeApi($this->store, 'POST', "courier/missions/{$shipment->id}/wave-payment/declare")->assertCreated();
+        $this->storeApi($this->store, 'DELETE', "courier/missions/{$shipment->id}/wave-payment")->assertOk()
+            ->assertJsonPath('data.wave_door.pending', null)->assertJsonPath('data.wave_door.refused', false);
+        $this->step($shipment, ['status' => 'delivered', 'code' => $shipment->delivery_code, 'payment_method' => 'cash'])->assertOk();
+
+        $this->assertSame($order->total, $order->fresh()->amount_paid);
+        $this->assertSame(PaymentKind::CodCash, Payment::where('status', 'succeeded')->sole()->kind);
+        $this->storeApi($this->store, 'GET', 'courier/me')->assertJsonPath('data.cash_held', $order->total);
+        // La demande retirée ne se valide plus
+        $this->asCourier($this->store->owner);
+        $this->storeApi($this->store, 'POST', "orders/{$order->id}/wave-door/accept")->assertStatus(422);
     }
 
     public function test_the_customer_is_told_when_the_courier_leaves(): void

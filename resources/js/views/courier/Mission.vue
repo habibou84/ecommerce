@@ -18,7 +18,6 @@ const panel = ref(null) // 'delivered' | 'failed'
 const form = reactive({ code: '', payment_method: 'cash', collected_amount: 0, reason: '', rescheduled_to: '', photo: null, company: '', fee: '', ticket: '', advanced: true })
 
 const REASONS = ['Client injoignable', 'Client absent', 'Adresse introuvable', 'Refus du client', 'Le client reporte']
-const METHODS = [['cash', 'Espèces'], ['wave', 'Wave'], ['orange_money', 'Orange Money'], ['mtn_momo', 'MTN MoMo'], ['moov_money', 'Moov Money']]
 
 async function load() {
   try {
@@ -77,7 +76,51 @@ async function startDoorPayment() {
   }
 }
 onUnmounted(() => clearInterval(poll))
-const paidAtDoor = computed(() => door.value && mission.value?.amount_due === 0)
+
+// Wave de la boutique : QR code du marchand, « Le client a payé », puis attente de la validation de la boutique
+const waveQr = ref(null)
+const waveAsked = ref(false)
+const wavePending = computed(() => mission.value?.wave_door?.pending ?? null)
+let wavePoll = null
+async function wave(call) {
+  error.value = ''
+  busy.value = true
+  try {
+    return (await call()).data.data
+  } catch (e) {
+    error.value = errorMessage(e)
+    await load()
+    return null
+  } finally {
+    busy.value = false
+  }
+}
+async function showWaveQr() {
+  waveQr.value = await wave(() => http.post(`/courier/missions/${props.id}/wave-payment`))
+}
+async function declareWave() {
+  const data = await wave(() => http.post(`/courier/missions/${props.id}/wave-payment/declare`))
+  if (data) {
+    waveAsked.value = true
+    waveQr.value = null
+    mission.value = { ...mission.value, ...data }
+  }
+}
+async function withdrawWave() {
+  if (!window.confirm('Le client paie finalement en espèces ? La demande envoyée à la boutique sera annulée.')) return
+  const data = await wave(() => http.delete(`/courier/missions/${props.id}/wave-payment`))
+  if (data) mission.value = { ...mission.value, ...data }
+}
+// Tant que la boutique n'a pas répondu, la page se met à jour toute seule
+watch(wavePending, (pending) => {
+  clearInterval(wavePoll)
+  if (pending) {
+    waveAsked.value = true
+    wavePoll = setInterval(load, 4000)
+  }
+}, { immediate: true })
+onUnmounted(() => clearInterval(wavePoll))
+const paidAtDoor = computed(() => (door.value || waveAsked.value) && mission.value?.amount_due === 0)
 
 const can = (step) => mission.value?.next_steps.includes(step)
 const mapsUrl = computed(() => {
@@ -342,23 +385,39 @@ async function step(status) {
           <p class="text-slate-600">En attente du paiement… la page se met à jour toute seule.</p>
         </div>
       </div>
-      <Alert v-if="paidAtDoor" tone="success">Paiement reçu ✓ Vous n'avez rien à encaisser : confirmez la livraison.</Alert>
-      <div v-if="mission.amount_due > 0">
-        <p class="label">Payé en</p>
-        <div class="grid grid-cols-3 gap-2">
-          <button v-for="[value, label] in METHODS" :key="value" type="button" class="rounded-lg border px-2 py-2 text-sm"
-                  :class="form.payment_method === value ? 'border-emerald-600 bg-emerald-50 font-medium' : 'border-slate-200'" @click="form.payment_method = value">{{ label }}</button>
-        </div>
+      <!-- Wave de la boutique : le client paie sur le compte du marchand, qui valide avant la remise du colis -->
+      <div v-if="wavePending" class="space-y-2 rounded-lg border-2 border-amber-300 bg-amber-50 p-3 text-center text-sm">
+        <p class="text-base font-bold">⏳ La boutique vérifie le paiement Wave ({{ money(wavePending.amount) }})</p>
+        <p>Gardez le colis jusqu'à sa réponse. La page se met à jour toute seule.</p>
+        <a v-if="mission.store_phone" :href="`tel:${mission.store_phone}`" class="btn-secondary w-full">📞 Appeler la boutique</a>
+        <button type="button" class="text-sm font-medium text-slate-600 underline" :disabled="busy" @click="withdrawWave">Le client paie finalement en espèces</button>
       </div>
-      <div v-if="mission.amount_due > 0">
-        <label for="collected" class="label">Montant reçu</label>
+      <template v-else-if="mission.amount_due > 0 && mission.wave_door?.available && !noNetwork">
+        <Alert v-if="mission.wave_door.refused && !waveQr">La boutique ne voit pas le paiement Wave. Ne remettez pas le colis : le client paie de nouveau ou en espèces.</Alert>
+        <div class="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm">
+          <template v-if="!waveQr">
+            <p class="mb-2">Le client paie par Wave ? Il scanne le QR code de la boutique, puis la boutique valide le paiement.</p>
+            <button type="button" class="btn-secondary w-full" :disabled="busy" @click="showWaveQr">🌊 Payer par Wave (QR code)</button>
+          </template>
+          <div v-else class="space-y-2 text-center">
+            <p class="font-medium">Faites scanner ce code au client ({{ money(waveQr.amount) }})</p>
+            <img :src="waveQr.qr" alt="QR code Wave de la boutique" class="mx-auto h-56 w-56 bg-white p-2" />
+            <p class="text-slate-600">Regardez l'écran du client : le paiement doit être fait.</p>
+            <button type="button" class="btn-brand w-full py-3" :disabled="busy" @click="declareWave">✓ Le client a payé</button>
+            <button type="button" class="text-sm font-medium text-slate-600 underline" @click="waveQr = null">Annuler</button>
+          </div>
+        </div>
+      </template>
+      <Alert v-if="paidAtDoor" tone="success">Paiement reçu ✓ Vous n'avez rien à encaisser : confirmez la livraison.</Alert>
+      <div v-if="mission.amount_due > 0 && !wavePending">
+        <label for="collected" class="label">Espèces reçues</label>
         <input id="collected" v-model.number="form.collected_amount" type="number" min="0" :max="mission.cod_amount" class="input" />
       </div>
       <div>
         <label for="photo" class="label">Photo du colis remis <span class="font-normal text-slate-400">(facultatif)</span></label>
         <input id="photo" type="file" accept="image/*" capture="environment" class="text-sm" @change="form.photo = $event.target.files[0]" />
       </div>
-      <button class="btn-brand w-full py-3" :disabled="busy">{{ busy ? 'Envoi…' : 'Confirmer la livraison' }}</button>
+      <button class="btn-brand w-full py-3" :disabled="busy || !!wavePending">{{ busy ? 'Envoi…' : 'Confirmer la livraison' }}</button>
     </form>
 
     <form v-if="panel === 'failed'" class="space-y-3 rounded-xl bg-white p-4 shadow-sm" @submit.prevent="step('failed')">
