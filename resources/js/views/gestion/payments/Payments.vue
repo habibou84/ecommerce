@@ -21,6 +21,7 @@ async function load() {
   try {
     data.value = (await http.get('/payments/settings')).data.data
     Object.assign(settings, { online_payment: data.value.online_payment, deposit_percent: data.value.deposit_percent ?? 30 })
+    wave.value = data.value.wave_link ?? ''
     routes.value = Object.fromEntries(Object.keys(data.value.methods).map((m) => [m, [...(data.value.routes[m] ?? [])]]))
     const [s, r] = await Promise.all([http.get('/payments/simulator'), http.get('/payments/report')])
     sim.value = s.data.data
@@ -34,6 +35,19 @@ onMounted(load)
 const provider = computed(() => data.value?.providers.find((p) => p.code === editing.value?.provider))
 const accountName = (id) => data.value?.accounts.find((a) => a.id === id)?.name
 const accountsFor = (method) => data.value?.accounts.filter((a) => a.methods.includes(method) && a.status === 'active') ?? []
+
+// Lien Wave de la boutique : le livreur en montre le QR code au client
+const wave = ref('')
+async function saveWave() {
+  error.value = ''
+  try {
+    data.value = (await http.put('/payments/wave-link', { wave_link: wave.value.trim() || null })).data.data
+    wave.value = data.value.wave_link ?? ''
+    saved.value = 'wave'
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
 
 async function saveSettings() {
   error.value = ''
@@ -133,6 +147,25 @@ const copy = (text) => navigator.clipboard?.writeText(text)
         <span v-if="saved === 'settings'" class="text-sm text-emerald-700">Enregistré ✓</span>
         <button class="btn-brand ml-auto" @click="saveSettings">Enregistrer</button>
       </div>
+    </section>
+
+    <section class="card space-y-3 p-4">
+      <h3 class="font-semibold">🌊 Wave à la livraison</h3>
+      <div>
+        <p class="explain">Votre livreur montre votre QR code Wave, le client paie sur votre compte.</p>
+        <p class="explain-detail">Vous vérifiez dans votre Wave puis vous validez : le livreur remet alors le colis.</p>
+      </div>
+      <div class="flex gap-2">
+        <input v-model="wave" type="url" inputmode="url" placeholder="Collez votre lien de paiement Wave" class="input min-w-0 flex-1" aria-label="Lien de paiement Wave" />
+        <button class="btn-brand shrink-0" :disabled="wave.trim() === (data.wave_link ?? '')" @click="saveWave">Enregistrer</button>
+      </div>
+      <p class="explain-detail">Sur l'accueil de Wave : <b>Envoi de lien</b> › <b>Partager</b> sans taper de somme › <b>Copier</b>, puis collez ici.</p>
+      <span v-if="saved === 'wave'" class="text-sm text-emerald-700">Enregistré ✓</span>
+      <div v-if="data.wave_qr" class="flex items-center gap-3 rounded-lg bg-sky-50 p-3 text-sm">
+        <img :src="data.wave_qr" alt="QR code de votre lien Wave" class="h-24 w-24 bg-white p-1" />
+        <p>Voici le QR code que verra le client, avec le montant de la commande déjà rempli. Scannez-le pour vérifier qu'il ouvre bien votre Wave.</p>
+      </div>
+      <p v-else class="text-sm text-amber-800">Sans lien Wave, le livreur n'encaisse qu'en espèces (ou par votre prestataire de paiement en ligne).</p>
     </section>
 
     <section class="card p-4">

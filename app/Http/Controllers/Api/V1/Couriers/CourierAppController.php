@@ -11,6 +11,7 @@ use App\Models\CourierEarning;
 use App\Models\CourierRemittance;
 use App\Models\CourierRemittanceDeclaration;
 use App\Models\CustomerAddress;
+use App\Models\Order;
 use App\Models\OrderReturn;
 use App\Models\ParcelLabel;
 use App\Models\Scopes\StoreScope;
@@ -23,6 +24,7 @@ use App\Services\Couriers\CourierPoints;
 use App\Services\Couriers\MissionResponses;
 use App\Services\Couriers\RemittanceDeclarations;
 use App\Services\Couriers\SharedCouriers;
+use App\Services\Couriers\WaveAtDoor;
 use App\Services\Orders\MessageTexts;
 use App\Services\Payments\PaymentDesk;
 use App\Services\Places\DeliveryRates;
@@ -280,6 +282,8 @@ class CourierAppController extends Controller
             // Reste à payer (0 si le client a payé en ligne, à la porte ou avant) et paiement à la porte possible
             'amount_due' => $order->amountDue(),
             'door_payment' => $order->amountDue() > 0 && SharedCouriers::within($order->store, fn () => app(PaymentDesk::class)->availableMethods($order->store)) !== [],
+            // Wave de la boutique : QR code à faire scanner, puis attente de la validation du marchand
+            'wave_door' => SharedCouriers::within($order->store, fn () => $this->waveState($order)),
         ];
     }
 
@@ -338,12 +342,60 @@ class CourierAppController extends Controller
         ]], 201);
     }
 
+    /**
+     * Paiement Wave sur le compte de la boutique : QR code du lien Wave du marchand, montant déjà rempli.
+     */
+    public function waveQr(Request $request, int $shipment, WaveAtDoor $wave): JsonResponse
+    {
+        $mission = $this->mission($request, $shipment);
+
+        return response()->json(['data' => SharedCouriers::within($mission->order->store, fn () => $wave->qr($mission))]);
+    }
+
+    /**
+     * « Le client a payé » : la boutique est prévenue et vérifie dans son Wave ; le livreur attend sa réponse.
+     */
+    public function waveDeclare(Request $request, int $shipment, WaveAtDoor $wave): JsonResponse
+    {
+        $mission = $this->mission($request, $shipment);
+        $courier = $this->couriers($request)->firstWhere('id', $mission->courier_id);
+        SharedCouriers::within($mission->order->store, fn () => $wave->declare($mission, $courier));
+
+        return response()->json(['data' => $this->detail($mission->fresh())], 201);
+    }
+
+    /**
+     * Le client paie finalement en espèces : la demande de validation est retirée.
+     */
+    public function waveWithdraw(Request $request, int $shipment, WaveAtDoor $wave): JsonResponse
+    {
+        $mission = $this->mission($request, $shipment);
+        SharedCouriers::within($mission->order->store, fn () => $wave->withdraw($mission));
+
+        return response()->json(['data' => $this->detail($mission->fresh())]);
+    }
+
+    /**
+     * @return array{available: bool, pending: ?array{amount: int, declared_at: string}, refused: bool}
+     */
+    private function waveState(Order $order): array
+    {
+        $wave = app(WaveAtDoor::class);
+        $pending = $wave->pending($order);
+
+        return [
+            'available' => $wave->available($order),
+            'pending' => $pending ? ['amount' => $pending->amount, 'declared_at' => $pending->created_at->toIso8601String()] : null,
+            'refused' => $order->amountDue() > 0 && $wave->refused($order) !== null,
+        ];
+    }
+
     public function step(Request $request, int $shipment, CourierDesk $desk): JsonResponse
     {
         $data = $request->validate([
             'status' => ['required', Rule::in(['in_transit', 'out_for_delivery', 'delivered', 'failed', 'returning'])],
             'code' => ['nullable', 'string', 'max:10'],
-            'payment_method' => ['nullable', Rule::in(['cash', ...CourierDesk::MOBILE_METHODS])],
+            'payment_method' => ['nullable', 'string', 'max:20'],
             'collected_amount' => ['nullable', 'integer', 'min:0'],
             'reason' => ['nullable', 'string', 'max:255'],
             'rescheduled_to' => ['nullable', 'date'],

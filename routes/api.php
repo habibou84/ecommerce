@@ -508,6 +508,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 // Reçu de paiement envoyé sur WhatsApp : la photo, et « Je ne le vois pas »
                 Route::get('orders/{order}/payment-proof', [OrderController::class, 'paymentProof'])->whereNumber('order')->name('orders.payment-proof');
                 Route::post('orders/{order}/payment-proof/reject', [OrderController::class, 'rejectPaymentProof'])->whereNumber('order')->name('orders.payment-proof.reject');
+                // Wave à la livraison signalé par le livreur : « Paiement reçu » ou « Je ne le vois pas »
+                Route::post('orders/{order}/wave-door/{decision}', [OrderController::class, 'waveDoor'])->whereNumber('order')->whereIn('decision', ['accept', 'reject'])->name('orders.wave-door');
                 // Expédition vers une autre ville : dépôt à la gare, colis récupéré
                 Route::post('orders/{order}/expedition', [ExpeditionController::class, 'store'])->whereNumber('order')->name('orders.expedition');
                 Route::post('orders/{order}/expedition/collected', [ExpeditionController::class, 'collected'])->whereNumber('order')->name('orders.expedition.collected');
@@ -639,6 +641,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::middleware(['permission:'.Permission::PaymentsManage->value, 'feature:online_payment'])->prefix('payments')->name('payments.')->group(function () {
                 Route::get('settings', [PaymentSettingsController::class, 'show'])->name('settings');
                 Route::patch('settings', [PaymentSettingsController::class, 'update'])->name('settings.update');
+                Route::put('wave-link', [PaymentSettingsController::class, 'waveLink'])->name('wave-link');
                 Route::post('accounts', [PaymentSettingsController::class, 'storeAccount'])->name('accounts.store');
                 Route::patch('accounts/{account}', [PaymentSettingsController::class, 'updateAccount'])->whereNumber('account')->name('accounts.update');
                 Route::delete('accounts/{account}', [PaymentSettingsController::class, 'destroyAccount'])->whereNumber('account')->name('accounts.destroy');
@@ -828,6 +831,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('missions', [CourierAppController::class, 'missions'])->name('missions');
                 Route::get('missions/{shipment}', [CourierAppController::class, 'show'])->whereNumber('shipment')->name('missions.show');
                 Route::post('missions/{shipment}/door-payment', [CourierAppController::class, 'doorPayment'])->whereNumber('shipment')->middleware('throttle:20,1')->name('missions.door-payment');
+                Route::post('missions/{shipment}/wave-payment', [CourierAppController::class, 'waveQr'])->whereNumber('shipment')->middleware('throttle:20,1')->name('missions.wave');
+                Route::post('missions/{shipment}/wave-payment/declare', [CourierAppController::class, 'waveDeclare'])->whereNumber('shipment')->middleware('throttle:20,1')->name('missions.wave.declare');
+                Route::delete('missions/{shipment}/wave-payment', [CourierAppController::class, 'waveWithdraw'])->whereNumber('shipment')->name('missions.wave.withdraw');
                 Route::post('missions/{shipment}/position', [CourierAppController::class, 'savePosition'])->whereNumber('shipment')->middleware('throttle:20,1')->name('missions.position');
                 Route::post('missions/{shipment}/accept', [CourierAppController::class, 'accept'])->whereNumber('shipment')->name('missions.accept');
                 Route::post('missions/{shipment}/decline', [CourierAppController::class, 'decline'])->whereNumber('shipment')->middleware('throttle:20,1')->name('missions.decline');

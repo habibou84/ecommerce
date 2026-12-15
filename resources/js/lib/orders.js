@@ -110,6 +110,9 @@ export function eventLabel(event) {
     case 'items_added': return `Articles ajoutés par le client${d.note ? ` (${d.note})` : ''}`
     case 'status_changed': return `Statut : ${STATUS_LABELS[d.to] ?? d.to}${d.note ? ` (${d.note})` : ''}`
     case 'payment_recorded': return `Paiement de ${new Intl.NumberFormat('fr-FR').format(d.amount)} F${d.online ? ' en ligne' : ''}`
+    case 'wave_door_declared': return `Wave à la livraison : ${d.courier} signale ${new Intl.NumberFormat('fr-FR').format(d.amount)} F payés, à vérifier`
+    case 'wave_door_refused': return `Wave à la livraison : paiement de ${new Intl.NumberFormat('fr-FR').format(d.amount)} F introuvable, refusé`
+    case 'wave_door_withdrawn': return 'Wave à la livraison : demande retirée par le livreur'
     case 'confirmation_attempt': return `Confirmation : ${OUTCOME_LABELS[d.outcome] ?? d.outcome}${d.note ? ` (${d.note})` : ''}`
     case 'note': return `Note : ${d.note}`
     case 'refund': return `Remboursement de ${new Intl.NumberFormat('fr-FR').format(d.amount)} F${d.method === 'manual' ? ' (à la main)' : ''}${d.reason ? ` : ${d.reason}` : ''}`
