@@ -108,6 +108,8 @@ class WavePaymentConsoleTest extends TestCase
         $this->storeApi($this->store, 'POST', "billing/invoices/{$number}/paid")->assertOk()->assertJsonPath('data.claimed_at', fn ($v) => $v !== null);
         $this->storeApi($this->store, 'POST', "billing/invoices/{$number}/paid")->assertOk();
         Notification::assertSentOnDemandTimes(WavePaymentToValidate::class, 2);
+        // L'écran relit la facture en attendant la décision
+        $this->storeApi($this->store, 'POST', "billing/invoices/{$number}/check")->assertOk()->assertJsonPath('data.status', 'pending');
 
         // Console : paiement à valider, signalé payé
         $this->signIn();
@@ -118,6 +120,10 @@ class WavePaymentConsoleTest extends TestCase
         $this->assertSame([SubscriptionStatus::Active, 'pro'], [$sub->status, $sub->plan->code]);
         $this->console('GET', 'payments/pending')->assertJsonCount(0, 'data');
         $this->assertSame(1, AdminAction::where('action', 'billing_wave_received')->count());
+
+        // L'écran de la boutique voit la facture payée sans recharger la page
+        $this->asMerchant();
+        $this->storeApi($this->store, 'POST', "billing/invoices/{$number}/check")->assertOk()->assertJsonPath('data.status', 'paid')->assertJsonPath('data.plan', 'Pro');
     }
 
     public function test_sms_is_sent_when_the_mail_fails_and_the_console_pin_is_used(): void
