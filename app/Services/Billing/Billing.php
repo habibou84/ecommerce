@@ -156,17 +156,19 @@ class Billing
     }
 
     /**
-     * Recharge de l'assistant : des actions en plus, utilisées après celles de l'offre et sans date de fin.
-     */
-    /**
-     * Recharge du solde (commandes et IA) : facture et page de paiement du prestataire choisi dans la console
-     * (PayDunya), quel que soit celui des abonnements. Retour sur la page « Mon solde ».
+     * Recharge du solde (commandes et IA) : même moyen de paiement que les abonnements (console › Paiements). Lien
+     * marchand Wave : facture en attente, validée par le validateur ou le téléphone des paiements ; sinon page de
+     * paiement du prestataire, retour sur la page « Mon solde ».
      *
      * @param  array<string, mixed>  $data
      */
-    public function payCredits(Store $store, User $user, string $provider, array $data, string $description): SubscriptionInvoice
+    public function payCredits(Store $store, User $user, array $data, string $description, ?string $payerPhone = null): SubscriptionInvoice
     {
-        if (! ($this->settings->available()[$provider] ?? false) || $provider === 'wave_link') {
+        $provider = $this->settings->provider();
+        if ($provider === 'wave_link') {
+            return $this->payByLink($store, $user, $data, $description, $payerPhone);
+        }
+        if (! ($this->settings->available()[$provider] ?? false)) {
             throw new BusinessRuleException('La recharge est indisponible pour le moment. Réessayez dans quelques minutes.', 'payment');
         }
         $invoice = $this->newInvoice($data + [
@@ -702,7 +704,7 @@ class Billing
         return match ($cycle) {
             'yearly' => 'annuel',
             'weekly' => 'à la semaine',
-            'pack' => 'recharge',
+            'pack', 'once' => 'recharge',
             'day' => '24 h',
             default => 'mensuel',
         };
