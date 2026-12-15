@@ -6,7 +6,7 @@ import AuthShell from '../../../components/AuthShell.vue'
 import CourierSpace from '../../../components/CourierSpace.vue'
 import http, { errorMessage } from '../../../lib/http'
 
-const state = ref('loading') // loading | guest | space
+const state = ref('loading') // loading | guest | join | space
 const space = ref(null)
 const error = ref('')
 const opening = ref(false)
@@ -14,12 +14,28 @@ const opening = ref(false)
 onMounted(async () => {
   try {
     space.value = (await http.get('/courier-space')).data.data
-    state.value = 'space'
+    // Compte d'un marchand ou d'un membre d'équipe : il ne devient livreur que s'il le demande
+    state.value = space.value.is_courier === false ? 'join' : 'space'
   } catch (e) {
     if (e.response?.status === 401 || e.response?.status === 419) state.value = 'guest'
     else error.value = errorMessage(e)
   }
 })
+
+const vehicle = ref('moto')
+const joining = ref(false)
+async function join() {
+  joining.value = true
+  error.value = ''
+  try {
+    space.value = (await http.post('/courier-space/join', { vehicle_type: vehicle.value })).data.data
+    state.value = 'space'
+  } catch (e) {
+    error.value = errorMessage(e)
+  } finally {
+    joining.value = false
+  }
+}
 
 async function openApp() {
   opening.value = true
@@ -37,7 +53,25 @@ async function logout() {
 </script>
 
 <template>
-  <AuthShell v-if="state !== 'space'" title="Livreurs Jibiat Marchand" subtitle="Un seul compte pour livrer pour plusieurs boutiques.">
+  <AuthShell v-if="state === 'join'" title="Vous n'êtes pas encore livreur" :subtitle="`${space.name}, ce compte sert à gérer une boutique.`">
+    <div class="space-y-4">
+      <p class="text-sm text-slate-700">Pour livrer aussi, devenez livreur : les boutiques vous trouveront dans l'annuaire, votre numéro caché.</p>
+      <div>
+        <p class="label">Votre véhicule</p>
+        <div class="flex flex-wrap gap-2">
+          <button v-for="(label, key) in space.vehicles" :key="key" type="button" class="rounded-full border px-3 py-1.5 text-sm"
+                  :class="vehicle === key ? 'chip-on font-medium' : 'border-field'" @click="vehicle = key">{{ label }}</button>
+        </div>
+        <p class="explain-detail mt-1">Vos communes et l'annuaire se règlent ensuite dans votre profil.</p>
+      </div>
+      <p v-if="error" class="text-sm text-red-700">{{ error }}</p>
+      <button class="btn-brand w-full" :disabled="joining" @click="join">{{ joining ? 'Un instant…' : 'Devenir livreur' }}</button>
+      <a href="/connexion" class="btn-secondary block w-full text-center">Aller à ma boutique</a>
+      <button class="block w-full text-center text-sm text-slate-500 underline" @click="logout">Se déconnecter</button>
+    </div>
+  </AuthShell>
+
+  <AuthShell v-else-if="state !== 'space'" title="Livreurs Jibiat Marchand" subtitle="Un seul compte pour livrer pour plusieurs boutiques.">
     <p v-if="error" class="text-sm text-red-700">{{ error }}</p>
     <div v-else-if="state === 'guest'" class="space-y-4">
       <ul class="space-y-2 text-sm text-slate-700">
