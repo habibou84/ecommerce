@@ -11,6 +11,9 @@ numéro et du même montant, créée avant le paiement et depuis moins de 48 heu
 (`App\Services\Billing\WaveNotifications`). Dans le doute (aucune facture, deux boutiques ou deux achats différents),
 rien n'est validé : le paiement reste dans « Paiements Wave à valider ».
 
+Les **recharges du solde** (packs de commandes, illimité 30 jours) suivent le même moyen que les abonnements
+(console › Paiements) : avec le lien marchand Wave, elles se valident de la même façon (validateur ou téléphone).
+
 Le téléphone de Jibiat Marchand est un **autre téléphone** que celui de Jibiat, avec un autre compte Wave Business.
 
 ## Mise en route

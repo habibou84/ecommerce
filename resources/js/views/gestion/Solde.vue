@@ -33,6 +33,12 @@ onMounted(async () => {
 
 const date = (iso) => (iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '')
 const STATUS = { paid: 'payé', offered: 'offert', pending: 'en attente' }
+// Paiement Wave en attente : rouvrir le panneau Wave dans « Recharger »
+const picker = ref(null)
+function resume(p) {
+  picker.value?.resume(p)
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
 </script>
 
 <template>
@@ -61,7 +67,7 @@ const STATUS = { paid: 'payé', offered: 'offert', pending: 'en attente' }
 
       <section v-if="credits.data.paid" class="card space-y-2 p-4">
         <h3 class="font-display text-base font-extrabold">Recharger</h3>
-        <RechargePicker :data="credits.data" />
+        <RechargePicker ref="picker" :data="credits.data" />
       </section>
 
       <section v-if="credits.data.paid" class="card p-4">
@@ -81,6 +87,8 @@ const STATUS = { paid: 'payé', offered: 'offert', pending: 'en attente' }
         <ul class="mt-1 divide-y divide-slate-100 text-sm">
           <li v-for="p in credits.data.payments" :key="p.number" class="flex items-center gap-2 py-2">
             <span class="min-w-0 flex-1"><span class="block truncate">{{ p.label }}</span><span class="text-xs text-slate-500">{{ date(p.paid_at || p.created_at) }} · {{ STATUS[p.status] ?? p.status }}</span></span>
+            <span v-if="p.status === 'pending' && p.manual && p.claimed_at" class="text-xs text-slate-500">Vérification en cours</span>
+            <button v-else-if="p.status === 'pending' && p.manual && credits.data.paid" type="button" class="btn-ghost px-2 text-xs" @click="resume(p)">Payer</button>
             <b class="tabular-nums">{{ p.amount ? money(p.amount) : 'offert' }}</b>
           </li>
         </ul>

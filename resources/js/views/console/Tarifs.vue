@@ -49,7 +49,8 @@ async function save() {
   <div class="max-w-2xl space-y-4">
     <Alert v-if="error">{{ error }}</Alert>
     <template v-if="data">
-      <Alert v-if="!data.provider_ready" tone="warning">PayDunya n'est pas prêt : ses clés ne sont pas sur le serveur. Les packs ne peuvent pas encore être payés.</Alert>
+      <p class="explain-detail">Les recharges se paient avec le moyen choisi dans <RouterLink to="/console/paiements" class="text-blue-600 underline">Paiements</RouterLink> : {{ data.provider_label }}.</p>
+      <Alert v-if="!data.provider_ready" tone="warning">{{ data.provider === 'wave_link' ? 'Le lien marchand Wave n\'est pas prêt : ajoutez le lien ou le QR code dans Paiements.' : `${data.provider_label} n'est pas prêt : ses clés ne sont pas sur le serveur.` }} Les packs ne peuvent pas encore être payés.</Alert>
       <section class="card space-y-3 p-4">
         <label class="flex items-center gap-3 text-base font-bold">
           <input v-model="form.paid" type="checkbox" class="h-5 w-5" />

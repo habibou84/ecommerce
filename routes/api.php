@@ -406,6 +406,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('credits', [CreditsController::class, 'show'])->name('credits.show');
             Route::post('credits/checkout', [CreditsController::class, 'checkout'])->middleware('throttle:10,1')->name('credits.checkout');
             Route::post('credits/{number}/confirm', [CreditsController::class, 'confirm'])->where('number', 'JM-\\d{4}-\\d{6}')->middleware('throttle:30,1')->name('credits.confirm');
+            Route::post('credits/{number}/paid', [CreditsController::class, 'claimPaid'])->where('number', 'JM-\\d{4}-\\d{6}')->middleware('throttle:10,1')->name('credits.paid');
             // ── Suggestions « Bon à savoir » : un service utile proposé à l'endroit où il sert ──
             Route::get('suggestions', [SuggestionController::class, 'show'])->name('suggestions.show');
             Route::post('suggestions/{key}', [SuggestionController::class, 'act'])->whereIn('key', ['recap', 'low_balance'])->middleware('throttle:60,1')->name('suggestions.act');
