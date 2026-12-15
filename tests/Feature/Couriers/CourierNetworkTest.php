@@ -145,4 +145,22 @@ class CourierNetworkTest extends TestCase
         // Une demande ne s'accepte plus une fois refusée
         $this->platformApi('POST', "courier-space/requests/{$second}/accept")->assertStatus(422);
     }
+
+    public function test_a_merchant_who_logs_in_at_the_common_link_is_not_made_a_courier(): void
+    {
+        $owner = $this->store->owner;
+        $owner->forceFill(['phone' => '+2250700000009', 'password' => bcrypt('motdepasse')])->save();
+
+        // Connexion acceptée, mais aucun profil livreur créé : il n'apparaît pas dans l'annuaire
+        $this->platformApi('POST', 'courier-space/login', ['phone' => '0700000009', 'password' => 'motdepasse'])->assertOk()->assertJsonPath('data.redirect', null);
+        $this->platformApi('GET', 'courier-space')->assertOk()->assertJsonPath('data.is_courier', false)->assertJsonMissingPath('data.profile');
+        $this->platformApi('PUT', 'courier-space/profile', ['listed' => true])->assertStatus(422);
+        $this->platformApi('POST', 'courier-space/photo', ['photo' => UploadedFile::fake()->image('moi.jpg')])->assertStatus(422);
+        $this->assertFalse(CourierProfile::where('user_id', $owner->id)->exists());
+
+        // « Devenir livreur » : le profil est créé à sa demande
+        $this->platformApi('POST', 'courier-space/join', ['vehicle_type' => 'car'])->assertOk()
+            ->assertJsonPath('data.is_courier', true)->assertJsonPath('data.profile.vehicle_type', 'car')->assertJsonPath('data.profile.listed', true);
+        $this->assertTrue(CourierProfile::where('user_id', $owner->id)->exists());
+    }
 }

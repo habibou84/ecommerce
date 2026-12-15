@@ -87,11 +87,16 @@ class CourierSpaceController extends Controller
     public function show(Request $request): JsonResponse
     {
         $user = $request->user();
+        // Compte qui n'est pas livreur (marchand, membre d'une équipe) : aucun profil créé ni annuaire sans son accord
+        if (! CourierNetwork::isCourier($user)) {
+            return response()->json(['data' => ['is_courier' => false, 'name' => $user->name, 'vehicles' => Courier::VEHICLES]]);
+        }
         $profile = $this->network->profileFor($user)->load('places.parent');
         $fiches = Courier::withoutGlobalScope(StoreScope::class)->with('store', 'payRule')->where('user_id', $user->id)
             ->whereIn('status', ['active', 'requested'])->orderBy('id')->get();
 
         return response()->json(['data' => [
+            'is_courier' => true,
             'name' => $user->name,
             'phone' => $user->phone,
             'phone_display' => PhoneNumber::display($user->phone),
@@ -121,8 +126,23 @@ class CourierSpaceController extends Controller
         ]]);
     }
 
+    /** « Devenir livreur » : un compte déjà inscrit (marchand, équipe) crée son profil de livreur, à sa demande */
+    public function join(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'vehicle_type' => ['required', Rule::in(array_keys(Courier::VEHICLES))],
+            'listed' => ['sometimes', 'boolean'],
+            'place_ids' => ['sometimes', 'array', 'max:50'],
+            'place_ids.*' => ['integer'],
+        ], [], ['vehicle_type' => 'véhicule']);
+        $this->network->updateProfile($this->network->profileFor($request->user()), $data + ['listed' => true]);
+
+        return $this->show($request);
+    }
+
     public function updateProfile(Request $request): JsonResponse
     {
+        $this->ensureCourier($request);
         $data = $request->validate([
             'vehicle_type' => ['sometimes', Rule::in(array_keys(Courier::VEHICLES))],
             'listed' => ['sometimes', 'boolean'],
@@ -136,6 +156,7 @@ class CourierSpaceController extends Controller
 
     public function savePhoto(Request $request): JsonResponse
     {
+        $this->ensureCourier($request);
         $request->validate(['photo' => ['required', 'file', 'image', 'max:8192']], [], ['photo' => 'photo']);
         $this->network->savePhoto($this->network->profileFor($request->user()), $request->file('photo'));
 
@@ -151,6 +172,7 @@ class CourierSpaceController extends Controller
 
     public function saveIdDocument(Request $request): JsonResponse
     {
+        $this->ensureCourier($request);
         $request->validate(['document' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,heic,pdf', 'max:10240']], [], ['document' => 'pièce d\'identité']);
         $this->network->saveIdDocument($this->network->profileFor($request->user()), $request->file('document'));
 
@@ -200,6 +222,14 @@ class CourierSpaceController extends Controller
         $home = SharedCouriers::homeOf($user->id);
 
         return $home ? $handoff->url($user, $home, '/livreur') : null;
+    }
+
+    /** Le profil n'est modifié (donc créé au besoin) que pour un livreur */
+    private function ensureCourier(Request $request): void
+    {
+        if (! CourierNetwork::isCourier($request->user())) {
+            throw new BusinessRuleException('Ce compte n\'est pas un compte livreur : touchez « Devenir livreur ».');
+        }
     }
 
     private function fiche(Request $request, int $id): Courier

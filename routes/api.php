@@ -165,6 +165,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
     // Espace du livreur (profil, demandes des boutiques) : au lien commun et dans l'application de chaque boutique
     Route::middleware(['zone:platform,store', 'auth:sanctum'])->prefix('courier-space')->name('courier-space.')->group(function () {
         Route::get('/', [CourierSpaceController::class, 'show'])->name('show');
+        Route::post('join', [CourierSpaceController::class, 'join'])->middleware('throttle:10,1')->name('join');
         Route::put('profile', [CourierSpaceController::class, 'updateProfile'])->name('profile');
         Route::post('photo', [CourierSpaceController::class, 'savePhoto'])->middleware('throttle:20,1')->name('photo.store');
         Route::get('photo', [CourierSpaceController::class, 'photo'])->name('photo');
