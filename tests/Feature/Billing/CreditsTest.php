@@ -6,6 +6,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\LiveItem;
 use App\Models\LiveSession;
 use App\Models\Place;
+use App\Models\PlatformSetting;
 use App\Models\Store;
 use App\Models\SubscriptionInvoice;
 use App\Models\User;
@@ -253,17 +254,72 @@ class CreditsTest extends TestCase
         $this->signInConsole('07 01 02 03 04');
 
         $this->console('GET', 'tarifs')->assertOk()->assertJsonPath('data.paid', false)->assertJsonPath('data.welcome_orders', 50)
-            ->assertJsonPath('data.pack1_price', 2500)->assertJsonPath('data.month_price', 7000)->assertJsonPath('data.boost_weight', 1);
-        $this->console('PUT', 'tarifs', ['paid' => true, 'pack1_price' => 3000, 'boost_weight' => 2])->assertOk()
-            ->assertJsonPath('data.paid', true)->assertJsonPath('data.packs.0.price', 3000)->assertJsonPath('data.packs.0.unit', 30);
-        // Packs dans le désordre : refusé
-        $this->console('PUT', 'tarifs', ['pack2_orders' => 50])->assertStatus(422)->assertJsonValidationErrors('pack2_orders');
+            ->assertJsonPath('data.packs.0.price', 2500)->assertJsonPath('data.packs.1.advised', true)->assertJsonPath('data.month_price', 7000)->assertJsonPath('data.boost_weight', 1);
+        $packs = $this->console('GET', 'tarifs')->json('data.packs');
+        $packs[0]['price'] = 3000;
+        $this->console('PUT', 'tarifs', ['paid' => true, 'packs' => $packs, 'boost_weight' => 2])->assertOk()
+            ->assertJsonPath('data.paid', true)->assertJsonPath('data.packs.0.price', 3000)->assertJsonPath('data.boost_weight', 2);
+        $this->assertSame(30, app(Credits::class)->packs()[0]['unit']);
 
         $this->console('POST', "stores/{$this->store->id}/credits", ['orders' => 40, 'ai' => 10])->assertOk()->assertJsonPath('data.orders', 90);
         $this->console('POST', "stores/{$this->store->id}/credits", ['month' => true])->assertOk();
         $this->assertTrue($this->store->fresh()->live_month_until->isAfter(now()->addDays(29)));
         $this->assertSame(['offered', 0, 40], [SubscriptionInvoice::where('kind', 'credits_pack')->sole()->status, SubscriptionInvoice::where('kind', 'credits_pack')->sole()->amount, SubscriptionInvoice::where('kind', 'credits_pack')->sole()->credit_orders]);
         $this->console('GET', "stores/{$this->store->id}")->assertJsonPath('data.credits.orders', 90);
+    }
+
+    public function test_old_settings_with_three_packs_are_kept(): void
+    {
+        PlatformSetting::put('billing.credits', json_encode(['paid' => true, 'pack1_orders' => 50, 'pack1_price' => 1500, 'pack1_ai' => 10,
+            'pack2_orders' => 200, 'pack2_price' => 5000, 'pack2_ai' => 200, 'pack3_orders' => 800, 'pack3_price' => 16000, 'pack3_ai' => 900]));
+
+        $this->assertSame([
+            ['index' => 1, 'orders' => 50, 'price' => 1500, 'ai' => 10, 'unit' => 30, 'advised' => false],
+            ['index' => 2, 'orders' => 200, 'price' => 5000, 'ai' => 200, 'unit' => 25, 'advised' => true],
+            ['index' => 3, 'orders' => 800, 'price' => 16000, 'ai' => 900, 'unit' => 20, 'advised' => false],
+        ], app(Credits::class)->packs());
+        // Réglage d'un autre champ : la liste est enregistrée telle quelle
+        app(Credits::class)->update(['alert_at' => 5]);
+        $this->assertSame([50, 200, 800], array_column(app(Credits::class)->packs(), 'orders'));
+    }
+
+    public function test_the_console_adds_hides_removes_and_advises_packs(): void
+    {
+        $admin = User::factory()->create(['phone' => '+2250701020304', 'password' => 'motdepasse']);
+        $admin->forceFill(['is_super_admin' => true])->save();
+        $this->logout();
+        $this->signInConsole('07 01 02 03 04');
+        $packs = $this->console('GET', 'tarifs')->assertJsonPath('data.max_packs', Credits::MAX_PACKS)->json('data.packs');
+
+        // Un 4e pack (nouveau numéro), le pack 1 masqué, le conseil passe au nouveau pack, le pack 3 retiré
+        $packs[0]['active'] = false;
+        $packs[1]['advised'] = false;
+        unset($packs[2]);
+        $packs[] = ['orders' => 5000, 'price' => 60000, 'ai' => 5000, 'advised' => true];
+        $this->console('PUT', 'tarifs', ['packs' => array_values($packs)])->assertOk()
+            ->assertJsonPath('data.packs.2.id', 4)->assertJsonPath('data.packs.2.advised', true)->assertJsonPath('data.packs.0.active', false);
+        $this->assertSame([[2, false], [4, true]], array_map(fn ($p) => [$p['index'], $p['advised']], app(Credits::class)->packs()));
+
+        // Refusé : deux conseillés, même taille, aucun pack affiché, trop de packs
+        $two = $this->console('GET', 'tarifs')->json('data.packs');
+        $two[1]['advised'] = true;
+        $this->console('PUT', 'tarifs', ['packs' => $two])->assertStatus(422)->assertJsonValidationErrors('packs');
+        $this->console('PUT', 'tarifs', ['packs' => [['orders' => 100, 'price' => 2500, 'ai' => 0], ['orders' => 100, 'price' => 2000, 'ai' => 0]]])->assertStatus(422)->assertJsonValidationErrors('packs');
+        $this->console('PUT', 'tarifs', ['packs' => [['orders' => 100, 'price' => 2500, 'ai' => 0, 'active' => false]]])->assertStatus(422)->assertJsonValidationErrors('packs');
+        $many = array_map(fn ($i) => ['orders' => $i * 100, 'price' => $i * 2000, 'ai' => 0], range(1, Credits::MAX_PACKS + 1));
+        $this->console('PUT', 'tarifs', ['packs' => $many])->assertStatus(422)->assertJsonValidationErrors('packs');
+
+        // La boutique voit le nouveau pack conseillé et peut l'acheter, pas le pack masqué ni le pack retiré
+        $this->logout();
+        $this->actingAs($this->store->owner);
+        $this->storeApi($this->store, 'GET', 'credits')->assertJsonCount(2, 'data.packs')->assertJsonPath('data.packs.1.advised', true);
+        config(['platform.billing.provider' => 'paydunya', 'platform.billing.credentials' => ['master_key' => 'mk', 'private_key' => 'pk', 'token' => 'tk'], 'platform.billing.mode' => 'test']);
+        Http::fake(['https://app.paydunya.com/sandbox-api/v1/checkout-invoice/create' => Http::response(['response_code' => '00', 'response_text' => 'https://app.paydunya.com/sandbox-checkout/invoice/p4', 'token' => 'p4'])]);
+        $this->storeApi($this->store, 'POST', 'credits/checkout', ['kind' => 'pack', 'pack' => 1])->assertStatus(422);
+        $this->storeApi($this->store, 'POST', 'credits/checkout', ['kind' => 'pack', 'pack' => 3])->assertStatus(422);
+        $pay = $this->storeApi($this->store, 'POST', 'credits/checkout', ['kind' => 'pack', 'pack' => 4])->assertCreated();
+        $invoice = SubscriptionInvoice::where('number', $pay->json('data.number'))->sole();
+        $this->assertSame([60000, 5000, 5000], [$invoice->amount, $invoice->credit_orders, $invoice->ai_actions]);
     }
 
     public function test_a_pack_is_paid_by_the_wave_merchant_link_chosen_in_the_console(): void

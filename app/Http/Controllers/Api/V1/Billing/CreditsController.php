@@ -30,7 +30,7 @@ class CreditsController extends Controller
     {
         $data = $request->validate([
             'kind' => ['required', Rule::in(['pack', 'month'])],
-            'pack' => ['required_if:kind,pack', 'nullable', 'integer', 'between:1,3'],
+            'pack' => ['required_if:kind,pack', 'nullable', 'integer', 'min:1'],
             'payer_phone' => [Rule::requiredIf($settings->manual()), 'nullable', new PhoneRule],
         ], [], ['kind' => 'choix', 'pack' => 'pack', 'payer_phone' => 'numéro Wave']);
         $payer = filled($data['payer_phone'] ?? null) ? PhoneNumber::display(PhoneNumber::normalize($data['payer_phone'])) : null;
