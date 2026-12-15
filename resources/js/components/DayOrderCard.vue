@@ -8,7 +8,7 @@ import Icon from './Icon.vue'
 import StateBadge from './StateBadge.vue'
 import http, { errorMessage } from '../lib/http'
 import { money, phoneDisplay } from '../lib/format'
-import { avatar } from '../lib/orders'
+import { PAYMENT_TONES, avatar, orderState, paymentNote } from '../lib/orders'
 import { useAuthStore } from '../stores/auth'
 
 const props = defineProps({ order: { type: Object, required: true }, options: { type: Object, default: null } })
@@ -140,9 +140,8 @@ async function choose(key) {
     </RouterLink>
 
     <div class="mt-2 flex flex-wrap items-center gap-1.5 pl-14">
-      <StateBadge :status="o.status" :label="o.status_label" />
-      <StateBadge v-if="o.shipment_status_label && !closed" kind="shipment" :status="o.shipment_status" :label="o.shipment_status_label" />
-      <span v-if="o.amount_due > 0 && !['cancelled', 'returned'].includes(o.status)" class="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">À encaisser {{ money(o.amount_due) }}</span>
+      <StateBadge v-bind="orderState(o)" />
+      <span v-if="paymentNote(o, money)" class="text-xs font-semibold" :class="PAYMENT_TONES[o.payment_status]">{{ paymentNote(o, money) }}</span>
     </div>
 
     <!-- Livraison ratée, reportée ou colis qui revient : ce qui s'est passé et quoi faire -->

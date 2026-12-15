@@ -135,3 +135,19 @@ export const OUTCOME_LABELS = {
   confirmed: 'Confirmée', no_answer: 'Injoignable', callback: 'À rappeler', changed: 'Modification demandée',
   wrong_number: 'Faux numéro', refused: 'Refusée par le client',
 }
+
+// Un seul état par commande dans les listes : celui de la course tant qu'elle est en cours (il dit plus que
+// « En préparation » ou « En route »), sinon celui de la commande.
+export function orderState(o) {
+  return o.shipment_status_label && !['completed', 'cancelled', 'returned'].includes(o.status)
+    ? { kind: 'shipment', status: o.shipment_status, label: o.shipment_status_label }
+    : { kind: 'order', status: o.status, label: o.status_label }
+}
+
+// Paiement à côté du total, seulement s'il apprend quelque chose : tout reste à encaisser → rien (le total le dit
+// déjà) ; acompte versé → le reste ; sinon « Payée », « Remboursée »…
+export function paymentNote(o, money) {
+  if (['cancelled', 'returned'].includes(o.status)) return o.payment_status === 'unpaid' ? '' : o.payment_status_label
+  if (o.amount_due <= 0) return o.payment_status_label
+  return o.amount_due < o.total ? `Reste ${money(o.amount_due)}` : ''
+}
