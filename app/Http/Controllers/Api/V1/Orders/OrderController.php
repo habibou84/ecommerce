@@ -15,8 +15,10 @@ use App\Http\Resources\OrderResource;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Services\Couriers\WaveAtDoor;
 use App\Services\Customers\CustomerBook;
 use App\Services\Live\LiveCheckout;
+use App\Services\Orders\NewDateMessage;
 use App\Services\Orders\OrderBulk;
 use App\Services\Orders\OrderDesk;
 use App\Services\Orders\OrderDocuments;
@@ -58,7 +60,17 @@ class OrderController extends Controller
             'days' => $listing->dayTotals($request, $page->getCollection()->pluck('list_day')->unique()->values()->all()),
             'counts' => $listing->counts($request),
             'summary' => $listing->summary($request, $page->total()),
+            'progress' => $listing->progress($request),
         ]);
+    }
+
+    /**
+     * Prévenir le client de la nouvelle date de livraison (après une relivraison décidée) : envoyé par le WhatsApp de la
+     * boutique quand c'est possible, sinon un lien WhatsApp avec le message prêt.
+     */
+    public function newDateMessage(Request $request, int $order, NewDateMessage $messages): JsonResponse
+    {
+        return response()->json(['data' => $messages->send(Order::with(['items', 'store'])->findOrFail($order), $request->user())]);
     }
 
     /**
@@ -306,6 +318,18 @@ class OrderController extends Controller
         $model = Order::findOrFail($order);
         abort_if($model->payment_proof_at === null, 422, 'Aucun reçu à vérifier.');
         app(LiveCheckout::class)->paymentRejected($model);
+
+        return $this->show($order, $customers, $messages);
+    }
+
+    /**
+     * Paiement Wave signalé par le livreur chez le client : la boutique vérifie dans son Wave, puis valide (la
+     * commande est payée, le livreur remet le colis) ou refuse (le livreur encaisse autrement).
+     */
+    public function waveDoor(Request $request, int $order, string $decision, WaveAtDoor $wave, CustomerBook $customers, OrderMessages $messages): JsonResponse
+    {
+        $model = Order::findOrFail($order);
+        $decision === 'accept' ? $wave->accept($model, $request->user()) : $wave->reject($model, $request->user());
 
         return $this->show($order, $customers, $messages);
     }

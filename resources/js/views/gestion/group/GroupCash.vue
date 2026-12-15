@@ -48,7 +48,7 @@ const LINES = [
           <thead class="text-left text-xs text-slate-500"><tr><th class="py-1">Boutique</th><th v-for="[key, label] in LINES" :key="key" class="text-right">{{ label }}</th></tr></thead>
           <tbody class="divide-y divide-slate-100">
             <tr v-for="s in data.stores" :key="s.id">
-              <td class="py-1.5"><a :href="s.url" class="font-medium text-emerald-800 underline">{{ s.name }}</a></td>
+              <td class="py-1.5"><a :href="s.url" class="link-ink">{{ s.name }}</a></td>
               <td v-for="[key] in LINES" :key="key" class="text-right">{{ money(s[key]) }}</td>
             </tr>
           </tbody>
@@ -59,14 +59,14 @@ const LINES = [
         <div class="flex flex-wrap items-center gap-2">
           <h3 class="mr-auto font-semibold">Entrées et sorties</h3>
           <button v-for="[value, label] in PERIODS" :key="value" class="rounded-full border px-3 py-1"
-                  :class="period === value ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-white'"
+                  :class="period === value ? 'chip-on' : 'border-field bg-white'"
                   @click="period = value; load()">{{ label }}</button>
         </div>
         <ul class="divide-y divide-slate-100">
           <li v-for="s in data.stores" :key="s.id" class="flex justify-between py-1.5"><span>{{ s.name }}</span><span>{{ money(s.flows_total) }} <span class="text-xs text-slate-500">dont {{ money(s.flows_cash) }} en espèces</span></span></li>
           <li class="flex justify-between py-1.5 font-semibold"><span>Total</span><span>{{ money(data.total.flows_total) }} <span class="text-xs font-normal text-slate-500">dont {{ money(data.total.flows_cash) }} en espèces</span></span></li>
         </ul>
-        <p class="text-xs text-slate-500">Le détail de chaque boutique est dans sa propre caisse (cliquez sur son nom).</p>
+        <p class="explain-detail">Le détail de chaque boutique est dans sa caisse : touchez son nom.</p>
       </section>
     </template>
   </div>

@@ -10,18 +10,21 @@ use App\Models\PlatformSetting;
 use App\Models\Store;
 use App\Models\SubscriptionInvoice;
 use App\Models\User;
+use App\Notifications\WavePaymentToValidate;
+use App\Services\Billing\BillingSettings;
 use App\Services\Billing\Credits;
 use App\Services\Catalog\CatalogWriter;
 use App\Services\Live\LiveSales;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\LiveProductsHavePhotos;
 use Tests\TestCase;
 
 /**
  * Solde unique : commandes (live, WhatsApp, boost) et actions IA achetées ensemble. Commandes et IA offertes au
- * départ, commandes d'un live retirées à la fin, pack ou illimité 30 jours par PayDunya, réglages et cadeaux depuis
- * la console › Tarifs.
+ * départ, commandes d'un live retirées à la fin, pack ou illimité 30 jours payé par le moyen de console › Paiements
+ * (PayDunya, lien marchand Wave validé), réglages et cadeaux depuis la console › Tarifs.
  */
 class CreditsTest extends TestCase
 {
@@ -178,7 +181,8 @@ class CreditsTest extends TestCase
     public function test_welcome_gift_then_pack_by_paydunya_with_ai_included(): void
     {
         app(Credits::class)->update(['paid' => true, 'welcome_orders' => 30, 'welcome_ai' => 20, 'min_orders' => 10]);
-        config(['platform.billing.credentials' => ['master_key' => 'mk', 'private_key' => 'pk', 'token' => 'tk'], 'platform.billing.mode' => 'test']);
+        // Moyen de console › Paiements : PayDunya (les recharges suivent celui des abonnements)
+        config(['platform.billing.provider' => 'paydunya', 'platform.billing.credentials' => ['master_key' => 'mk', 'private_key' => 'pk', 'token' => 'tk'], 'platform.billing.mode' => 'test']);
         $ai = (int) $this->store->fresh()->ai_credits;
 
         // Offert au départ, une seule fois
@@ -309,12 +313,52 @@ class CreditsTest extends TestCase
         $this->logout();
         $this->actingAs($this->store->owner);
         $this->storeApi($this->store, 'GET', 'credits')->assertJsonCount(2, 'data.packs')->assertJsonPath('data.packs.1.advised', true);
-        config(['platform.billing.credentials' => ['master_key' => 'mk', 'private_key' => 'pk', 'token' => 'tk'], 'platform.billing.mode' => 'test']);
+        config(['platform.billing.provider' => 'paydunya', 'platform.billing.credentials' => ['master_key' => 'mk', 'private_key' => 'pk', 'token' => 'tk'], 'platform.billing.mode' => 'test']);
         Http::fake(['https://app.paydunya.com/sandbox-api/v1/checkout-invoice/create' => Http::response(['response_code' => '00', 'response_text' => 'https://app.paydunya.com/sandbox-checkout/invoice/p4', 'token' => 'p4'])]);
         $this->storeApi($this->store, 'POST', 'credits/checkout', ['kind' => 'pack', 'pack' => 1])->assertStatus(422);
         $this->storeApi($this->store, 'POST', 'credits/checkout', ['kind' => 'pack', 'pack' => 3])->assertStatus(422);
         $pay = $this->storeApi($this->store, 'POST', 'credits/checkout', ['kind' => 'pack', 'pack' => 4])->assertCreated();
         $invoice = SubscriptionInvoice::where('number', $pay->json('data.number'))->sole();
         $this->assertSame([60000, 5000, 5000], [$invoice->amount, $invoice->credit_orders, $invoice->ai_actions]);
+    }
+
+    public function test_a_pack_is_paid_by_the_wave_merchant_link_chosen_in_the_console(): void
+    {
+        app(Credits::class)->update(['paid' => true, 'welcome_orders' => 30, 'welcome_ai' => 0]);
+        // Console › Paiements : lien marchand Wave (l'ancien réglage PayDunya des recharges ne compte plus)
+        config(['platform.billing.provider' => 'wave_link', 'platform.billing.wave_link' => 'https://pay.wave.com/m/M_ci_test/c/ci/', 'platform.billing.credentials' => []]);
+        app(BillingSettings::class)->update(['validator_email' => 'paiements@jibiat.com']);
+        Notification::fake();
+
+        $this->storeApi($this->store, 'GET', 'credits')->assertOk()->assertJsonPath('data.manual_payment', true)->assertJsonPath('data.orders', 30);
+        // Le numéro Wave qui paie est demandé
+        $this->storeApi($this->store, 'POST', 'credits/checkout', ['kind' => 'pack', 'pack' => 2])->assertStatus(422)->assertJsonValidationErrors('payer_phone');
+        $pay = $this->storeApi($this->store, 'POST', 'credits/checkout', ['kind' => 'pack', 'pack' => 2, 'payer_phone' => '0708091011'])->assertCreated()
+            ->assertJsonPath('data.manual', true)->assertJsonPath('data.checkout_url', 'https://pay.wave.com/m/M_ci_test/c/ci/?amount=6000')
+            ->assertJsonPath('data.invoice.plan', 'Pack de 300 commandes + 300 IA')->assertJsonPath('data.invoice.cycle_label', 'recharge');
+        $number = $pay->json('data.number');
+        $invoice = SubscriptionInvoice::where('number', $number)->sole();
+        $this->assertSame(['wave_link', 'pending', 'credits_pack', '07 08 09 10 11'], [$invoice->provider, $invoice->status, $invoice->kind, $invoice->raw['payer_phone']]);
+        Notification::assertSentOnDemand(WavePaymentToValidate::class);
+
+        // « J'ai payé » : en attente de vérification, rien n'est encore ajouté
+        $this->storeApi($this->store, 'POST', "credits/{$number}/paid")->assertOk()->assertJsonPath('data.orders', 30)
+            ->assertJsonPath('data.payments.0.manual', true)->assertJsonPath('data.payments.0.claimed_at', fn ($v) => $v !== null);
+        // L'écran relit la recharge en attendant la décision
+        $this->storeApi($this->store, 'POST', "credits/{$number}/confirm")->assertOk()->assertJsonPath('data.status', 'pending');
+
+        // Le validateur confirme dans la console : commandes et IA ajoutées
+        $admin = User::factory()->create(['phone' => '+2250701020304', 'password' => 'motdepasse']);
+        $admin->forceFill(['is_super_admin' => true])->save();
+        $this->logout();
+        $this->signInConsole('07 01 02 03 04');
+        $this->console('GET', 'tarifs')->assertJsonPath('data.provider', 'wave_link')->assertJsonPath('data.provider_ready', true);
+        $pending = $this->console('GET', 'payments/pending')->assertOk()->assertJsonPath('data.0.number', $number)->assertJsonPath('data.0.plan', 'Pack de 300 commandes + 300 IA');
+        $this->console('POST', 'payments/'.$pending->json('data.0.id').'/decide', ['decision' => 'received'])->assertOk()->assertJsonPath('data.status', 'paid');
+        $this->assertSame([330, 'paid'], [(int) $this->store->fresh()->order_credits, $invoice->fresh()->status]);
+        // L'écran de la boutique voit la recharge validée, et le solde à jour
+        $this->logout();
+        $this->actingAs($this->store->owner);
+        $this->storeApi($this->store, 'POST', "credits/{$number}/confirm")->assertOk()->assertJsonPath('data.status', 'paid')->assertJsonPath('data.orders', 330);
     }
 }

@@ -16,11 +16,11 @@ use App\Http\Controllers\Webhooks\BillingWebhookController;
 use App\Http\Controllers\Webhooks\CarrierWebhookController;
 use App\Http\Controllers\Webhooks\MetaWhatsAppWebhookController;
 use App\Http\Controllers\Webhooks\PaymentWebhookController;
+use App\Http\Controllers\Webhooks\WaveNotificationController;
 use App\Http\Controllers\Webhooks\WhatsAppBridgeWebhookController;
 use App\Http\Controllers\Webhooks\WhatsAppWebhookController;
 use App\Support\Tenancy;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
 
 /*
  * Pages publiques, sans session ni jeton CSRF : un visiteur n'a qu'un cookie de panier. Les écritures (panier,
@@ -55,13 +55,12 @@ Route::middleware('zone:store,custom_domain')->group(function () {
     });
 
     Route::get('/recu/{token}', ReceiptController::class)->where('token', '[A-Za-z0-9]{16,32}')->name('receipt');
-    // Gestion de la boutique : manifeste (installation sur l'écran d'accueil du téléphone ou de l'ordinateur)
-    Route::get('/gestion/manifest.webmanifest', function (Tenancy $tenancy) {
-        $store = $tenancy->store();
-
+    // Gestion de la boutique : manifeste (installation sur l'écran d'accueil du téléphone ou de l'ordinateur).
+    // L'icône s'appelle « Jibiat Marchand », pas du nom de la boutique.
+    Route::get('/gestion/manifest.webmanifest', function () {
         return response()->json([
-            'name' => $store->name.' · Jibiat Marchand',
-            'short_name' => Str::limit($store->name, 12, ''),
+            'name' => 'Jibiat Marchand',
+            'short_name' => 'Jibiat Marchand',
             'start_url' => '/gestion',
             'scope' => '/gestion',
             'display' => 'standalone',
@@ -72,6 +71,32 @@ Route::middleware('zone:store,custom_domain')->group(function () {
                 ['src' => '/brand/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
                 ['src' => '/brand/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
                 ['src' => '/brand/icon-maskable-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+            ],
+            // Appui long sur l'icône : les écrans de tous les jours
+            'shortcuts' => [
+                ['name' => 'Messages', 'url' => '/gestion/messages', 'icons' => [['src' => '/brand/messages-192.png', 'sizes' => '192x192', 'type' => 'image/png']]],
+                ['name' => 'Nouvelle commande', 'url' => '/gestion/commandes/nouvelle'],
+                ['name' => 'Préparer un live', 'url' => '/gestion/live'],
+            ],
+        ])->header('Content-Type', 'application/manifest+json');
+    })->middleware('zone:store');
+
+    // Messages : icône à part sur l'écran d'accueil, qui ouvre directement les conversations
+    Route::get('/gestion/messages/manifest.webmanifest', function () {
+        return response()->json([
+            'id' => '/gestion/messages',
+            'name' => 'Messages · Jibiat Marchand',
+            'short_name' => 'Messages',
+            'start_url' => '/gestion/messages',
+            'scope' => '/gestion',
+            'display' => 'standalone',
+            'background_color' => '#ffffff',
+            'theme_color' => '#01653a',
+            'lang' => 'fr',
+            'icons' => [
+                ['src' => '/brand/messages-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => '/brand/messages-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => '/brand/messages-maskable-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
             ],
         ])->header('Content-Type', 'application/manifest+json');
     })->middleware('zone:store');
@@ -146,6 +171,11 @@ Route::post('/webhooks/whatsapp-bridge', WhatsAppBridgeWebhookController::class)
 // api.jibiat-marchand.com : notifications du prestataire de paiement de la plateforme (abonnements)
 Route::match(['get', 'post'], '/webhooks/billing', BillingWebhookController::class)
     ->middleware(['zone:api', 'throttle:carrier-webhooks'])->name('webhooks.billing');
+
+// api.jibiat-marchand.com : téléphone des paiements de la plateforme (application Passerelle), avec son code de liaison
+// et la signature de sa clé : notifications de Wave Business, signe de vie, réponse donnée sur le téléphone
+Route::post('/webhooks/wave-notifications', WaveNotificationController::class)
+    ->middleware(['zone:api', 'throttle:60,1'])->name('webhooks.wave-notifications');
 
 // api.jibiat-marchand.com : notifications des prestataires de paiement
 Route::match(['get', 'post'], '/webhooks/payments/{uuid}', PaymentWebhookController::class)

@@ -2,6 +2,7 @@
 import PasswordInput from '../../components/PasswordInput.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import Alert from '../../components/Alert.vue'
+import ExplainMore from '../../components/ExplainMore.vue'
 import http, { errorMessage } from '../../lib/http'
 import { formatDateTime, money } from '../../lib/format'
 import { useConsoleStore } from '../../stores/console'
@@ -151,6 +152,49 @@ async function uploadQr(event) {
   }
 }
 
+// Téléphone des paiements (application Passerelle) : validation automatique des paiements par lien Wave
+const gatewayPassword = ref('')
+const gatewayCode = ref('')
+const gatewayBusy = ref(false)
+const gatewayCopied = ref(false)
+const notifications = ref(null)
+const OUTCOMES = { matched: 'Facture validée', unmatched: 'Aucune facture en attente', ambiguous: 'Plusieurs factures : à vous de choisir', ignored: 'Pas un paiement reçu' }
+
+async function linkGateway() {
+  error.value = ''
+  if (!gatewayPassword.value) {
+    error.value = 'Tapez votre mot de passe pour relier le téléphone des paiements.'
+    return
+  }
+  if (settings.value.gateway.linked && !window.confirm('Relier un autre téléphone ? Le téléphone déjà relié ne transmettra plus rien.')) return
+  gatewayBusy.value = true
+  try {
+    const data = (await http.post('/console/payments/gateway', { current_password: gatewayPassword.value })).data.data
+    settings.value.gateway = data.gateway
+    gatewayCode.value = data.gateway_code
+    gatewayPassword.value = ''
+  } catch (e) {
+    error.value = errorMessage(e)
+  } finally {
+    gatewayBusy.value = false
+  }
+}
+
+async function unlinkGateway() {
+  if (!window.confirm('Délier le téléphone des paiements ? Les paiements Wave ne se valideront plus seuls.')) return
+  settings.value.gateway = (await http.delete('/console/payments/gateway')).data.data.gateway
+  gatewayCode.value = ''
+}
+
+async function copyGatewayCode() {
+  await navigator.clipboard.writeText(gatewayCode.value)
+  gatewayCopied.value = true
+}
+
+async function loadNotifications() {
+  notifications.value = (await http.get('/console/payments/notifications')).data.data
+}
+
 async function removeQr() {
   if (!window.confirm('Retirer le QR code Wave ?')) return
   fill((await http.delete('/console/payments/wave-qr')).data.data)
@@ -163,7 +207,10 @@ async function removeQr() {
 
     <section class="card p-4 text-sm">
       <h3 class="mb-1 text-base font-semibold">Paiements Wave à valider</h3>
-      <p class="mb-3 text-slate-600">Vérifiez dans Wave que le montant est arrivé depuis ce numéro, puis confirmez. Vous êtes connecté : pas besoin du code.</p>
+      <div class="mb-3">
+        <p class="explain">Vérifiez dans Wave que le montant est arrivé, puis confirmez.</p>
+        <p class="explain-detail">Depuis ce numéro. Vous êtes connecté : pas besoin du code.</p>
+      </div>
       <p v-if="pending && !pending.data.length" class="text-slate-500">Aucun paiement en attente.</p>
       <ul v-else-if="pending" class="divide-y divide-slate-100">
         <li v-for="i in pending.data" :key="i.id" class="flex flex-wrap items-center gap-3 py-3">
@@ -172,7 +219,7 @@ async function removeQr() {
               {{ money(i.amount) }} · {{ i.payer_phone }}
               <span v-if="i.claimed_at" class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">Déclaré payé {{ formatDateTime(i.claimed_at) }}</span>
             </p>
-            <p class="text-slate-600"><RouterLink :to="`/console/boutiques/${i.store.id}`" class="text-emerald-800 hover:underline">{{ i.store.name }}</RouterLink><template v-if="i.payer_name"> · {{ i.payer_name }}</template> · {{ i.label }}</p>
+            <p class="text-slate-600"><RouterLink :to="`/console/boutiques/${i.store.id}`" class="link-ink">{{ i.store.name }}</RouterLink><template v-if="i.payer_name"> · {{ i.payer_name }}</template> · {{ i.label }}</p>
             <p class="text-xs text-slate-500">{{ i.number }} · {{ formatDateTime(i.created_at) }}<template v-if="i.alerts.length"> · alerte {{ i.alerts.map((a) => CHANNELS[a.channel] ?? 'non envoyée').join(', ') }}</template></p>
           </div>
           <button class="btn-brand" :disabled="busy === i.id" @click="decide(i, 'received')">Reçu : activer</button>
@@ -204,7 +251,7 @@ async function removeQr() {
         </label>
         <div class="space-y-2">
           <p class="font-medium">QR code Wave</p>
-          <p class="text-xs text-slate-500">Affiché aux e-commerçants sur ordinateur : ils le scannent avec Wave sur leur téléphone.</p>
+          <p class="explain-detail">Affiché aux e-commerçants sur ordinateur : ils le scannent avec Wave sur leur téléphone.</p>
           <div class="flex flex-wrap items-center gap-4">
             <img v-if="settings.wave_qr_url" :src="settings.wave_qr_url" alt="QR code Wave" class="h-32 w-32 rounded-lg object-contain ring-1 ring-slate-200" />
             <label class="btn-ghost cursor-pointer">{{ settings.wave_qr_url ? 'Remplacer' : 'Ajouter le QR code' }}<input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="uploadQr" /></label>
@@ -215,9 +262,7 @@ async function removeQr() {
           <label>E-mail du validateur<input v-model="form.validator_email" type="email" class="input mt-1" placeholder="paiements@…" /></label>
           <label>Téléphone du validateur<input v-model="form.validator_phone" type="tel" class="input mt-1" placeholder="07 00 00 00 00" /></label>
         </div>
-        <p class="text-xs text-slate-500">
-          À chaque paiement, un e-mail part d'abord ; s'il ne part pas (ou sans adresse), un SMS est envoyé. Les paiements apparaissent aussi ici.
-        </p>
+        <p class="explain-detail">Un e-mail part à chaque paiement, sinon un SMS. Les paiements apparaissent aussi ici.</p>
         <label class="block max-w-xs">Code de validation
           <PasswordInput v-model="form.validator_pin" inputmode="numeric" autocomplete="new-password" class="input mt-1" :placeholder="settings.pin_set ? 'Déjà défini : laisser vide pour le garder' : 'Au moins 4 chiffres'" />
           <span class="text-xs text-slate-500">Demandé quand vous validez depuis le lien reçu par e-mail ou SMS.</span>
@@ -225,6 +270,59 @@ async function removeQr() {
       </template>
 
       <div class="flex items-center gap-2"><button class="btn-brand" @click="save">Enregistrer</button><span v-if="saved" class="text-emerald-700">Enregistré ✓</span></div>
+    </section>
+
+    <section v-if="settings && form.provider === 'wave_link'" class="card space-y-3 p-4 text-sm">
+      <h3 class="text-base font-semibold">Validation automatique (téléphone des paiements)</h3>
+      <p class="text-slate-600">
+        <b class="block text-slate-900">Le téléphone où Wave Business reçoit les abonnements valide les paiements seul.</b>
+        Installez-y l'application Passerelle, puis reliez-le ici.
+      </p>
+      <ExplainMore>
+        L'application transmet la notification « Paiement reçu » : la facture en attente du même numéro et du même montant est validée seule.
+        Dans le doute, rien n'est validé et vous décidez comme avant.
+      </ExplainMore>
+      <p v-if="settings.gateway.app_url">
+        <a :href="settings.gateway.app_url" class="font-medium text-blue-600 underline">⬇ Télécharger l'application Passerelle</a>
+        <span class="text-slate-600"> · à ouvrir depuis le téléphone des paiements.</span>
+      </p>
+      <p v-if="settings.gateway.linked" :class="settings.gateway.seen_at ? 'text-emerald-700' : 'text-amber-700'">
+        {{ settings.gateway.seen_at ? `✓ Téléphone relié, vu le ${formatDateTime(settings.gateway.seen_at)}.` : '✗ Code de liaison créé, mais le téléphone ne s\'est pas encore manifesté : collez le code dans l\'application, puis touchez « Essayer ».' }}
+      </p>
+      <p v-else class="text-slate-600">Aucun téléphone relié : les paiements Wave sont validés à la main.</p>
+      <template v-if="settings.gateway.linked && settings.gateway.seen_at">
+        <p v-for="problem in settings.gateway.problems" :key="problem.code" class="rounded-lg bg-red-50 p-2 font-medium text-red-800">📵 {{ problem.label }}</p>
+        <p v-if="settings.gateway.monitored && !settings.gateway.problems.length" class="text-emerald-700">
+          ✓ Téléphone surveillé<span v-if="settings.gateway.battery !== null"> · batterie {{ settings.gateway.battery }} %{{ settings.gateway.charging ? ', branché' : (settings.gateway.charging === false ? ', débranché' : '') }}</span><span v-if="settings.gateway.version"> · version {{ settings.gateway.version }}</span>
+        </p>
+        <p :class="settings.gateway.pin_set ? 'text-emerald-700' : 'text-amber-700'">
+          🔒 Seul ce téléphone peut annoncer un paiement avec ce code de liaison.
+          {{ settings.gateway.pin_set ? 'Un code est demandé pour répondre « Reçu » depuis le téléphone.' : 'Choisissez le code de validation dans l\'application (étape 7) pour répondre depuis le téléphone.' }}
+        </p>
+      </template>
+      <div v-if="gatewayCode" class="space-y-2 rounded-lg bg-emerald-50 p-3">
+        <p class="font-medium text-emerald-900">Code de liaison, montré une seule fois : collez-le dans l'application Passerelle (étape 2).</p>
+        <p class="break-all rounded bg-white p-2 font-mono text-xs">{{ gatewayCode }}</p>
+        <button type="button" class="btn-secondary" @click="copyGatewayCode">{{ gatewayCopied ? 'Copié ✓' : 'Copier le code' }}</button>
+      </div>
+      <div class="flex flex-wrap items-end gap-2">
+        <label class="grow">Votre mot de passe<PasswordInput v-model="gatewayPassword" autocomplete="current-password" class="input mt-1" /></label>
+        <button type="button" class="btn-brand" :disabled="gatewayBusy" @click="linkGateway">{{ settings.gateway.linked ? 'Relier un autre téléphone' : 'Relier le téléphone' }}</button>
+        <button v-if="settings.gateway.linked" type="button" class="text-red-600 underline" @click="unlinkGateway">Délier</button>
+      </div>
+      <div v-if="settings.gateway.linked">
+        <button type="button" class="text-blue-600 underline" @click="loadNotifications">{{ notifications ? 'Actualiser les notifications reçues' : 'Voir les dernières notifications reçues' }}</button>
+        <ul v-if="notifications" class="mt-2 space-y-2">
+          <li v-if="!notifications.length" class="text-slate-600">Aucune notification reçue pour l'instant.</li>
+          <li v-for="n in notifications" :key="n.id" class="rounded-lg border border-slate-200 p-2">
+            <p :class="n.outcome === 'matched' ? 'font-medium text-emerald-700' : 'font-medium text-amber-700'">
+              {{ OUTCOMES[n.outcome] || n.outcome }}<span v-if="n.invoice"> · {{ n.invoice }}<span v-if="n.store"> ({{ n.store }})</span></span>
+            </p>
+            <p class="text-slate-700">{{ n.text }}</p>
+            <p class="text-xs text-slate-500">Reçue le {{ formatDateTime(n.received_at) }}</p>
+          </li>
+        </ul>
+      </div>
     </section>
 
     <section v-if="settings && form.provider === 'wave_link'" class="card space-y-4 p-4 text-sm">
@@ -253,7 +351,7 @@ async function removeQr() {
     <section v-if="settings" class="card space-y-4 p-4 text-sm">
       <div>
         <h3 class="text-base font-semibold">Envoi des e-mails</h3>
-        <p class="text-slate-600">Alertes de paiement et code de connexion à la console partent de votre compte Gmail.</p>
+        <p class="explain-detail">Alertes de paiement et code de connexion à la console partent de votre compte Gmail.</p>
       </div>
       <Alert v-if="gmailNotice" :tone="gmailNotice.tone">{{ gmailNotice.text }}</Alert>
 
@@ -264,17 +362,17 @@ async function removeQr() {
       </div>
 
       <template v-else>
-        <p v-if="gmail.configured" class="text-slate-600">Dernière étape : autorisez l'envoi d'e-mails depuis votre compte Gmail.</p>
+        <p v-if="gmail.configured" class="explain-detail">Dernière étape : autorisez l'envoi d'e-mails depuis votre compte Gmail.</p>
         <button v-if="gmail.configured" class="btn-brand" type="button" @click="connectGmail">Se connecter avec Google</button>
 
         <details class="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200" :open="!gmail.configured">
           <summary class="cursor-pointer font-medium">{{ gmail.configured ? 'Application Google (réglée)' : 'Une seule fois : créer l\'application Google (5 minutes)' }}</summary>
           <ol class="mt-3 list-decimal space-y-2 pl-5 text-slate-700">
-            <li>Ouvrez <a href="https://console.cloud.google.com/" target="_blank" rel="noopener" class="text-emerald-700 underline">console.cloud.google.com</a> avec votre compte Gmail et créez un projet (par exemple « Jibiat Marchand »).</li>
+            <li>Ouvrez <a href="https://console.cloud.google.com/" target="_blank" rel="noopener" class="link-ink">console.cloud.google.com</a> avec votre compte Gmail et créez un projet (par exemple « Jibiat Marchand »).</li>
             <li>API et services › Bibliothèque : activez « Gmail API ».</li>
             <li>API et services › Écran de consentement OAuth : type « Externe », nom « Jibiat Marchand », votre adresse ; ajoutez votre Gmail comme utilisateur test, puis touchez « Publier l'application » (sinon la connexion expire au bout de 7 jours).</li>
             <li>API et services › Identifiants › Créer des identifiants › « ID client OAuth », type « Application Web ». Dans « URI de redirection autorisés », collez :
-              <span class="mt-1 flex flex-wrap items-center gap-2"><code class="rounded bg-white px-2 py-1 ring-1 ring-slate-200">{{ gmail.redirect_uri }}</code><button type="button" class="text-emerald-700 underline" @click="copyRedirect">{{ copied ? 'Copié ✓' : 'Copier' }}</button></span>
+              <span class="mt-1 flex flex-wrap items-center gap-2"><code class="rounded bg-white px-2 py-1 ring-1 ring-slate-200">{{ gmail.redirect_uri }}</code><button type="button" class="link-ink" @click="copyRedirect">{{ copied ? 'Copié ✓' : 'Copier' }}</button></span>
             </li>
             <li>Copiez l'« ID client » et le « Code secret du client » ci-dessous, puis « Se connecter avec Google ». Google affichera peut-être « Google n'a pas validé cette application » : c'est normal pour votre propre application, touchez « Paramètres avancés » puis « Accéder à Jibiat Marchand ».</li>
           </ol>
@@ -288,7 +386,7 @@ async function removeQr() {
 
       <details class="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
         <summary class="cursor-pointer font-medium text-slate-600">Autre serveur d'e-mail (SMTP, avancé)</summary>
-        <p class="mt-2 text-xs text-slate-600">Utilisé seulement si Gmail n'est pas connecté.</p>
+        <p class="explain-detail mt-2">Utilisé seulement si Gmail n'est pas connecté.</p>
         <div class="mt-2 grid max-w-xl gap-3 sm:grid-cols-[1fr_6rem]">
           <label>Serveur<input v-model="mail.host" class="input mt-1" placeholder="smtp.exemple.com" /></label>
           <label>Port<input v-model.number="mail.port" type="number" class="input mt-1" /></label>

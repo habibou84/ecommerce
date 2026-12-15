@@ -1,4 +1,5 @@
 <script setup>
+import ExplainMore from '../../components/ExplainMore.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import Alert from '../../components/Alert.vue'
 import http, { errorMessage } from '../../lib/http'
@@ -68,14 +69,15 @@ async function save() {
   <div class="max-w-2xl space-y-4">
     <Alert v-if="error">{{ error }}</Alert>
     <template v-if="data">
-      <Alert v-if="!data.provider_ready" tone="warning">PayDunya n'est pas prêt : ses clés ne sont pas sur le serveur. Les packs ne peuvent pas encore être payés.</Alert>
+      <p class="explain-detail">Les recharges se paient avec le moyen choisi dans <RouterLink to="/console/paiements" class="text-blue-600 underline">Paiements</RouterLink> : {{ data.provider_label }}.</p>
+      <Alert v-if="!data.provider_ready" tone="warning">{{ data.provider === 'wave_link' ? 'Le lien marchand Wave n\'est pas prêt : ajoutez le lien ou le QR code dans Paiements.' : `${data.provider_label} n'est pas prêt : ses clés ne sont pas sur le serveur.` }} Les packs ne peuvent pas encore être payés.</Alert>
       <section class="card space-y-3 p-4">
-        <label class="flex items-center gap-3 text-[15px] font-bold">
+        <label class="flex items-center gap-3 text-base font-bold">
           <input v-model="form.paid" type="checkbox" class="h-5 w-5" />
           Commandes payantes (live, WhatsApp, boost)
           <span class="text-sm font-normal text-slate-500">(éteint : rien n'est compté)</span>
         </label>
-        <p class="text-sm text-slate-500">Boutique en ligne et commandes saisies à la main : toujours gratuites.</p>
+        <p class="explain-detail">Boutique en ligne et commandes saisies à la main : toujours gratuites.</p>
 
         <h3 class="pt-1 font-bold">Packs (IA incluse)</h3>
         <div v-for="(p, n) in form.packs" :key="p.id ?? `new-${n}`" class="space-y-2 rounded-xl border p-3" :class="[p.advised ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200', p.active ? '' : 'opacity-60']">
@@ -94,7 +96,8 @@ async function save() {
           </div>
         </div>
         <button type="button" class="rounded-xl border-2 border-dashed border-slate-300 px-3 py-2 text-sm font-bold" :disabled="shown >= data.max_packs" @click="addPack">+ Ajouter un pack</button>
-        <p class="text-xs text-slate-500">{{ shown }} pack{{ shown > 1 ? 's' : '' }} affiché{{ shown > 1 ? 's' : '' }} sur {{ data.max_packs }} au plus, du plus petit au plus grand. Un seul peut être conseillé (ou aucun) : il est choisi d'avance chez la boutique. Un pack masqué n'est plus proposé.</p>
+        <p class="explain-detail">{{ shown }} sur {{ data.max_packs }} packs affichés au plus. Un seul conseillé, ou aucun.</p>
+        <ExplainMore>Les packs sont rangés du plus petit au plus grand. Le pack conseillé est choisi d'avance chez la boutique. Un pack masqué n'est plus proposé.</ExplainMore>
 
         <h3 class="pt-1 font-bold">Illimité 30 jours</h3>
         <div class="grid grid-cols-2 gap-2">
@@ -110,7 +113,11 @@ async function save() {
           <label class="text-sm font-semibold">Minimum pour ouvrir un live (commandes)<input v-model.number="form.min_orders" type="number" min="0" class="input mt-1" /></label>
           <label class="text-sm font-semibold">Alerte quand il reste (commandes)<input v-model.number="form.alert_at" type="number" min="0" class="input mt-1" /></label>
         </div>
-        <p class="text-sm text-slate-500">Commandes d'un live retirées à la fin du live (une commande annulée ensuite reste comptée, pas une fausse), commandes WhatsApp chaque soir, boosts à chaque relecture. Un live en cours n'est jamais coupé. Recharge par PayDunya (Orange Money, MTN, Moov, Wave, carte). Offrir des commandes, de l'IA ou 30 jours : sur la fiche de la boutique.</p>
+        <div>
+          <p class="explain">Un live en cours n'est jamais coupé.</p>
+          <p class="explain-detail">Retrait du solde : à la fin du live, chaque soir pour WhatsApp, à chaque relecture pour les boosts.</p>
+          <ExplainMore>Une commande de live annulée ensuite reste comptée (pas une fausse). Recharge par PayDunya : Orange Money, MTN, Moov, Wave, carte. Offrir des commandes, de l'IA ou 30 jours : sur la fiche de la boutique.</ExplainMore>
+        </div>
         <button type="button" class="btn-brand" :disabled="busy" @click="save">{{ saved ? '✓ Enregistré' : 'Enregistrer' }}</button>
       </section>
       <section class="card p-4">

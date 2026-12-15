@@ -15,6 +15,7 @@ use App\Models\Order;
 use App\Models\WhatsappAccount;
 use App\Services\Live\LiveSales;
 use App\Services\Orders\OrderAlerts;
+use App\Services\Orders\OrderListing;
 use App\Services\Reports\DailyAdvice;
 use App\Services\Reports\DailyReport;
 use App\Services\Shipping\OutsideStock;
@@ -46,7 +47,8 @@ class DashboardController extends Controller
                     ->where('status', '!=', OrderStatus::Cancelled->value)->sum('total'),
                 'to_confirm' => Order::where('status', OrderStatus::PendingConfirmation->value)->count(),
                 'callbacks_due' => Order::where('status', OrderStatus::PendingConfirmation->value)->where('callback_at', '<=', now())->count(),
-                'to_ship' => Order::whereIn('status', [OrderStatus::Confirmed->value, OrderStatus::Processing->value])->count(),
+                // À faire livrer : même règle que l'onglet de la liste (confirmées sans course en cours)
+                'to_ship' => OrderListing::toShip(Order::query())->count(),
                 // Files des alertes : sans livreur, pas ramassées, problèmes de livraison sans suite
                 'waiting' => OrderAlerts::counts(),
                 'month_revenue' => (int) (clone $month)->sum('total'),
@@ -165,13 +167,13 @@ class DashboardController extends Controller
 
     /**
      * Ventes du jour par canal (WhatsApp, Facebook, live, boutique en ligne…), le plus fort en premier.
-     * Saisie à la main, import et API sont regroupés dans « Autre ».
+     * Saisie à la main, import, API et courses créées chez l'entreprise de livraison sont regroupés dans « Autre ».
      *
      * @return list<array{source: string, label: string, amount: int, count: int}>
      */
     private function channels(): array
     {
-        $other = [OrderSource::Manual->value, OrderSource::Import->value, OrderSource::Api->value];
+        $other = [OrderSource::Manual->value, OrderSource::Import->value, OrderSource::Api->value, OrderSource::Carrier->value];
 
         // À montant égal, le canal de la première commande du jour d'abord (ordre stable, quelle que soit la base)
         return Order::where('created_at', '>=', now()->startOfDay())->where('status', '!=', OrderStatus::Cancelled->value)

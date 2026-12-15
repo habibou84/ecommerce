@@ -7,6 +7,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\ProductVariant;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\Platform\JibiatLink;
 use App\Services\Stock\StockKeeper;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +37,7 @@ class DeliveryAppImporter
         $parts = parse_url(str_contains($address, '://') ? $address : "https://{$address}") ?: [];
         $host = strtolower((string) ($parts['host'] ?? ''));
 
-        $allowed = collect(config('platform.delivery_app_domains'))
+        $allowed = collect(app(JibiatLink::class)->domains())
             ->contains(fn (string $domain) => $host === $domain || str_ends_with($host, ".{$domain}"));
 
         if (! $allowed) {

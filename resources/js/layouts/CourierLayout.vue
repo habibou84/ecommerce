@@ -1,4 +1,5 @@
 <script setup>
+import InstallPrompt from '../components/InstallPrompt.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import http from '../lib/http'
@@ -85,10 +86,10 @@ const badge = (tab) => (tab.to === '/livreur' ? offline.offers : 0)
 
 <template>
   <div class="mx-auto flex min-h-screen max-w-lg flex-col bg-slate-50" :class="{ 'courier-night': prefs.night }">
-    <header class="sticky top-0 z-20 flex items-center gap-3 bg-emerald-700 px-4 py-3 text-white">
+    <header class="sticky top-0 z-20 flex items-center gap-3 bg-slate-900 px-4 py-3 text-white">
       <div class="min-w-0 flex-1">
-        <!-- Plusieurs boutiques (même de commerçants différents) : son espace livreur les réunit -->
-        <p class="truncate font-semibold">{{ me?.stores?.length > 1 ? 'Mon espace livreur' : auth.store?.name }}</p>
+        <!-- Son espace à lui, qu'il livre pour une boutique ou plusieurs : le nom de la boutique est sur chaque course -->
+        <p class="truncate font-semibold">Mon espace livreur</p>
         <p class="truncate text-xs text-emerald-100">{{ auth.profile?.courier?.name }}<template v-if="me?.stores?.length > 1"> · {{ me.stores.length }} boutiques</template></p>
       </div>
       <button class="rounded-full px-3 py-1.5 text-sm font-medium" :class="available ? 'bg-white text-emerald-800' : 'bg-emerald-900 text-emerald-100'" @click="toggle">
@@ -110,7 +111,7 @@ const badge = (tab) => (tab.to === '/livreur' ? offline.offers : 0)
       </p>
     </div>
 
-    <p v-if="tracking && available" class="px-4 pt-2 text-xs text-slate-500">📍 Votre position est partagée avec l'espace marchand pendant votre tournée.</p>
+    <p v-if="tracking && available" class="explain-detail px-4 pt-2">📍 Votre position est partagée avec l'espace marchand pendant votre tournée.</p>
 
     <main class="flex-1 px-4 pt-4 pb-24">
       <RouterView />
@@ -119,12 +120,14 @@ const badge = (tab) => (tab.to === '/livreur' ? offline.offers : 0)
     <!-- Menu du bas : la sortie du compte est dans « Mon compte », jamais à portée d'un appui par erreur -->
     <nav class="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-lg border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
       <RouterLink v-for="tab in TABS" :key="tab.to" :to="tab.to" class="flex flex-1 flex-col items-center gap-0.5 py-2 text-xs"
-                  :class="tab.active($route.path) ? 'font-semibold text-emerald-700' : 'text-slate-500'">
+                  :class="tab.active($route.path) ? 'font-semibold text-slate-900' : 'text-slate-500'">
         <span class="relative text-xl leading-none">{{ tab.icon }}
-          <span v-if="badge(tab)" class="absolute -top-1.5 -right-3 min-w-5 rounded-full bg-red-600 px-1 text-[11px] font-bold leading-5 text-white">{{ badge(tab) }}</span>
+          <span v-if="badge(tab)" class="absolute -top-1.5 -right-3 min-w-5 rounded-full bg-red-600 px-1 text-pastille font-bold leading-5 text-white">{{ badge(tab) }}</span>
           <span v-else-if="tab.to === '/livreur/caisse' && cashAlert" class="absolute -top-1 -right-1.5 h-3 w-3 rounded-full bg-amber-500 ring-2 ring-white" />
         </span>{{ tab.label }}
       </RouterLink>
     </nav>
+    <!-- Pas encore installée : bouton « Installer » (Android) ou marche à suivre (iPhone) -->
+    <InstallPrompt name="l'application livreur" icon="/livreur-icon.svg" hide="/livreur/__aucun" />
   </div>
 </template>

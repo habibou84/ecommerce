@@ -207,7 +207,7 @@ class BillingTest extends TestCase
     public function test_free_plan_limits(): void
     {
         Subscription::query()->delete();
-        Plan::where('code', 'free')->update(['limits' => json_encode(['orders_per_month' => 2, 'members' => 1, 'carrier_connections' => 0, 'payment_accounts' => 0])]);
+        Plan::where('code', 'free')->update(['limits' => json_encode(['orders_per_month' => 2, 'members' => 1, 'carrier_connections' => null, 'payment_accounts' => 0])]);
         app(Places::class)->provisionDefaultZone($this->store);
         $robe = app(CatalogWriter::class)->save($this->store, null, ['title' => 'Robe', 'variants' => [['price' => 10000, 'on_hand' => 20]]]);
 
@@ -227,7 +227,9 @@ class BillingTest extends TestCase
         ])->assertStatus(422)->assertJsonPath('message', 'La boutique ne peut pas prendre de nouvelle commande en ligne pour le moment. Contactez-la directement (WhatsApp ou téléphone).');
 
         $this->storeApi($this->store, 'POST', 'team/invitations', ['phone' => '0506070809', 'role' => 'cashier'])->assertStatus(422);
-        $this->storeApi($this->store, 'POST', 'carriers/manual', ['name' => 'Moto'])->assertStatus(422);
+        // Les entreprises de livraison ne sont pas comptées par l'offre : même une boutique gratuite en ajoute
+        $this->storeApi($this->store, 'POST', 'carriers/manual', ['name' => 'Moto'])->assertSuccessful();
+        $this->assertNull(Plan::where('code', 'starter')->first()->limit('carrier_connections'));
         $this->storeApi($this->store, 'POST', 'payments/accounts', ['provider' => 'wave', 'credentials' => ['api_key' => 'x', 'webhook_secret' => 'y']])->assertStatus(422);
         $this->storeApi($this->store, 'PUT', 'whatsapp', ['phone_number_id' => '1', 'access_token' => 't', 'app_secret' => 's'])
             ->assertStatus(422)->assertJsonPath('message', 'WhatsApp automatique : fonction comprise à partir de l\'offre Pro. Changez d\'offre dans Réglages › Abonnement.');

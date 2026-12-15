@@ -10,6 +10,7 @@ use App\Models\Shipment;
 use App\Models\Store;
 use App\Notifications\OrderAlertNotice;
 use App\Services\Accounts\TeamNotifier;
+use App\Services\Couriers\WaveAtDoor;
 use App\Services\Shipping\OutsideStock;
 use App\Support\Tenancy;
 use Carbon\CarbonImmutable;
@@ -66,7 +67,7 @@ class OrderAlerts
 
     private const ON_THE_WAY = [ShipmentStatus::InTransit, ShipmentStatus::OutForDelivery];
 
-    private const FINAL = [ShipmentStatus::Delivered, ShipmentStatus::Returned, ShipmentStatus::Cancelled, ShipmentStatus::Rejected, ShipmentStatus::Lost];
+    private const FINAL = [ShipmentStatus::Delivered, ShipmentStatus::Returned, ShipmentStatus::Cancelled, ShipmentStatus::Rejected, ShipmentStatus::Lost, ShipmentStatus::Reassigned];
 
     public function __construct(private readonly TeamNotifier $team, private readonly DeliveryCalendar $calendar) {}
 
@@ -119,10 +120,11 @@ class OrderAlerts
         return $orders->whereHas('shipments', fn (Builder $s) => $s->whereIn('status', self::values(OutsideStock::TO_BRING_BACK)));
     }
 
-    /** Reçu de paiement envoyé sur WhatsApp par la cliente, pas encore validé ni refusé par la boutique */
+    /** Reçu de paiement envoyé sur WhatsApp par la cliente, ou Wave signalé par le livreur : pas encore validé ni refusé */
     public static function proofs(Builder $orders): Builder
     {
-        return $orders->whereNotNull('payment_proof_at')->where('status', '!=', OrderStatus::Cancelled->value);
+        return $orders->where('status', '!=', OrderStatus::Cancelled->value)->where(fn (Builder $q) => $q->whereNotNull('payment_proof_at')
+            ->orWhereHas('payments', fn (Builder $p) => $p->where('status', 'pending')->where('provider', WaveAtDoor::PROVIDER)));
     }
 
     /**

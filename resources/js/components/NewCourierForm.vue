@@ -27,7 +27,7 @@ async function submit() {
 </script>
 
 <template>
-  <form class="space-y-3 rounded-xl border-2 border-emerald-600 bg-emerald-50/50 p-3" @submit.prevent="submit">
+  <form class="space-y-3 rounded-xl border-2 border-slate-200 bg-slate-50 p-3" @submit.prevent="submit">
     <p class="font-semibold">Nouveau livreur</p>
     <div>
       <label for="new-courier-name" class="label">Son nom</label>
@@ -40,7 +40,7 @@ async function submit() {
       <p v-if="errors.phone" class="mt-1 text-sm text-red-600">{{ errors.phone }}</p>
     </div>
     <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
-    <p class="text-xs text-slate-500">Il recevra ses courses et un lien sur WhatsApp : pas de mot de passe à créer.</p>
+    <p class="explain-detail">Il recevra ses courses et un lien sur WhatsApp : pas de mot de passe à créer.</p>
     <div class="grid grid-cols-2 gap-2">
       <button type="button" class="btn-secondary" @click="emit('cancel')">Annuler</button>
       <button class="btn-brand" :disabled="busy || !form.name.trim() || !form.phone">{{ busy ? 'Création…' : 'Créer' }}</button>

@@ -1,4 +1,4 @@
-import { createApp } from 'vue'
+import { createApp, markRaw } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
@@ -12,4 +12,8 @@ listenToNotificationTaps()
 listenToInstallPrompt()
 watchKeyboard()
 
-createApp(App).use(createPinia()).use(router).directive('tab-strip', tabStrip).directive('no-autofill', noAutofill).mount('#app')
+// Les stores atteignent le routeur par « this.router » (changement de boutique)
+const pinia = createPinia()
+pinia.use(({ store }) => { store.router = markRaw(router) })
+
+createApp(App).use(pinia).use(router).directive('tab-strip', tabStrip).directive('no-autofill', noAutofill).mount('#app')

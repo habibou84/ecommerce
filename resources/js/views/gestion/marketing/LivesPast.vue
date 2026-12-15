@@ -54,18 +54,18 @@ async function redo(live) {
 
     <template v-if="stats">
       <div class="grid grid-cols-3 gap-2">
-        <div class="card p-3 text-center"><b class="block text-xl font-black">{{ stats.lives }}</b><span class="text-xs text-slate-500">lives</span></div>
-        <div class="card p-3 text-center"><b class="block text-xl font-black">{{ stats.orders }}</b><span class="text-xs text-slate-500">commandes</span></div>
-        <div class="card p-3 text-center"><b class="block text-xl font-black">{{ short(stats.amount) }}</b><span class="text-xs text-slate-500">vendus</span></div>
+        <div class="card p-3 text-center"><b class="block text-2xl font-black">{{ stats.lives }}</b><span class="text-xs text-slate-500">lives</span></div>
+        <div class="card p-3 text-center"><b class="block text-2xl font-black">{{ stats.orders }}</b><span class="text-xs text-slate-500">commandes</span></div>
+        <div class="card p-3 text-center"><b class="block text-2xl font-black">{{ short(stats.amount) }}</b><span class="text-xs text-slate-500">vendus</span></div>
       </div>
       <div class="grid grid-cols-3 gap-2">
-        <div class="card p-3 text-center"><b class="block text-xl font-black">{{ stats.orders_per_live }}</b><span class="text-xs text-slate-500">commandes / live</span></div>
+        <div class="card p-3 text-center"><b class="block text-2xl font-black">{{ stats.orders_per_live }}</b><span class="text-xs text-slate-500">commandes / live</span></div>
         <div class="card min-w-0 p-3 text-center"><b class="block truncate text-base font-black" :title="stats.best_product?.title">{{ stats.best_product?.title ?? '—' }}</b><span class="text-xs text-slate-500">le plus commandé</span></div>
-        <div class="card p-3 text-center"><b class="block text-xl font-black">{{ stats.best_hour != null ? `${stats.best_hour} h` : '—' }}</b><span class="text-xs text-slate-500">meilleure heure</span></div>
+        <div class="card p-3 text-center"><b class="block text-2xl font-black">{{ stats.best_hour != null ? `${stats.best_hour} h` : '—' }}</b><span class="text-xs text-slate-500">meilleure heure</span></div>
       </div>
     </template>
 
-    <p v-if="lives && !past.length" class="card p-5 text-center text-slate-500">Pas encore de live terminé. <RouterLink to="/gestion/live" class="font-semibold text-emerald-700">Préparer un live ▸</RouterLink></p>
+    <p v-if="lives && !past.length" class="card p-5 text-center text-slate-500">Pas encore de live terminé. <RouterLink to="/gestion/live" class="link-ink">Préparer un live ▸</RouterLink></p>
 
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <div v-for="l in past" :key="l.id" class="card flex min-w-0 items-center gap-3 p-4">
@@ -76,7 +76,7 @@ async function redo(live) {
         </RouterLink>
         <span class="shrink-0 text-right">
           <b class="block">{{ money(l.summary?.amount ?? 0) }}</b>
-          <button type="button" class="text-xs font-semibold text-emerald-700" :disabled="busy" @click="redo(l)">Refaire ce live</button>
+          <button type="button" class="text-xs link-ink" :disabled="busy" @click="redo(l)">Refaire ce live</button>
         </span>
       </div>
     </div>
@@ -90,10 +90,10 @@ async function redo(live) {
       <div class="mt-3"><LiveTraining :url="pageUrl" @prepare="router.push('/gestion/live')" /></div>
     </details>
 
-    <RouterLink to="/gestion/solde" class="card flex items-center gap-3 p-4 text-sm">
+    <RouterLink to="/gestion/mon-offre?onglet=solde" class="card flex items-center gap-3 p-4 text-sm">
       <span class="text-2xl" aria-hidden="true">💳</span>
       <span class="min-w-0 flex-1"><b class="block">Mon solde</b><span class="text-slate-600">Commandes retirées par live, recharges et actions IA.</span></span>
-      <span class="font-bold text-emerald-700">Voir ▸</span>
+      <span class="font-bold text-slate-900">Voir ▸</span>
     </RouterLink>
 
     <MaterielTip category="live" text="Pour des lives nets et bien éclairés :" />

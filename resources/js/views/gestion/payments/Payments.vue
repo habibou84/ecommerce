@@ -21,6 +21,7 @@ async function load() {
   try {
     data.value = (await http.get('/payments/settings')).data.data
     Object.assign(settings, { online_payment: data.value.online_payment, deposit_percent: data.value.deposit_percent ?? 30 })
+    wave.value = data.value.wave_link ?? ''
     routes.value = Object.fromEntries(Object.keys(data.value.methods).map((m) => [m, [...(data.value.routes[m] ?? [])]]))
     const [s, r] = await Promise.all([http.get('/payments/simulator'), http.get('/payments/report')])
     sim.value = s.data.data
@@ -34,6 +35,19 @@ onMounted(load)
 const provider = computed(() => data.value?.providers.find((p) => p.code === editing.value?.provider))
 const accountName = (id) => data.value?.accounts.find((a) => a.id === id)?.name
 const accountsFor = (method) => data.value?.accounts.filter((a) => a.methods.includes(method) && a.status === 'active') ?? []
+
+// Lien Wave de la boutique : le livreur en montre le QR code au client
+const wave = ref('')
+async function saveWave() {
+  error.value = ''
+  try {
+    data.value = (await http.put('/payments/wave-link', { wave_link: wave.value.trim() || null })).data.data
+    wave.value = data.value.wave_link ?? ''
+    saved.value = 'wave'
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
 
 async function saveSettings() {
   error.value = ''
@@ -109,9 +123,10 @@ const copy = (text) => navigator.clipboard?.writeText(text)
 
 <template>
   <div v-if="data" class="space-y-5">
-    <p class="text-sm text-slate-600">
-      Vos clients paient sur <strong>vos</strong> comptes Wave, CinetPay ou PayDunya : l'argent vous arrive directement. Le paiement à la livraison reste toujours possible.
-    </p>
+    <div>
+      <p class="explain">Vos clients paient en ligne, l'argent arrive sur vos comptes.</p>
+      <p class="explain-detail">Wave, CinetPay ou PayDunya. Le paiement à la livraison reste possible.</p>
+    </div>
     <Alert v-if="error">{{ error }}</Alert>
 
     <section class="card space-y-3 p-4">
@@ -120,10 +135,10 @@ const copy = (text) => navigator.clipboard?.writeText(text)
         <label v-for="[value, label, help] in [['off', 'Désactivé', 'Paiement à la livraison uniquement'], ['optional', 'Au choix du client', 'À la livraison ou en ligne'], ['deposit', 'Acompte exigé', 'Une partie en ligne, le reste à la livraison'], ['required', 'Paiement en ligne exigé', 'Tout en ligne à la commande']]" :key="value"
                class="flex cursor-pointer gap-2 rounded-lg border p-3 text-sm" :class="settings.online_payment === value ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'">
           <input v-model="settings.online_payment" type="radio" :value="value" class="mt-0.5 accent-emerald-700" />
-          <span><span class="block font-medium">{{ label }}</span><span class="text-slate-500">{{ help }}</span></span>
+          <span><span class="block text-base font-semibold text-slate-900">{{ label }}</span><span class="explain-detail">{{ help }}</span></span>
         </label>
       </div>
-      <p class="text-sm text-slate-600">Acompte selon l'article ou le montant de la commande (aussi en live et sur WhatsApp) : <RouterLink to="/gestion/acompte" class="font-medium text-emerald-700 underline">Acompte</RouterLink>.</p>
+      <p class="explain-detail">Acompte selon l'article ou le montant de la commande : <RouterLink to="/gestion/acompte" class="link-ink">Acompte</RouterLink>.</p>
       <Field v-if="settings.online_payment === 'deposit'" id="deposit" label="Acompte (% du total)">
         <input id="deposit" v-model.number="settings.deposit_percent" type="number" min="5" max="90" class="input w-32" />
       </Field>
@@ -134,15 +149,34 @@ const copy = (text) => navigator.clipboard?.writeText(text)
       </div>
     </section>
 
+    <section class="card space-y-3 p-4">
+      <h3 class="font-semibold">🌊 Wave à la livraison</h3>
+      <div>
+        <p class="explain">Votre livreur montre votre QR code Wave, le client paie sur votre compte.</p>
+        <p class="explain-detail">Vous vérifiez dans votre Wave puis vous validez : le livreur remet alors le colis.</p>
+      </div>
+      <div class="flex gap-2">
+        <input v-model="wave" type="url" inputmode="url" placeholder="Collez votre lien de paiement Wave" class="input min-w-0 flex-1" aria-label="Lien de paiement Wave" />
+        <button class="btn-brand shrink-0" :disabled="wave.trim() === (data.wave_link ?? '')" @click="saveWave">Enregistrer</button>
+      </div>
+      <p class="explain-detail">Sur l'accueil de Wave : <b>Envoi de lien</b> › <b>Partager</b> sans taper de somme › <b>Copier</b>, puis collez ici.</p>
+      <span v-if="saved === 'wave'" class="text-sm text-emerald-700">Enregistré ✓</span>
+      <div v-if="data.wave_qr" class="flex items-center gap-3 rounded-lg bg-sky-50 p-3 text-sm">
+        <img :src="data.wave_qr" alt="QR code de votre lien Wave" class="h-24 w-24 bg-white p-1" />
+        <p>Voici le QR code que verra le client, avec le montant de la commande déjà rempli. Scannez-le pour vérifier qu'il ouvre bien votre Wave.</p>
+      </div>
+      <p v-else class="text-sm text-amber-800">Sans lien Wave, le livreur n'encaisse qu'en espèces (ou par votre prestataire de paiement en ligne).</p>
+    </section>
+
     <section class="card p-4">
       <div class="mb-3 flex items-center">
         <h3 class="font-semibold">Comptes de paiement</h3>
         <button class="btn-secondary ml-auto px-3 py-1.5" @click="openAccount(null)">+ Compte</button>
       </div>
-      <p v-if="!data.accounts.length" class="text-sm text-slate-500">Aucun compte. Wave est le moins cher ; CinetPay et PayDunya ajoutent Orange, MTN, Moov et cartes.</p>
+      <p v-if="!data.accounts.length" class="explain-detail"><b class="explain block">Aucun compte de paiement.</b>Wave est le moins cher ; CinetPay et PayDunya ajoutent Orange, MTN, Moov et cartes.</p>
       <ul class="divide-y divide-slate-100 text-sm">
         <li v-for="a in data.accounts" :key="a.id">
-          <button class="flex w-full flex-wrap items-center gap-2 py-2 text-left hover:text-emerald-700" @click="openAccount(a)">
+          <button class="flex w-full flex-wrap items-center gap-2 py-2 text-left hover:text-slate-900" @click="openAccount(a)">
             <span class="font-medium">{{ a.name }}</span>
             <span v-if="a.mode === 'test'" class="rounded bg-amber-100 px-1.5 text-xs text-amber-900">test</span>
             <span v-if="a.status !== 'active'" class="rounded bg-slate-100 px-1.5 text-xs">désactivé</span>
@@ -156,7 +190,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
 
     <section v-if="data.accounts.length" class="card space-y-3 p-4 text-sm">
       <h3 class="font-semibold">Quel prestataire pour quel moyen de paiement ?</h3>
-      <p class="text-slate-500">Si le premier ne répond pas, le paiement passe au suivant.</p>
+      <p class="explain-detail">Si le premier ne répond pas, le paiement passe au suivant.</p>
       <div v-for="(label, method) in data.methods" :key="method" class="flex flex-wrap items-center gap-2">
         <span class="w-32 font-medium">{{ label }}</span>
         <select v-for="(id, index) in [...routes[method], null].slice(0, accountsFor(method).length)" :key="index" :value="id ?? ''" class="input w-auto py-1.5"

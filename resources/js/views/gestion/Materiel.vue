@@ -100,8 +100,8 @@ const TONE = { pending: 'bg-amber-100 text-amber-900', confirmed: 'bg-sky-100 te
 <template>
   <div v-if="data" class="space-y-5" :class="count ? 'pb-20' : ''">
     <div>
-      <h2 class="text-xl font-extrabold">Matériel</h2>
-      <p class="text-sm text-slate-600">Imprimantes d'étiquettes, accessoires pour vos lives, matériel de caisse… choisis pour marcher avec Jibiat Marchand.</p>
+      <h2 class="text-2xl font-extrabold">Matériel</h2>
+      <p class="explain-detail">Imprimantes d'étiquettes, matériel de live et de caisse… prévus pour Jibiat Marchand.</p>
     </div>
     <Alert v-if="error">{{ error }}</Alert>
     <Alert v-if="notice" tone="success">{{ notice }}</Alert>
@@ -109,14 +109,14 @@ const TONE = { pending: 'bg-amber-100 text-amber-900', confirmed: 'bg-sky-100 te
     <p v-if="!data.open" class="card px-4 py-8 text-center text-sm text-slate-500">Le matériel n'est pas proposé pour le moment. Revenez bientôt !</p>
     <template v-else>
       <div v-if="usedCategories.length > 1" class="flex gap-2 overflow-x-auto pb-1 text-sm">
-        <button type="button" class="shrink-0 rounded-full px-3 py-1.5 font-semibold" :class="!category ? 'bg-emerald-700 text-white' : 'bg-white ring-1 ring-slate-200'" @click="category = ''">Tout</button>
-        <button v-for="[key, label] in usedCategories" :key="key" type="button" class="shrink-0 rounded-full px-3 py-1.5 font-semibold" :class="category === key ? 'bg-emerald-700 text-white' : 'bg-white ring-1 ring-slate-200'" @click="category = key">{{ EMOJI[key] }} {{ label }}</button>
+        <button type="button" class="shrink-0 rounded-full px-3 py-1.5 font-semibold" :class="!category ? 'chip-on' : 'bg-white ring-1 ring-slate-200'" @click="category = ''">Tout</button>
+        <button v-for="[key, label] in usedCategories" :key="key" type="button" class="shrink-0 rounded-full px-3 py-1.5 font-semibold" :class="category === key ? 'chip-on' : 'bg-white ring-1 ring-slate-200'" @click="category = key">{{ EMOJI[key] }} {{ label }}</button>
       </div>
 
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <article v-for="p in products" :key="p.id" class="card flex flex-col overflow-hidden">
           <img v-if="p.image" :src="p.image" :alt="p.name" class="aspect-[4/3] w-full bg-slate-50 object-cover" loading="lazy" />
-          <div v-else class="grid aspect-[4/3] w-full place-items-center bg-emerald-50 text-6xl">{{ EMOJI[p.category] ?? '📦' }}</div>
+          <div v-else class="grid aspect-[4/3] w-full place-items-center bg-slate-100 text-6xl">{{ EMOJI[p.category] ?? '📦' }}</div>
           <div class="flex flex-1 flex-col gap-1 p-4">
             <p class="text-xs font-semibold text-slate-500">{{ p.category_label }}</p>
             <h3 class="font-bold leading-tight">{{ p.name }}</h3>
@@ -126,9 +126,9 @@ const TONE = { pending: 'bg-amber-100 text-amber-900', confirmed: 'bg-sky-100 te
               <span v-if="!p.available" class="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-500">Épuisé</span>
               <button v-else-if="!cart[p.id]" type="button" class="btn-brand px-4" @click="add(p, 1)">Ajouter</button>
               <span v-else class="flex items-center gap-2">
-                <button type="button" class="grid h-9 w-9 place-items-center rounded-full ring-1 ring-slate-300" aria-label="Moins" @click="add(p, -1)">−</button>
+                <button type="button" class="grid h-9 w-9 place-items-center rounded-full ring-1 ring-field" aria-label="Moins" @click="add(p, -1)">−</button>
                 <b class="w-6 text-center">{{ cart[p.id] }}</b>
-                <button type="button" class="grid h-9 w-9 place-items-center rounded-full ring-1 ring-slate-300" aria-label="Plus" :disabled="p.stock !== null && cart[p.id] >= p.stock" @click="add(p, 1)">+</button>
+                <button type="button" class="grid h-9 w-9 place-items-center rounded-full ring-1 ring-field" aria-label="Plus" :disabled="p.stock !== null && cart[p.id] >= p.stock" @click="add(p, 1)">+</button>
               </span>
             </div>
           </div>
@@ -137,7 +137,7 @@ const TONE = { pending: 'bg-amber-100 text-amber-900', confirmed: 'bg-sky-100 te
     </template>
 
     <section v-if="data.orders.length" class="space-y-2">
-      <h3 class="text-[17px] font-extrabold">Mes commandes de matériel</h3>
+      <h3 class="text-lg font-extrabold">Mes commandes de matériel</h3>
       <article v-for="o in data.orders" :key="o.id" class="card space-y-2 p-4 text-sm">
         <div class="flex flex-wrap items-center gap-2">
           <b>{{ o.number }}</b>

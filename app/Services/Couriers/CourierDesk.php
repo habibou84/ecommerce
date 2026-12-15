@@ -23,15 +23,15 @@ use Throwable;
  */
 class CourierDesk
 {
-    public const MOBILE_METHODS = ['wave', 'orange_money', 'mtn_momo', 'moov_money'];
-
-    /** Étapes possibles depuis chaque statut */
+    /**
+     * Étapes possibles depuis chaque statut. Après un échec sans nouvelle date, le marchand décide (relivrer ou
+     * retour) : le livreur n'a rien à faire. Le retour est demandé par le marchand, puis le colis est reçu à la boutique.
+     */
     private const NEXT = [
         'awaiting_pickup' => ['in_transit'],
         'in_transit' => ['out_for_delivery', 'delivered', 'failed'],
         'out_for_delivery' => ['delivered', 'failed'],
-        'failed' => ['out_for_delivery', 'returning'],
-        'rescheduled' => ['out_for_delivery', 'returning'],
+        'rescheduled' => ['out_for_delivery', 'delivered', 'failed'],
     ];
 
     public function __construct(private readonly ShipmentDesk $shipments) {}
@@ -39,9 +39,9 @@ class CourierDesk
     /**
      * @return list<string>
      */
-    public static function nextSteps(Shipment $shipment): array
+    public static function nextSteps(Shipment $shipment, ?Carbon $day = null): array
     {
-        return self::NEXT[$shipment->status->value] ?? [];
+        return CourierDays::allowedSteps($shipment, self::NEXT[$shipment->status->value] ?? [], $day);
     }
 
     /**
@@ -50,9 +50,14 @@ class CourierDesk
     public function update(Shipment $shipment, Courier $courier, string $step, array $data, ?UploadedFile $photo = null): Shipment
     {
         if ($shipment->courier_id !== $courier->id || ! $shipment->isOwnCourier()) {
-            throw new BusinessRuleException('Cette mission ne vous est pas confiée.');
+            throw new BusinessRuleException('Cette course ne vous est pas confiée.');
         }
-        if (! in_array($step, self::nextSteps($shipment), true)) {
+        // Jour de l'étape (faite sans réseau, elle garde son jour) : date passée ou course d'un autre jour refusées
+        $day = isset($data['occurred_at']) ? Carbon::parse($data['occurred_at']) : today();
+        if (in_array($step, self::NEXT[$shipment->status->value] ?? [], true) && ! in_array($step, self::nextSteps($shipment, $day), true)) {
+            throw new BusinessRuleException(CourierDays::refusal($shipment, $day) ?? 'Étape impossible pour cette livraison.', 'status');
+        }
+        if (! in_array($step, self::nextSteps($shipment, $day), true)) {
             throw new BusinessRuleException('Étape impossible pour cette livraison.', 'status');
         }
 
@@ -76,6 +81,10 @@ class CourierDesk
                 'company' => (string) $data['expedition_company'], 'fee' => (int) $data['expedition_fee'],
                 'ticket' => $data['expedition_ticket'] ?? null, 'advanced' => (bool) ($data['expedition_advanced'] ?? false),
             ], $photoPath, $courier->user, $courier);
+        }
+        // Reportée avec le client : la commande prend la nouvelle date (la boutique ne la voit pas « en retard »)
+        if ($step === 'failed' && ! empty($data['rescheduled_to'])) {
+            $shipment->order->forceFill(['scheduled_date' => $data['rescheduled_to']])->save();
         }
         // Colis récupéré : la mission est acceptée de fait
         if ($step === 'in_transit') {
@@ -104,9 +113,13 @@ class CourierDesk
             throw new BusinessRuleException('Code de livraison incorrect : demandez-le au client (il est sur sa page de suivi).', 'code');
         }
 
-        $method = $data['payment_method'] ?? 'cash';
-        if ($method !== 'cash' && ! in_array($method, self::MOBILE_METHODS, true)) {
-            throw new BusinessRuleException('Mode de paiement inconnu.', 'payment_method');
+        // Le livreur n'encaisse que des espèces : un paiement mobile passe par le QR code (Wave de la boutique, validé
+        // par le marchand, ou prestataire de paiement) et solde la commande avant la remise du colis
+        if (($data['payment_method'] ?? 'cash') !== 'cash') {
+            throw new BusinessRuleException('Paiement mobile : faites scanner le QR code au client, il n\'est plus déclaré à la main.', 'payment_method');
+        }
+        if (app(WaveAtDoor::class)->pending($shipment->order) !== null) {
+            throw new BusinessRuleException('Le paiement Wave attend la validation de la boutique. Le client paie finalement en espèces ? Annulez d\'abord la demande Wave.', 'payment_method');
         }
         $collected = (int) ($data['collected_amount'] ?? $shipment->cod_amount);
         if ($collected < 0 || $collected > $shipment->cod_amount) {
@@ -118,7 +131,7 @@ class CourierDesk
             status: ShipmentStatus::Delivered,
             rawStatus: 'delivered',
             collected: $collected,
-            paymentMethod: PaymentMethod::from($method)->value,
+            paymentMethod: PaymentMethod::Cash->value,
             proofPhotoPath: $photoPath,
             occurredAt: $data['occurred_at'] ?? null,
         );
@@ -145,6 +158,8 @@ class CourierDesk
             attempts: $shipment->attempts_count + 1,
             proofPhotoPath: $photoPath,
             rescheduledTo: $date,
+            // Sans nouvelle date convenue avec le client : le marchand décide (relivrer ou faire revenir le colis)
+            needsDecision: $date === null,
             occurredAt: $data['occurred_at'] ?? null,
         );
     }

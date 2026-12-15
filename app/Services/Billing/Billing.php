@@ -18,6 +18,7 @@ use App\Services\Accounts\TeamNotifier;
 use App\Services\Partners\PartnerReferrals;
 use App\Services\Payments\Gateways\GatewayResult;
 use App\Services\Payments\PaymentDesk;
+use App\Services\Platform\Features;
 use App\Support\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -107,6 +108,8 @@ class Billing
             'usage' => $this->limits->usage($store),
             'features' => collect(PlanLimits::FEATURES)->map(fn ($label, $key) => ['label' => $label, 'enabled' => $plan->hasFeature($key), 'soon' => in_array($key, PlanLimits::COMING_SOON, true)])->all(),
             'coming_soon' => PlanLimits::COMING_SOON,
+            // Fonctions offertes à cette boutique depuis la console, en plus de son offre
+            'offered' => app(Features::class)->offeredTo($store),
             'plans' => Plan::where('is_public', true)->orderBy('sort')->get()->map(fn (Plan $p) => [
                 'code' => $p->code, 'name' => $p->name, 'monthly_price' => $p->monthly_price, 'weekly_price' => $p->weekly_price, 'yearly_price' => $p->yearly_price,
                 'limits' => $p->limits, 'features' => array_keys(array_filter($p->features ?? [])),
@@ -153,17 +156,19 @@ class Billing
     }
 
     /**
-     * Recharge de l'assistant : des actions en plus, utilisées après celles de l'offre et sans date de fin.
-     */
-    /**
-     * Recharge du solde (commandes et IA) : facture et page de paiement du prestataire choisi dans la console
-     * (PayDunya), quel que soit celui des abonnements. Retour sur la page « Mon solde ».
+     * Recharge du solde (commandes et IA) : même moyen de paiement que les abonnements (console › Paiements). Lien
+     * marchand Wave : facture en attente, validée par le validateur ou le téléphone des paiements ; sinon page de
+     * paiement du prestataire, retour sur la page « Mon solde ».
      *
      * @param  array<string, mixed>  $data
      */
-    public function payCredits(Store $store, User $user, string $provider, array $data, string $description): SubscriptionInvoice
+    public function payCredits(Store $store, User $user, array $data, string $description, ?string $payerPhone = null): SubscriptionInvoice
     {
-        if (! ($this->settings->available()[$provider] ?? false) || $provider === 'wave_link') {
+        $provider = $this->settings->provider();
+        if ($provider === 'wave_link') {
+            return $this->payByLink($store, $user, $data, $description, $payerPhone);
+        }
+        if (! ($this->settings->available()[$provider] ?? false)) {
             throw new BusinessRuleException('La recharge est indisponible pour le moment. Réessayez dans quelques minutes.', 'payment');
         }
         $invoice = $this->newInvoice($data + [
@@ -301,14 +306,17 @@ class Billing
 
     /**
      * Décision du validateur sur un paiement par lien Wave : reçu (l'offre ou la recharge s'active) ou non reçu.
+     * $how : comment il a été validé (notification de Wave Business, réponse sur le téléphone des paiements).
+     *
+     * @param  array<string, mixed>  $how
      */
-    public function decide(SubscriptionInvoice $invoice, bool $received): SubscriptionInvoice
+    public function decide(SubscriptionInvoice $invoice, bool $received, array $how = []): SubscriptionInvoice
     {
         if ($invoice->status !== 'pending' || $invoice->provider !== 'wave_link') {
             return $invoice;
         }
         if ($received) {
-            return $this->activate($invoice, 'paid', 'wave', ($invoice->raw ?? []) + ['validated_at' => now()->toIso8601String()]);
+            return $this->activate($invoice, 'paid', 'wave', ($invoice->raw ?? []) + ['validated_at' => now()->toIso8601String()] + $how);
         }
 
         $invoice->update(['status' => 'failed']);
@@ -696,7 +704,7 @@ class Billing
         return match ($cycle) {
             'yearly' => 'annuel',
             'weekly' => 'à la semaine',
-            'pack' => 'recharge',
+            'pack', 'once' => 'recharge',
             'day' => '24 h',
             default => 'mensuel',
         };

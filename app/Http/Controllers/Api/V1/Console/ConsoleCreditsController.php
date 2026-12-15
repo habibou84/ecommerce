@@ -34,14 +34,18 @@ class ConsoleCreditsController extends Controller
         $used = (int) LiveSession::withoutGlobalScopes()->where('billing', 'credits')->where('channel', 'live')->where('billed_at', '>=', $since)->sum('billed_amount')
             + (int) LiveSessionBill::withoutGlobalScopes()->where('day', '>=', $since->toDateString())->sum('amount')
             + (int) Boost::withoutGlobalScopes()->where('updated_at', '>=', $since)->sum('credits_used');
-        $s = $this->credits->settings();
+        // Le prestataire des recharges est celui de console › Paiements (l'ancien réglage n'est plus montré)
+        $s = collect($this->credits->settings())->except('provider')->all();
 
         return response()->json(['data' => $s + [
             // Tous les packs (masqués compris) : id, commandes, prix, IA, conseillé, affiché
             'packs' => $this->credits->packList(),
             'max_packs' => Credits::MAX_PACKS,
-            // PayDunya prêt (clés sur le serveur) : sinon les recharges ne peuvent pas être payées
-            'provider_ready' => (bool) (app(BillingSettings::class)->available()[$s['provider']] ?? false),
+            // Moyen de console › Paiements, aussi pour les recharges : prêt (lien ou QR code Wave, clés du prestataire)
+            'provider' => app(BillingSettings::class)->provider(),
+            'provider_label' => BillingSettings::PROVIDERS[app(BillingSettings::class)->provider()],
+            'provider_ready' => app(BillingSettings::class)->manual() ? app(BillingSettings::class)->ready()
+                : (bool) (app(BillingSettings::class)->available()[app(BillingSettings::class)->provider()] ?? false),
             'month' => [
                 'packs' => ['count' => (int) ($paid['credits_pack']->n ?? 0), 'total' => (int) ($paid['credits_pack']->total ?? 0)],
                 'unlimited' => ['count' => (int) ($paid['credits_month']->n ?? 0), 'total' => (int) ($paid['credits_month']->total ?? 0)],
