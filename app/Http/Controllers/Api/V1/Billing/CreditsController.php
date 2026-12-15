@@ -26,7 +26,7 @@ class CreditsController extends Controller
     {
         $data = $request->validate([
             'kind' => ['required', Rule::in(['pack', 'month'])],
-            'pack' => ['required_if:kind,pack', 'nullable', 'integer', 'between:1,3'],
+            'pack' => ['required_if:kind,pack', 'nullable', 'integer', 'min:1'],
         ], [], ['kind' => 'choix', 'pack' => 'pack']);
         $invoice = $this->credits->checkout($this->currentStore(), $data['kind'], $request->user(), isset($data['pack']) ? (int) $data['pack'] : null);
 

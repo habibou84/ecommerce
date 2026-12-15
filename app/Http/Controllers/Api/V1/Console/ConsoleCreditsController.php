@@ -17,7 +17,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Console › Tarifs : commandes payantes oui/non (live, WhatsApp, boost), les 3 packs (commandes, prix, IA incluse),
+ * Console › Tarifs : commandes payantes oui/non (live, WhatsApp, boost), les packs (commandes, prix, IA incluse ;
+ * ajoutés, masqués, retirés, l'un d'eux conseillé),
  * l'illimité 30 jours, ce qui est offert au départ, le poids d'une commande de boost, le minimum pour ouvrir un live
  * et le seuil d'alerte ; ventes du mois ; recharge offerte à une boutique.
  */
@@ -36,7 +37,9 @@ class ConsoleCreditsController extends Controller
         $s = $this->credits->settings();
 
         return response()->json(['data' => $s + [
-            'packs' => $this->credits->packs(),
+            // Tous les packs (masqués compris) : id, commandes, prix, IA, conseillé, affiché
+            'packs' => $this->credits->packList(),
+            'max_packs' => Credits::MAX_PACKS,
             // PayDunya prêt (clés sur le serveur) : sinon les recharges ne peuvent pas être payées
             'provider_ready' => (bool) (app(BillingSettings::class)->available()[$s['provider']] ?? false),
             'month' => [
@@ -54,16 +57,20 @@ class ConsoleCreditsController extends Controller
         $rules = ['paid' => ['sometimes', 'boolean'], 'month_price' => ['sometimes', 'integer', 'min:100', 'max:10000000'], 'month_ai' => $count,
             'welcome_orders' => $count, 'welcome_ai' => $count, 'boost_weight' => ['sometimes', 'integer', 'min:1', 'max:20'],
             'min_orders' => $count, 'alert_at' => $count];
-        foreach ([1, 2, 3] as $i) {
-            $rules += ["pack{$i}_orders" => ['sometimes', 'integer', 'min:1', 'max:100000'], "pack{$i}_price" => $money, "pack{$i}_ai" => $count];
-        }
-        $data = $request->validate($rules, [], ['month_price' => 'prix de l\'illimité', 'boost_weight' => 'commande de boost', 'min_orders' => 'minimum pour ouvrir un live']);
-        $next = [...$this->credits->settings(), ...$data];
-        if (! ($next['pack1_orders'] < $next['pack2_orders'] && $next['pack2_orders'] < $next['pack3_orders'])) {
-            throw ValidationException::withMessages(['pack2_orders' => 'Les packs vont du plus petit au plus grand.']);
-        }
-        $before = $this->credits->settings();
-        $after = $this->credits->update($data);
+        $rules += [
+            'packs' => ['sometimes', 'array', 'min:1', 'max:20'],
+            'packs.*.id' => ['nullable', 'integer', 'min:1'],
+            'packs.*.orders' => ['required', 'integer', 'min:1', 'max:100000'],
+            'packs.*.price' => ['required', 'integer', 'min:100', 'max:10000000'],
+            'packs.*.ai' => ['required', 'integer', 'min:0', 'max:100000'],
+            'packs.*.advised' => ['sometimes', 'boolean'],
+            'packs.*.active' => ['sometimes', 'boolean'],
+        ];
+        $data = $request->validate($rules, [], ['month_price' => 'prix de l\'illimité', 'boost_weight' => 'commande de boost', 'min_orders' => 'minimum pour ouvrir un live',
+            'packs.*.orders' => 'commandes du pack', 'packs.*.price' => 'prix du pack', 'packs.*.ai' => 'actions IA du pack']);
+        $before = $this->credits->settings() + ['packs' => $this->credits->packList()];
+        $this->credits->update($data);
+        $after = $this->credits->settings() + ['packs' => $this->credits->packList()];
         AdminAction::create(['admin_id' => $request->user()->id, 'action' => 'tarifs_updated', 'data' => ['before' => $before, 'after' => $after], 'ip' => $request->ip()]);
 
         return $this->show();
