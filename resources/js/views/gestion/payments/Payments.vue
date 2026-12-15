@@ -153,7 +153,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
       <h3 class="font-semibold">🌊 Wave à la livraison</h3>
       <div>
         <p class="explain">Votre livreur montre votre QR code Wave, le client paie sur votre compte.</p>
-        <p class="explain-detail">Vous recevez une alerte, vous vérifiez dans votre Wave et vous validez : le livreur remet alors le colis. Aucun abonnement à un prestataire n'est nécessaire.</p>
+        <p class="explain-detail">Vous vérifiez dans votre Wave puis vous validez : le livreur remet alors le colis.</p>
       </div>
       <div class="flex gap-2">
         <input v-model="wave" type="url" inputmode="url" placeholder="Collez votre lien de paiement Wave" class="input min-w-0 flex-1" aria-label="Lien de paiement Wave" />
