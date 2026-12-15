@@ -47,6 +47,7 @@ class Credits
         'boost_weight' => 1,
         'min_orders' => 10,
         'alert_at' => 10,
+        // Ancien réglage (PayDunya seul) : les recharges suivent désormais le moyen de console › Paiements
         'provider' => 'paydunya',
     ];
 
@@ -407,6 +408,9 @@ class Credits
             'month' => ['price' => $s['month_price'], 'ai' => $s['month_ai']],
             'min_orders' => $s['min_orders'],
             'boost_weight' => $s['boost_weight'],
+            // Moyen de console › Paiements : lien marchand Wave (numéro qui paie, QR code, « J'ai payé ») ou prestataire
+            'manual_payment' => app(BillingSettings::class)->manual(),
+            'wave_qr_url' => app(BillingSettings::class)->manual() ? app(BillingSettings::class)->qrUrl() : null,
             // Le prochain live peut-il s'ouvrir : rien n'est compté, illimité, oui, ou recharge demandée
             'next' => ! $s['paid'] ? 'free_mode' : ($covered !== null ? 'covered' : ($orders >= $s['min_orders'] ? 'ok' : 'pay')),
             'usage' => [
@@ -420,6 +424,10 @@ class Credits
                 ->latest('id')->limit(30)->get()->map(fn (SubscriptionInvoice $i) => [
                     'number' => $i->number, 'kind' => $i->kind, 'label' => self::label($i), 'amount' => $i->amount,
                     'status' => $i->status, 'paid_at' => $i->paid_at?->toIso8601String(), 'created_at' => $i->created_at->toIso8601String(),
+                    // Lien marchand Wave en attente : le panneau Wave peut être rouvert, « J'ai payé » signalé ou non
+                    'manual' => $i->provider === 'wave_link',
+                    'checkout_url' => $i->status === 'pending' && $i->provider === 'wave_link' ? $i->checkout_url : null,
+                    'claimed_at' => $i->provider === 'wave_link' ? ($i->raw['claimed_at'] ?? null) : null,
                 ])->all(),
         ];
     }
@@ -436,9 +444,10 @@ class Credits
     }
 
     /**
-     * Facture et page de paiement PayDunya : un pack (1, 2 ou 3) ou l'illimité 30 jours.
+     * Facture d'un pack (1, 2 ou 3) ou de l'illimité 30 jours, payée par le moyen choisi dans console › Paiements
+     * (lien marchand Wave : $payerPhone, le numéro Wave qui paie).
      */
-    public function checkout(Store $store, string $kind, User $user, ?int $pack = null): SubscriptionInvoice
+    public function checkout(Store $store, string $kind, User $user, ?int $pack = null, ?string $payerPhone = null): SubscriptionInvoice
     {
         $s = $this->settings();
         if ($kind === 'month') {
@@ -452,7 +461,7 @@ class Credits
         }
         $invoice = new SubscriptionInvoice($data);
 
-        return app(Billing::class)->payCredits($store, $user, $s['provider'], $data, self::label($invoice).' · '.$store->name);
+        return app(Billing::class)->payCredits($store, $user, $data, self::label($invoice).' · '.$store->name, $payerPhone);
     }
 
     /**
