@@ -5,6 +5,8 @@ import { useRoute, useRouter } from 'vue-router'
 import Alert from '../../components/Alert.vue'
 import Modal from '../../components/Modal.vue'
 import WavePay from '../../components/WavePay.vue'
+import PaymentWaiting from '../../components/PaymentWaiting.vue'
+import { usePaymentWatch } from '../../lib/paymentWatch'
 import http, { download, errorMessage } from '../../lib/http'
 import { formatDate, formatDateTime, money } from '../../lib/format'
 import { useAuthStore } from '../../stores/auth'
@@ -32,6 +34,29 @@ const limitLine = (p, key) => (p.limits[key] === null || p.limits[key] === undef
 async function load() {
   data.value = (await http.get('/billing')).data.data
   choice.method = Object.keys(data.value.methods)[0] ?? 'wave'
+  // Paiement Wave déjà signalé payé (retour sur la page) : l'attente reprend
+  const claimed = data.value.invoices.find((i) => i.status === 'pending' && i.manual && i.claimed_at)
+  if (claimed && !checking.value) follow(claimed)
+}
+
+// Paiement Wave signalé payé : l'écran relit la facture jusqu'à la décision, puis affiche le résultat
+const checking = ref(null)
+let lastRead = null
+const payment = usePaymentWatch(async (number) => {
+  lastRead = (await http.post(`/billing/invoices/${number}/check`)).data.data
+  return lastRead.status
+}, async (status) => {
+  const read = lastRead
+  checking.value = null
+  notice.value = status === 'paid'
+    ? { tone: 'success', text: `✓ Paiement reçu : offre ${read.plan} active${read.period_end ? ` jusqu'au ${formatDate(read.period_end)}` : ''}. Merci !` }
+    : { tone: 'error', text: `Paiement Wave non reçu pour la facture ${read.number}. Si vous avez bien payé, écrivez-nous sur WhatsApp avec la référence de la transaction Wave.` }
+  await load().catch(() => {})
+})
+
+function follow(invoice) {
+  checking.value = { number: invoice.number, amount: invoice.amount, label: `${invoice.plan} (${invoice.cycle_label})`, since: invoice.claimed_at }
+  payment.start(invoice.number, invoice.claimed_at)
 }
 
 onMounted(async () => {
@@ -108,8 +133,10 @@ async function claimPaid() {
   error.value = ''
   try {
     const { data: res } = await http.post(`/billing/invoices/${wave.value.invoice.number}/paid`)
-    notice.value = { tone: 'info', text: `Merci ! Nous vérifions votre paiement de ${money(res.data.amount)}. Dès qu'il est confirmé, votre offre est activée et vous êtes prévenu.` }
+    notice.value = null
     wave.value = null
+    follow(res.data)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
     await load()
   } catch (e) {
     error.value = errorMessage(e)
@@ -162,6 +189,7 @@ async function cancel(value) {
   <div v-if="data" class="space-y-5">
     <Alert v-if="notice" :tone="notice.tone">{{ notice.text }}</Alert>
     <Alert v-if="error">{{ error }}</Alert>
+    <PaymentWaiting v-if="checking" :amount="checking.amount" :label="checking.label" :since="checking.since" result="Offre activée" />
 
     <section class="card space-y-2 p-4">
       <div class="flex flex-wrap items-baseline gap-2">
