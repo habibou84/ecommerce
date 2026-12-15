@@ -26,7 +26,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Solde unique de la boutique : des commandes et des actions IA, achetés ensemble. Payantes : les commandes prises en
  * live ou par WhatsApp (récap du marchand, panier du catalogue WhatsApp, modèles), et celles venues d'un boost Meta
- * (1 commande chacune, réglable). Gratuites : la boutique en ligne et la saisie à la main. Deux façons de recharger : un pack (commandes + IA incluse) ou l'illimité 30 jours
+ * (1 commande chacune, réglable). Gratuites : la boutique en ligne et la saisie à la main. Deux façons de recharger : un
+ * pack (commandes + IA incluse), parmi ceux réglés dans la console (l'un peut être conseillé), ou l'illimité 30 jours
  * (IA incluse). Des commandes et des actions IA sont offertes au départ. Tant que « commandes payantes » est éteint
  * dans la console, rien n'est compté.
  *
@@ -39,9 +40,6 @@ class Credits
 {
     public const DEFAULTS = [
         'paid' => false,
-        'pack1_orders' => 100, 'pack1_price' => 2500, 'pack1_ai' => 100,
-        'pack2_orders' => 300, 'pack2_price' => 6000, 'pack2_ai' => 300,
-        'pack3_orders' => 1000, 'pack3_price' => 15000, 'pack3_ai' => 1000,
         'month_price' => 7000, 'month_ai' => 1000,
         'welcome_orders' => 50, 'welcome_ai' => 20,
         'boost_weight' => 1,
@@ -51,19 +49,36 @@ class Credits
         'provider' => 'paydunya',
     ];
 
+    /**
+     * Packs de départ (et réglages d'avant la liste : clés pack1_*, pack2_*, pack3_*, le pack 2 conseillé).
+     *
+     * @var list<array{id: int, orders: int, price: int, ai: int, advised: bool, active: bool}>
+     */
+    public const DEFAULT_PACKS = [
+        ['id' => 1, 'orders' => 100, 'price' => 2500, 'ai' => 100, 'advised' => false, 'active' => true],
+        ['id' => 2, 'orders' => 300, 'price' => 6000, 'ai' => 300, 'advised' => true, 'active' => true],
+        ['id' => 3, 'orders' => 1000, 'price' => 15000, 'ai' => 1000, 'advised' => false, 'active' => true],
+    ];
+
+    /** Packs proposés à la fois, au plus */
+    public const MAX_PACKS = 6;
+
     /** Paiements du solde (et anciens paiements des lives et de l'IA, pour l'historique) */
     public const KINDS = ['credits_pack', 'credits_month', 'live_credit', 'live_month', 'live_day', 'ai_pack'];
-
-    /** Pack mis en avant */
-    public const ADVISED = 2;
 
     /** Un live resté ouvert plus longtemps est fermé (et compté) tout seul */
     public const MAX_HOURS = 12;
 
     /** @return array<string, mixed> */
+    private function saved(): array
+    {
+        return json_decode((string) PlatformSetting::where('key', 'billing.credits')->value('value'), true) ?: [];
+    }
+
+    /** @return array<string, mixed> */
     public function settings(): array
     {
-        $saved = json_decode((string) PlatformSetting::where('key', 'billing.credits')->value('value'), true) ?: [];
+        $saved = $this->saved();
 
         return collect([...self::DEFAULTS, ...array_intersect_key($saved, self::DEFAULTS)])->map(fn ($v, $k) => match ($k) {
             'paid' => (bool) $v,
@@ -72,27 +87,107 @@ class Credits
         })->all();
     }
 
-    /** @param array<string, mixed> $values */
+    /**
+     * Réglages modifiés ; `packs` (liste complète, voir packList) remplace la liste si elle est donnée.
+     *
+     * @param  array<string, mixed>  $values
+     */
     public function update(array $values): array
     {
-        PlatformSetting::put('billing.credits', json_encode([...$this->settings(), ...array_intersect_key($values, self::DEFAULTS)]));
+        $current = $this->packList();
+        // Prochain numéro : jamais celui d'un pack retiré (un lien de paiement ancien ne doit pas acheter un autre pack)
+        $next = max((int) ($this->saved()['next_pack_id'] ?? 0), max([0, ...array_column($current, 'id')]) + 1);
+        $packs = array_key_exists('packs', $values) ? self::normalize($values['packs'], $next) : $current;
+        self::check($packs);
+        PlatformSetting::put('billing.credits', json_encode([...$this->settings(), ...array_intersect_key($values, self::DEFAULTS),
+            'packs' => $packs, 'next_pack_id' => max($next, max(array_column($packs, 'id')) + 1)]));
 
         return $this->settings();
     }
 
     /**
-     * Les 3 packs : commandes, prix, IA incluse, prix par commande.
+     * Tous les packs, masqués compris, du plus petit au plus grand. Sans liste enregistrée : les anciennes clés
+     * pack1_* à pack3_* (le pack 2 conseillé), sinon les packs de départ.
+     *
+     * @return list<array{id: int, orders: int, price: int, ai: int, advised: bool, active: bool}>
+     */
+    public function packList(): array
+    {
+        $saved = $this->saved();
+        if (is_array($saved['packs'] ?? null)) {
+            return self::normalize($saved['packs']);
+        }
+
+        return self::normalize(array_map(fn (array $p) => [
+            ...$p,
+            'orders' => $saved["pack{$p['id']}_orders"] ?? $p['orders'],
+            'price' => $saved["pack{$p['id']}_price"] ?? $p['price'],
+            'ai' => $saved["pack{$p['id']}_ai"] ?? $p['ai'],
+        ], self::DEFAULT_PACKS));
+    }
+
+    /**
+     * Les packs proposés aux boutiques : commandes, prix, IA incluse, prix par commande, conseillé ou non.
      *
      * @return list<array{index: int, orders: int, price: int, ai: int, unit: int, advised: bool}>
      */
     public function packs(): array
     {
-        $s = $this->settings();
+        return array_values(array_map(fn (array $p) => [
+            'index' => $p['id'], 'orders' => $p['orders'], 'price' => $p['price'], 'ai' => $p['ai'],
+            'unit' => $p['orders'] > 0 ? (int) round($p['price'] / $p['orders']) : 0, 'advised' => $p['advised'],
+        ], array_filter($this->packList(), fn (array $p) => $p['active'])));
+    }
 
-        return array_map(fn (int $i) => [
-            'index' => $i, 'orders' => $s["pack{$i}_orders"], 'price' => $s["pack{$i}_price"], 'ai' => $s["pack{$i}_ai"],
-            'unit' => $s["pack{$i}_orders"] > 0 ? (int) round($s["pack{$i}_price"] / $s["pack{$i}_orders"]) : 0, 'advised' => $i === self::ADVISED,
-        ], [1, 2, 3]);
+    /**
+     * Liste de packs remise en forme : nombres entiers, un id à chaque pack (pour un nouveau : $next ou le plus grand
+     * + 1), triée par nombre de commandes.
+     *
+     * @param  array<int, mixed>  $packs
+     * @return list<array{id: int, orders: int, price: int, ai: int, advised: bool, active: bool}>
+     */
+    public static function normalize(array $packs, int $next = 1): array
+    {
+        $list = array_map(fn ($p) => [
+            'id' => isset($p['id']) ? (int) $p['id'] : null, 'orders' => (int) ($p['orders'] ?? 0), 'price' => (int) ($p['price'] ?? 0),
+            'ai' => (int) ($p['ai'] ?? 0), 'advised' => (bool) ($p['advised'] ?? false), 'active' => (bool) ($p['active'] ?? true),
+        ], array_values(array_filter($packs, 'is_array')));
+        $next = max($next, max([0, ...array_filter(array_column($list, 'id'))]) + 1);
+        foreach ($list as &$p) {
+            if (! $p['id'] || $p['id'] < 1) {
+                $p['id'] = $next++;
+            }
+            $p['advised'] = $p['advised'] && $p['active'];
+        }
+        unset($p);
+        usort($list, fn ($a, $b) => [$a['orders'], $a['id']] <=> [$b['orders'], $b['id']]);
+
+        return $list;
+    }
+
+    /**
+     * Règles d'une liste de packs : 1 à MAX_PACKS packs affichés, ids et tailles uniques, un seul conseillé au plus.
+     *
+     * @param  list<array{id: int, orders: int, price: int, ai: int, advised: bool, active: bool}>  $packs
+     */
+    public static function check(array $packs): void
+    {
+        $active = array_filter($packs, fn ($p) => $p['active']);
+        if ($active === []) {
+            throw new BusinessRuleException('Affichez au moins un pack.', 'packs');
+        }
+        if (count($active) > self::MAX_PACKS) {
+            throw new BusinessRuleException('Pas plus de '.self::MAX_PACKS.' packs affichés à la fois.', 'packs');
+        }
+        if (count(array_unique(array_column($packs, 'id'))) !== count($packs)) {
+            throw new BusinessRuleException('Deux packs ont le même numéro.', 'packs');
+        }
+        if (count(array_unique(array_column($packs, 'orders'))) !== count($packs)) {
+            throw new BusinessRuleException('Deux packs ont le même nombre de commandes.', 'packs');
+        }
+        if (count(array_filter($packs, fn ($p) => $p['advised'])) > 1) {
+            throw new BusinessRuleException('Un seul pack peut être conseillé.', 'packs');
+        }
     }
 
     /** Commandes et actions IA offertes au départ, une seule fois par boutique */
@@ -444,7 +539,7 @@ class Credits
     }
 
     /**
-     * Facture d'un pack (1, 2 ou 3) ou de l'illimité 30 jours, payée par le moyen choisi dans console › Paiements
+     * Facture d'un pack affiché (par son id) ou de l'illimité 30 jours, payée par le moyen choisi dans console › Paiements
      * (lien marchand Wave : $payerPhone, le numéro Wave qui paie).
      */
     public function checkout(Store $store, string $kind, User $user, ?int $pack = null, ?string $payerPhone = null): SubscriptionInvoice
@@ -453,7 +548,7 @@ class Credits
         if ($kind === 'month') {
             $data = ['kind' => 'credits_month', 'billing_cycle' => 'monthly', 'amount' => $s['month_price'], 'ai_actions' => $s['month_ai']];
         } else {
-            $chosen = collect($this->packs())->firstWhere('index', $pack);
+            $chosen = $pack === null ? null : collect($this->packs())->firstWhere('index', $pack);
             if (! $chosen || $chosen['orders'] <= 0) {
                 throw new BusinessRuleException('Choisis un pack.', 'pack');
             }
@@ -474,7 +569,7 @@ class Credits
         switch ($invoice->kind) {
             case 'credits_pack':
             case 'live_credit':
-                $orders = $invoice->kind === 'credits_pack' ? (int) $invoice->credit_orders : intdiv((int) $invoice->amount, max(1, $this->packs()[0]['unit']));
+                $orders = $invoice->kind === 'credits_pack' ? (int) $invoice->credit_orders : intdiv((int) $invoice->amount, max(1, $this->packs()[0]['unit'] ?? 1));
                 $store->forceFill(['order_credits' => (int) $store->order_credits + $orders, 'ai_credits' => (int) $store->ai_credits + $ai])->save();
 
                 return $orders.' commandes'.($ai ? ' et '.$ai.' actions IA' : '').' ajoutées : solde de '.$store->order_credits.' commandes';
