@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Shipment;
 use App\Services\Catalog\ImageStore;
+use App\Services\Couriers\WaveAtDoor;
 use App\Services\Orders\Expeditions;
 use App\Services\Places\DeliveryRates;
 use App\Services\Shipping\ShipmentPresenter;
@@ -161,6 +162,12 @@ class OrderResource extends JsonResource
                 'paid_at' => $p->paid_at?->toIso8601String(),
                 'recorded_by' => $p->recorder?->name,
             ]),
+            // Wave à la livraison signalé par le livreur, à vérifier par la boutique
+            'wave_door' => ($w = $this->payments->first(fn ($p) => $p->status === 'pending' && $p->provider === WaveAtDoor::PROVIDER)) ? [
+                'amount' => $w->amount,
+                'courier' => $w->recorder?->name,
+                'declared_at' => $w->created_at?->toIso8601String(),
+            ] : null,
             'confirmations' => $this->confirmations->map(fn ($c) => [
                 'outcome' => $c->outcome->value,
                 'outcome_label' => $c->outcome->label(),

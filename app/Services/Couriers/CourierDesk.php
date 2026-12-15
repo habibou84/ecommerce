@@ -23,8 +23,6 @@ use Throwable;
  */
 class CourierDesk
 {
-    public const MOBILE_METHODS = ['wave', 'orange_money', 'mtn_momo', 'moov_money'];
-
     /**
      * Étapes possibles depuis chaque statut. Après un échec sans nouvelle date, le marchand décide (relivrer ou
      * retour) : le livreur n'a rien à faire. Le retour est demandé par le marchand, puis le colis est reçu à la boutique.
@@ -115,9 +113,13 @@ class CourierDesk
             throw new BusinessRuleException('Code de livraison incorrect : demandez-le au client (il est sur sa page de suivi).', 'code');
         }
 
-        $method = $data['payment_method'] ?? 'cash';
-        if ($method !== 'cash' && ! in_array($method, self::MOBILE_METHODS, true)) {
-            throw new BusinessRuleException('Mode de paiement inconnu.', 'payment_method');
+        // Le livreur n'encaisse que des espèces : un paiement mobile passe par le QR code (Wave de la boutique, validé
+        // par le marchand, ou prestataire de paiement) et solde la commande avant la remise du colis
+        if (($data['payment_method'] ?? 'cash') !== 'cash') {
+            throw new BusinessRuleException('Paiement mobile : faites scanner le QR code au client, il n\'est plus déclaré à la main.', 'payment_method');
+        }
+        if (app(WaveAtDoor::class)->pending($shipment->order) !== null) {
+            throw new BusinessRuleException('Le paiement Wave attend la validation de la boutique. Le client paie finalement en espèces ? Annulez d\'abord la demande Wave.', 'payment_method');
         }
         $collected = (int) ($data['collected_amount'] ?? $shipment->cod_amount);
         if ($collected < 0 || $collected > $shipment->cod_amount) {
@@ -129,7 +131,7 @@ class CourierDesk
             status: ShipmentStatus::Delivered,
             rawStatus: 'delivered',
             collected: $collected,
-            paymentMethod: PaymentMethod::from($method)->value,
+            paymentMethod: PaymentMethod::Cash->value,
             proofPhotoPath: $photoPath,
             occurredAt: $data['occurred_at'] ?? null,
         );
