@@ -1,5 +1,6 @@
 <script setup>
 import AiMeter from '../../../components/AiMeter.vue'
+import SuggestionCard from '../../../components/SuggestionCard.vue'
 import { aiExhausted, countAiAction } from '../../../lib/aiQuota'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -1088,6 +1089,8 @@ async function save() {
       <RouterLink :to="`/gestion/commandes/${done.id}`" class="font-bold link-ink">Voir la commande</RouterLink>
       <RouterLink to="/gestion/commandes" class="font-bold link-ink">Liste des commandes</RouterLink>
     </div>
+    <!-- Bon à savoir : un service qui éviterait cette saisie (Récap), proposé une fois la commande enregistrée -->
+    <SuggestionCard :key="done.id" place="order_saved" />
   </div>
 
   <!-- Toute la commande sur une page : le client, les articles, la livraison, l'argent ; le total suit en bas -->

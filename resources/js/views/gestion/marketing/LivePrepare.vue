@@ -8,6 +8,7 @@ import LiveDeliveryFees from '../../../components/LiveDeliveryFees.vue'
 import LiveItemsPanel from '../../../components/LiveItemsPanel.vue'
 import LivePin from '../../../components/LivePin.vue'
 import { credits, loadCredits, openRecharge } from '../../../lib/credits'
+import SuggestionCard from '../../../components/SuggestionCard.vue'
 import EndLiveSheet from '../../../components/EndLiveSheet.vue'
 import Modal from '../../../components/Modal.vue'
 import http, { errorMessage } from '../../../lib/http'
@@ -354,6 +355,9 @@ const bubble = (n) => ['grid h-10 w-10 shrink-0 place-items-center rounded-full 
       </template>
 
       </template>
+
+      <!-- Solde plus bas que le dernier live : prévenu avant d'ouvrir, sans bloquer -->
+      <SuggestionCard v-if="billing?.paid && !billing.month_until" place="live_prepare" />
 
       <!-- Solde sur une ligne : seulement quand les commandes sont comptées -->
       <div v-if="billing?.paid" class="flex items-center gap-3 rounded-2xl bg-white p-3">
