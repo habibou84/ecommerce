@@ -288,6 +288,8 @@ class CreditsTest extends TestCase
         // « J'ai payé » : en attente de vérification, rien n'est encore ajouté
         $this->storeApi($this->store, 'POST', "credits/{$number}/paid")->assertOk()->assertJsonPath('data.orders', 30)
             ->assertJsonPath('data.payments.0.manual', true)->assertJsonPath('data.payments.0.claimed_at', fn ($v) => $v !== null);
+        // L'écran relit la recharge en attendant la décision
+        $this->storeApi($this->store, 'POST', "credits/{$number}/confirm")->assertOk()->assertJsonPath('data.status', 'pending');
 
         // Le validateur confirme dans la console : commandes et IA ajoutées
         $admin = User::factory()->create(['phone' => '+2250701020304', 'password' => 'motdepasse']);
@@ -298,5 +300,9 @@ class CreditsTest extends TestCase
         $pending = $this->console('GET', 'payments/pending')->assertOk()->assertJsonPath('data.0.number', $number)->assertJsonPath('data.0.plan', 'Pack de 300 commandes + 300 IA');
         $this->console('POST', 'payments/'.$pending->json('data.0.id').'/decide', ['decision' => 'received'])->assertOk()->assertJsonPath('data.status', 'paid');
         $this->assertSame([330, 'paid'], [(int) $this->store->fresh()->order_credits, $invoice->fresh()->status]);
+        // L'écran de la boutique voit la recharge validée, et le solde à jour
+        $this->logout();
+        $this->actingAs($this->store->owner);
+        $this->storeApi($this->store, 'POST', "credits/{$number}/confirm")->assertOk()->assertJsonPath('data.status', 'paid')->assertJsonPath('data.orders', 330);
     }
 }

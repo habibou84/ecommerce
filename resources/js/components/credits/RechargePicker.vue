@@ -1,9 +1,11 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import http, { errorMessage } from '../../lib/http'
 import { money } from '../../lib/format'
 import { credits } from '../../lib/credits'
 import WavePay from '../WavePay.vue'
+import PaymentWaiting from '../PaymentWaiting.vue'
+import { usePaymentWatch } from '../../lib/paymentWatch'
 
 /**
  * Recharger le solde : un pack (commandes + IA incluse) ou l'illimité 30 jours (IA incluse), payé par le moyen choisi
@@ -23,7 +25,6 @@ const payerPhone = ref('')
 // Lien marchand Wave : facture créée, panneau Wave (payer, puis « J'ai payé »)
 const wave = ref(null)
 const claiming = ref(false)
-const thanks = ref('')
 
 async function pay() {
   if (props.data.manual_payment && !payerPhone.value.trim()) {
@@ -46,13 +47,41 @@ async function pay() {
   busy.value = false
 }
 
+// Paiement Wave signalé payé : l'écran relit la recharge jusqu'à la décision, puis affiche le résultat
+const checking = ref(null)
+const result = ref(null) // { ok, text }
+const payment = usePaymentWatch(async (number) => {
+  const { data } = await http.post(`/credits/${number}/confirm`)
+  credits.data = data.data
+  return data.data.status
+}, (status) => {
+  const label = checking.value?.label
+  checking.value = null
+  result.value = status === 'paid'
+    ? { ok: true, text: `✓ Paiement reçu : solde rechargé${label ? ` (${label})` : ''}. Merci !` }
+    : { ok: false, text: 'Paiement Wave non reçu. Si vous avez bien payé, écrivez-nous sur WhatsApp avec la référence de la transaction Wave.' }
+})
+
+function follow(p) {
+  result.value = null
+  checking.value = { number: p.number, amount: p.amount, label: p.label, since: p.claimed_at }
+  payment.start(p.number, p.claimed_at)
+}
+
+// Recharge Wave déjà signalée payée (retour sur l'écran) : l'attente reprend
+onMounted(() => {
+  const claimed = (props.data.payments ?? []).find((p) => p.status === 'pending' && p.manual && p.claimed_at)
+  if (claimed) follow(claimed)
+})
+
 async function claimPaid() {
   claiming.value = true
   error.value = ''
   try {
-    const { data } = await http.post(`/credits/${wave.value.invoice.number}/paid`)
+    const number = wave.value.invoice.number
+    const { data } = await http.post(`/credits/${number}/paid`)
     credits.data = data.data
-    thanks.value = `Merci ! Nous vérifions votre paiement de ${money(wave.value.invoice.amount)}. Dès qu'il est confirmé, votre solde est rechargé et vous êtes prévenu.`
+    follow({ number, amount: wave.value.invoice.amount, label: wave.value.invoice.plan, claimed_at: data.data.invoice?.claimed_at })
     wave.value = null
   } catch (e) {
     error.value = errorMessage(e)
@@ -74,8 +103,9 @@ defineExpose({ resume })
     <p v-if="error" class="rounded-xl bg-red-50 p-2.5 text-sm font-bold text-red-700">{{ error }}</p>
     <button type="button" class="w-full text-center text-sm font-bold text-slate-500 underline" @click="wave = null">Retour aux packs</button>
   </div>
-  <p v-else-if="thanks" class="rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">{{ thanks }}</p>
+  <PaymentWaiting v-else-if="checking" :amount="checking.amount" :label="checking.label" :since="checking.since" result="Solde rechargé" />
   <div v-else class="space-y-2.5">
+    <p v-if="result" class="rounded-xl p-3 text-sm font-bold" :class="result.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'" role="status">{{ result.text }}</p>
     <div class="grid grid-cols-2 gap-2">
       <button type="button" class="rounded-xl border-2 py-2.5 text-sm font-extrabold" :class="mode === 'pack' ? 'chip-on' : 'border-slate-200'" @click="mode = 'pack'">🧾 Pack</button>
       <button type="button" class="rounded-xl border-2 py-2.5 text-sm font-extrabold" :class="mode === 'month' ? 'chip-on' : 'border-slate-200'" @click="mode = 'month'">♾️ Illimité 30 j</button>
