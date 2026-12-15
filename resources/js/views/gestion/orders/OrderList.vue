@@ -12,7 +12,7 @@ import http, { download, errorMessage } from '../../../lib/http'
 import { money, phoneDisplay } from '../../../lib/format'
 import StateBadge from '../../../components/StateBadge.vue'
 import DayProgress from '../../../components/DayProgress.vue'
-import { CANCEL_REASONS, PAYMENT_TONES, SOURCES, STATUS_ICONS, STATUS_TONES, avatar, riskLabel, tabCount } from '../../../lib/orders'
+import { CANCEL_REASONS, PAYMENT_TONES, SOURCES, avatar, orderState, paymentNote, riskLabel, tabCount } from '../../../lib/orders'
 import { useAuthStore } from '../../../stores/auth'
 
 const auth = useAuthStore()
@@ -531,12 +531,12 @@ async function exportList() {
                 </span>
                 <p v-if="o.deliverer && !showDeliverer(o)" class="mt-0.5 flex items-center gap-1 whitespace-nowrap text-xs text-slate-500"><Icon name="truck" :size="12" />{{ o.deliverer }}<template v-if="o.deliverer_planned"> (prévu)</template></p>
                 <span v-if="waitingPayment(o)" class="mt-0.5 inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" title="La course partira une fois payé">{{ waitingPayment(o) }}</span>
-                <p v-if="o.shipment_status_label" class="mt-0.5 flex min-w-0 items-center gap-1 text-xs" :title="o.tracking_code ? `Suivi : ${o.tracking_code}` : ''"><StateBadge kind="shipment" :status="o.shipment_status" :label="o.shipment_status_label" /><span v-if="o.tracking_code" class="truncate text-slate-500">{{ o.tracking_code }}</span></p>
+                <p v-if="o.shipment_status_label && o.tracking_code" class="mt-0.5 truncate text-xs text-slate-500" :title="`Suivi : ${o.tracking_code}`">Suivi {{ o.tracking_code }}</p>
               </td>
               <td class="truncate py-3 pr-3 text-slate-600" :title="o.items_label">{{ o.items_label }}</td>
-              <td class="py-3 pr-3 text-right"><p class="font-bold">{{ money(o.total) }}</p><p class="whitespace-nowrap text-xs" :class="PAYMENT_TONES[o.payment_status]">{{ o.amount_due > 0 && !['cancelled', 'returned'].includes(o.status) ? 'À encaisser' : o.payment_status_label }}</p></td>
+              <td class="py-3 pr-3 text-right"><p class="font-bold">{{ money(o.total) }}</p><p v-if="paymentNote(o, money)" class="whitespace-nowrap text-xs" :class="PAYMENT_TONES[o.payment_status]">{{ paymentNote(o, money) }}</p></td>
               <td class="py-3 pr-3">
-                <span class="inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold" :class="STATUS_TONES[o.status]"><Icon :name="STATUS_ICONS[o.status] ?? 'more'" :size="13" />{{ o.status_label }}</span>
+                <StateBadge v-bind="orderState(o)" />
                 <!-- Livreur choisi : sous le statut (la colonne Actions est trop étroite pour son nom) -->
                 <p v-if="showDeliverer(o)" class="mt-1 flex max-w-[11rem] items-center gap-1 text-xs font-semibold text-emerald-800"><Icon name="truck" :size="12" class="shrink-0" /><span class="truncate">{{ o.deliverer }}</span><span v-if="o.deliverer_planned" class="shrink-0 font-normal">· prévu</span></p>
                 <p v-if="o.callback_at && o.status === 'pending_confirmation'" class="mt-0.5 text-xs text-amber-800">Rappel {{ new Date(o.callback_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }}</p>
@@ -573,16 +573,15 @@ async function exportList() {
               </span>
               <span class="flex items-baseline justify-between gap-2 text-sm">
                 <span class="truncate text-slate-500">{{ o.reference }} · {{ timeOf(o) }} · {{ o.delivery_method === 'pickup' ? 'Retrait' : o.expedition_city ? `📦 Expédition · ${o.expedition_city}` : o.shipping_place_label || 'Quartier à préciser' }}</span>
-                <span class="shrink-0 font-semibold" :class="PAYMENT_TONES[o.payment_status]">{{ o.amount_due > 0 && !['cancelled', 'returned'].includes(o.status) ? 'À encaisser' : o.payment_status_label }}</span>
+                <span v-if="paymentNote(o, money)" class="shrink-0 font-semibold" :class="PAYMENT_TONES[o.payment_status]">{{ paymentNote(o, money) }}</span>
               </span>
               <span class="mt-2 block truncate text-sm text-slate-700">{{ o.items_label }}</span>
             </RouterLink>
           </div>
           <div class="mt-2 flex flex-wrap items-center gap-1.5 pl-14">
-            <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" :class="STATUS_TONES[o.status]"><Icon :name="STATUS_ICONS[o.status] ?? 'more'" :size="13" />{{ o.status_label }}</span>
+            <StateBadge v-bind="orderState(o)" />
             <span v-if="deliveryBadge(o)" class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" :class="deliveryBadge(o).tone"><Icon :name="deliveryBadge(o).late ? 'alert' : 'calendar'" :size="13" />{{ deliveryBadge(o).text }}</span>
             <span v-if="waitingPayment(o)" class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">{{ waitingPayment(o) }}</span>
-            <StateBadge v-if="o.shipment_status_label" kind="shipment" :status="o.shipment_status" :label="o.tracking_code ? `${o.shipment_status_label} · ${o.tracking_code}` : o.shipment_status_label" />
             <span v-if="o.possible_duplicate" class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">Doublon ?</span>
             <span v-if="o.deliverer && !showDeliverer(o)" class="inline-flex items-center gap-1 text-xs text-slate-500"><Icon name="truck" :size="13" />{{ o.deliverer }}</span>
           </div>
