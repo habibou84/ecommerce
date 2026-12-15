@@ -55,7 +55,7 @@ async function logout() {
 <template>
   <AuthShell v-if="state === 'join'" title="Vous n'êtes pas encore livreur" :subtitle="`${space.name}, ce compte sert à gérer une boutique.`">
     <div class="space-y-4">
-      <p class="text-sm text-slate-700">Pour livrer aussi pour des boutiques, devenez livreur : elles pourront vous trouver dans l'annuaire des livreurs (votre numéro reste caché) et vous demander de livrer pour elles.</p>
+      <p class="text-sm text-slate-700">Pour livrer aussi, devenez livreur : les boutiques vous trouveront dans l'annuaire, votre numéro caché.</p>
       <div>
         <p class="label">Votre véhicule</p>
         <div class="flex flex-wrap gap-2">
