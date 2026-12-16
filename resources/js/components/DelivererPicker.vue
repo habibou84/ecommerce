@@ -4,6 +4,7 @@ import Icon from './Icon.vue'
 import Modal from './Modal.vue'
 import NewCourierForm from './NewCourierForm.vue'
 import { money } from '../lib/format'
+import { availabilityTone } from '../lib/shipping'
 import { useAuthStore } from '../stores/auth'
 
 // « Qui livre ? » : mes livreurs et les entreprises de livraison, avec recherche, les plus récents en tête
@@ -41,6 +42,9 @@ const entries = computed(() => [
     key: `carrier:${c.id}`, type: 'carrier', name: c.name, price: c.covered ? c.fee : null, faded: !c.covered, disabled: (!c.covered && !!props.placeLabel) || c.pickup_covered === false,
     cheapest: c.id === cheapest.value,
     partner: !!c.partner,
+    suggested: !!c.suggested,
+    // Livreurs de l'entreprise disponibles en ce moment (Jibiat, formule Pro)
+    live: c.availability ? { text: c.availability.message || c.availability.label, tone: availabilityTone(c.availability) } : null,
     sub: [
       c.is_api ? 'Entreprise · Delivery App' : `Entreprise · ${c.zones_count ? `${c.zones_count} zone(s)` : 'sans grille de tarifs'}`,
       // Point de départ refusé : l'entreprise le dit (« Pas de ramassage à Angré »)
@@ -51,6 +55,7 @@ const entries = computed(() => [
   // Entreprises de l'annuaire pas encore partenaires qui livrent ce lieu : compte ouvert en un clic à l'enregistrement
   ...(props.options?.directory ?? []).map((d) => ({
     key: `directory:${d.slug}`, type: 'carrier', directory: true, name: d.name, price: d.fee, faded: d.pickup_covered === false, disabled: d.pickup_covered === false, partner: !!d.partner,
+    live: d.availability ? { text: d.availability.message || d.availability.label, tone: availabilityTone(d.availability) } : null,
     sub: d.pickup_covered === false ? ['Pas encore partenaire', d.message].filter(Boolean).join(' · ') : ['Pas encore partenaire', d.accepts === 'request' ? 'compte validé par l\'entreprise (24 h)' : 'compte ouvert tout de suite', d.success_rate !== null && d.success_rate !== undefined ? `${Math.round(d.success_rate * 100)} % livrés` : ''].filter(Boolean).join(' · '),
   })),
 ])
@@ -98,8 +103,9 @@ function pick(key) {
         >
           <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-sm font-bold" :class="e.type === 'courier' ? 'bg-slate-200 text-slate-900' : 'bg-sky-100 text-sky-800'">{{ initials(e.name) }}</span>
           <span class="min-w-0 flex-1">
-            <span class="flex flex-wrap items-center gap-2 text-base font-semibold">{{ e.name }}<span v-if="e.partner" class="rounded-full bg-sky-700 px-2 py-0.5 text-xs font-semibold text-white">Votre entreprise</span><span v-if="e.cheapest" class="rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-semibold text-white">Le moins cher</span></span>
+            <span class="flex flex-wrap items-center gap-2 text-base font-semibold">{{ e.name }}<span v-if="e.partner" class="rounded-full bg-sky-700 px-2 py-0.5 text-xs font-semibold text-white">Votre entreprise</span><span v-if="e.suggested" class="rounded-full bg-amber-600 px-2 py-0.5 text-xs font-semibold text-white">Suggéré</span><span v-if="e.cheapest" class="rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-semibold text-white">Le moins cher</span></span>
             <span class="block text-sm text-slate-500">{{ e.sub }}</span>
+            <span v-if="e.live" class="mt-0.5 flex items-start gap-1.5 text-sm font-medium" :class="e.live.tone.text"><span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :class="e.live.tone.dot" />{{ e.live.text }}</span>
           </span>
           <span v-if="e.price !== null" class="text-base font-bold tabular-nums">{{ money(e.price) }}</span>
         </button>

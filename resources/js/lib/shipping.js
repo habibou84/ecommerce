@@ -48,3 +48,13 @@ export const MANUAL_STATUSES = [
 ]
 
 export const SOURCE_LABELS = { carrier_webhook: 'entreprise de livraison', carrier_sync: 'synchronisation', user: 'saisie', system: 'automatique' }
+
+// Disponibilité en direct des livreurs d'une entreprise Jibiat (contrat 1.26) : pastille et couleur par niveau
+export const AVAILABILITY_TONES = {
+  available: { dot: 'bg-emerald-500', text: 'text-emerald-800', chip: 'bg-emerald-100 text-emerald-800', icon: '🟢' },
+  return_trip: { dot: 'bg-emerald-500', text: 'text-emerald-800', chip: 'bg-emerald-100 text-emerald-800', icon: '🔁' },
+  soon: { dot: 'bg-amber-400', text: 'text-amber-800', chip: 'bg-amber-100 text-amber-800', icon: '🟠' },
+  busy: { dot: 'bg-orange-500', text: 'text-orange-800', chip: 'bg-orange-100 text-orange-800', icon: '🟠' },
+  closed: { dot: 'bg-slate-400', text: 'text-slate-600', chip: 'bg-slate-100 text-slate-600', icon: '⚪' },
+}
+export const availabilityTone = (a) => AVAILABILITY_TONES[a?.level] ?? AVAILABILITY_TONES.closed
