@@ -21,6 +21,7 @@ use App\Services\Partners\PartnerReferrals;
 use App\Services\Places\DeliveryRates;
 use App\Services\Places\PlaceMatcher;
 use App\Services\Places\Places;
+use App\Services\Shipping\CarrierAvailability;
 use App\Services\Shipping\CarrierDirectory;
 use App\Services\Shipping\Departures;
 use App\Services\Shipping\ShipmentDesk;
@@ -86,8 +87,20 @@ class DeliveryOptionsController extends Controller
             'error' => $q['error'],
             'earliest_date' => $q['earliest_date'] ?? null,
             'day_message' => $q['day_message'] ?? null,
+            // Disponibilité en direct des livreurs de l'entreprise (Jibiat, formule Pro)
+            'availability' => $q['availability'] ?? null,
+            'suggested' => false,
         ], $shipments->quotesFor($store->id, $place?->id, $fragile, $grams ? round($grams / 1000, 2) : null, $departures->code($origin)));
-        usort($carriers, fn (array $a, array $b) => $b['partner'] <=> $a['partner']);
+        // « Suggéré » : l'entreprise qui peut ramasser tout de suite (livreurs libres près de la boutique, ou livreur
+        // qui rentre par la destination), la plus disponible puis la moins chère
+        $suggested = CarrierAvailability::suggest($carriers);
+        foreach ($carriers as &$carrier) {
+            $carrier['suggested'] = $carrier['id'] === $suggested;
+        }
+        unset($carrier);
+        // Votre entreprise d'abord, puis la suggérée, puis les plus disponibles
+        usort($carriers, fn (array $a, array $b) => [$b['partner'], $b['suggested'], $a['availability']['rank'] ?? 9]
+            <=> [$a['partner'], $a['suggested'], $b['availability']['rank'] ?? 9]);
 
         // Récemment utilisés : les derniers livreurs et entreprises à qui la boutique a confié une course
         $recent = Shipment::latest('id')->limit(50)->get(['courier_id', 'carrier_connection_id'])
@@ -124,6 +137,15 @@ class DeliveryOptionsController extends Controller
             // Jours de livraison de la boutique : première date possible et jours fermés à griser
             'calendar' => ['earliest' => $calendar->earliest($store), 'days' => $calendar->days($store), 'cutoff' => $calendar->settings($store)['cutoff']],
         ]]);
+    }
+
+    /**
+     * Entreprises Jibiat connectées qui partagent la disponibilité de leurs livreurs près du lieu de ramassage de la
+     * boutique, la plus disponible d'abord (bandeau de la page des commandes).
+     */
+    public function availability(ShipmentDesk $shipments): JsonResponse
+    {
+        return response()->json(['data' => $shipments->liveAvailability($this->currentStore()->id)]);
     }
 
     /**

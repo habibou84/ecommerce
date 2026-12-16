@@ -461,6 +461,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
             $confirm = 'permission:'.Permission::OrdersConfirm->value;
             Route::middleware($view)->group(function () {
                 Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
+                // Bandeau « Livreurs disponibles maintenant » des entreprises Jibiat connectées (contrat 1.26)
+                Route::get('orders/carrier-availability', [DeliveryOptionsController::class, 'availability'])->name('orders.carrier-availability');
                 Route::get('orders/{order}', [OrderController::class, 'show'])->whereNumber('order')->name('orders.show');
                 Route::get('orders/{order}/invoice', [OrderController::class, 'invoice'])->whereNumber('order')->name('orders.invoice');
                 Route::get('orders/{order}/label', [OrderController::class, 'label'])->whereNumber('order')->name('orders.label');

@@ -14,6 +14,7 @@ use App\Models\CarrierProductMapping;
 use App\Models\CarrierZone;
 use App\Models\Courier;
 use App\Models\Order;
+use App\Models\Place;
 use App\Models\Shipment;
 use App\Models\ShipmentEvent;
 use App\Models\StockLocation;
@@ -72,7 +73,7 @@ class ShipmentDesk
         $quotes = [];
         foreach (CarrierConnection::forStore($storeId)->where('status', 'active')->orderBy('name')->get() as $connection) {
             $zone = $this->connections->zoneForPlace($connection, $placeId);
-            $quote = ['connection_id' => $connection->id, 'name' => $connection->name, 'driver' => $connection->driver, 'fee' => $zone?->fee, 'zone' => $zone?->label(), 'earliest_date' => null, 'day_message' => null, 'error' => null];
+            $quote = ['connection_id' => $connection->id, 'name' => $connection->name, 'driver' => $connection->driver, 'fee' => $zone?->fee, 'zone' => $zone?->label(), 'earliest_date' => null, 'day_message' => null, 'error' => null, 'availability' => null];
 
             // Entreprise sans API et sans grille de zones : elle livre partout, à un prix non renseigné
             $hasZones = $connection->isApi() || CarrierZone::where('connection_id', $connection->id)->where('is_active', true)->exists();
@@ -93,6 +94,10 @@ class ShipmentDesk
                 $day = $this->deliveryDay($connection);
                 $quote['earliest_date'] = $day['earliest_delivery_date'] ?? null;
                 $quote['day_message'] = $day['message'] ?? null;
+                // Jibiat (contrat 1.26) : qui peut ramasser tout de suite, pour ce trajet
+                if (($quote['pickup_covered'] ?? null) !== false) {
+                    $quote['availability'] = $this->tripAvailability($connection, $pickupCode, $placeId);
+                }
             }
             $quotes[] = $quote;
         }
@@ -116,17 +121,94 @@ class ShipmentDesk
             return $cached;
         }
 
-        $fee = $this->connections->driver($connection)->quote($connection, [
-            'zone_id' => $zoneId,
-            'is_fragile' => $fragile,
-            'weight_kg' => $weightKg,
-            'pickup_place' => $pickupCode,
-        ]);
+        $driver = $this->connections->driver($connection);
+        $draft = ['zone_id' => $zoneId, 'is_fragile' => $fragile, 'weight_kg' => $weightKg, 'pickup_place' => $pickupCode];
+        if ($driver instanceof DeliveryAppDriver) {
+            // Le devis de Jibiat porte aussi sa disponibilité en direct (contrat 1.26) : gardée à part, une minute
+            $details = $driver->quoteWithAvailability($connection, $draft);
+            $fee = $details['total'];
+            $this->keepAvailability($connection, $pickupCode, $zoneId, $details['availability']);
+        } else {
+            $fee = $driver->quote($connection, $draft);
+        }
         if (is_int($fee)) {
             Cache::put($key, $fee, now()->addMinutes(self::QUOTE_CACHE_MINUTES));
         }
 
         return $fee;
+    }
+
+    /**
+     * Disponibilité en direct des entreprises Jibiat connectées, depuis le lieu de ramassage de la boutique (bandeau
+     * de la page des commandes). Gardée une minute ; le webhook « availability.changed » la remplace aussitôt.
+     *
+     * @return list<array{connection_id: int, name: string, availability: array<string, mixed>}>
+     */
+    public function liveAvailability(int $storeId): array
+    {
+        return CarrierConnection::forStore($storeId)->where('status', 'active')->where('driver', CarrierConnection::DELIVERY_APP)
+            ->orderBy('name')->get()
+            ->map(function (CarrierConnection $connection) {
+                $availability = Cache::remember(self::availabilityKey($connection->id), now()->addSeconds(Contract::AVAILABILITY_MAX_AGE_SECONDS), function () use ($connection) {
+                    try {
+                        // false : rien à montrer (gardé aussi, pour ne pas redemander à chaque page)
+                        return app(DeliveryAppDriver::class)->availability($connection) ?? false;
+                    } catch (CarrierException) {
+                        return false;
+                    }
+                });
+
+                return $availability ? ['connection_id' => $connection->id, 'name' => $connection->name, 'availability' => $availability] : null;
+            })
+            ->filter()
+            ->sortBy(fn (array $c) => $c['availability']['rank'])
+            ->values()->all();
+    }
+
+    public static function availabilityKey(int $connectionId): string
+    {
+        return "carrier-availability:{$connectionId}";
+    }
+
+    /**
+     * Disponibilité en direct d'une entreprise Jibiat pour un trajet (point de départ, quartier de livraison), gardée
+     * une minute. null : elle ne la partage pas, ou sa version ne la connaît pas.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function tripAvailability(CarrierConnection $connection, ?string $pickupCode, ?int $placeId): ?array
+    {
+        if ($connection->driver !== CarrierConnection::DELIVERY_APP) {
+            return null;
+        }
+        $zoneId = $this->connections->zoneForPlace($connection, $placeId)?->remote_id;
+        $cached = Cache::get($this->tripKey($connection, $pickupCode, $zoneId));
+        if ($cached !== null) {
+            return $cached ?: null;
+        }
+
+        try {
+            $place = $placeId ? Place::find($placeId)?->commonCode() : null;
+            $availability = app(DeliveryAppDriver::class)->availability($connection, $pickupCode, $place);
+        } catch (CarrierException) {
+            return null; // pas d'erreur gardée : nouvel essai au prochain affichage
+        }
+        $this->keepAvailability($connection, $pickupCode, $zoneId, $availability);
+
+        return $availability;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $availability
+     */
+    private function keepAvailability(CarrierConnection $connection, ?string $pickupCode, int|string|null $zoneId, ?array $availability): void
+    {
+        Cache::put($this->tripKey($connection, $pickupCode, $zoneId), $availability ?? false, now()->addSeconds(Contract::AVAILABILITY_MAX_AGE_SECONDS));
+    }
+
+    private function tripKey(CarrierConnection $connection, ?string $pickupCode, int|string|null $zoneId): string
+    {
+        return 'carrier-availability:'.$connection->id.':'.md5(json_encode([$pickupCode, $zoneId]));
     }
 
     /**

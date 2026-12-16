@@ -4,6 +4,7 @@ namespace App\Services\Shipping\Drivers;
 
 use App\Models\CarrierConnection;
 use App\Models\Shipment;
+use App\Services\Shipping\CarrierAvailability;
 use App\Services\Shipping\CarrierException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -177,6 +178,18 @@ class DeliveryAppDriver implements CarrierDriver
 
     public function quote(CarrierConnection $connection, array $draft): ?int
     {
+        return $this->quoteWithAvailability($connection, $draft)['total'];
+    }
+
+    /**
+     * Devis et, depuis le contrat 1.26, disponibilité en direct des livreurs pour ce trajet (null quand l'entreprise
+     * ne la partage pas ou qu'elle est d'une version plus ancienne).
+     *
+     * @param  array<string, mixed>  $draft
+     * @return array{total: ?int, availability: ?array<string, mixed>}
+     */
+    public function quoteWithAvailability(CarrierConnection $connection, array $draft): array
+    {
         $response = $this->send($connection, fn (PendingRequest $http) => $http->post('quotes', array_filter([
             'delivery_zone_id' => (int) $draft['zone_id'],
             'pickup_zone_id' => isset($draft['pickup_zone_id']) ? (int) $draft['pickup_zone_id'] : null,
@@ -186,7 +199,25 @@ class DeliveryAppDriver implements CarrierDriver
             'weight_kg' => $draft['weight_kg'] ?? null,
         ], fn ($v) => $v !== null)));
 
-        return $response->json('data.total');
+        return [
+            'total' => $response->json('data.total'),
+            'availability' => CarrierAvailability::fromDeliveryApp($response->json('data.availability')),
+        ];
+    }
+
+    /**
+     * Disponibilité en direct (contrat 1.26) depuis un point de départ (par défaut le lieu de ramassage habituel de la
+     * boutique chez l'entreprise), vers un quartier de livraison quand il est donné (codes de la liste commune).
+     * null : elle ne la partage pas, ou sa version ne la connaît pas encore.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function availability(CarrierConnection $connection, ?string $pickupPlace = null, ?string $deliveryPlace = null): ?array
+    {
+        $query = array_filter(['pickup_place' => $pickupPlace, 'delivery_place' => $deliveryPlace]);
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->get('availability', $query), allowMissing: true);
+
+        return $response->status() === 404 ? null : CarrierAvailability::fromDeliveryApp($response->json('data'));
     }
 
     /**

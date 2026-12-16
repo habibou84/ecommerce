@@ -1526,12 +1526,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/habibou84/socle.git",
-                "reference": "dd716b6e4142837e9abba29f4ba8e7257f793caf"
+                "reference": "e6ba24e8350bb5f19699366f23eed01d3c4f41a0"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/habibou84/socle/zipball/dd716b6e4142837e9abba29f4ba8e7257f793caf",
-                "reference": "dd716b6e4142837e9abba29f4ba8e7257f793caf",
+                "url": "https://api.github.com/repos/habibou84/socle/zipball/e6ba24e8350bb5f19699366f23eed01d3c4f41a0",
+                "reference": "e6ba24e8350bb5f19699366f23eed01d3c4f41a0",
                 "shasum": ""
             },
             "require": {

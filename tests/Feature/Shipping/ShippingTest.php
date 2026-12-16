@@ -767,6 +767,86 @@ class ShippingTest extends TestCase
             ->assertJsonPath('data.0.day_message', 'Heure limite passée : livraison demain.');
     }
 
+    public function test_while_entering_an_order_the_company_whose_couriers_can_pick_up_now_is_suggested(): void
+    {
+        $this->connect();
+        $angre = $this->place('Angré')->id;
+        CarrierConnection::create(['store_id' => $this->store->id, 'driver' => 'manual', 'name' => 'Aaa Coursiers', 'status' => 'active']);
+
+        // Jibiat (formule Pro) : trois livreurs libres près de la boutique
+        $this->stub([self::API.'/quotes' => Http::response(Contract::example('quote-with-availability'))]);
+        $carriers = $this->storeApi($this->store, 'POST', 'orders/delivery-options', ['place_id' => $angre])->assertOk()->json('data.carriers');
+        $this->assertSame('Rapide Express', $carriers[0]['name']);
+        $this->assertTrue($carriers[0]['suggested']);
+        $this->assertSame('available', $carriers[0]['availability']['level']);
+        $this->assertSame('Livreurs disponibles', $carriers[0]['availability']['label']);
+        $this->assertSame(3, $carriers[0]['availability']['couriers_free']);
+        $this->assertStringContainsString('3 livreurs libres', $carriers[0]['availability']['message']);
+        $this->assertFalse($carriers[1]['suggested']);
+        $this->assertNull($carriers[1]['availability']);
+
+        // Le prix reste gardé ; la disponibilité, elle, ne vaut qu'une minute : redemandée pour ce trajet
+        $options = fn () => $this->storeApi($this->store, 'POST', 'orders/delivery-options', ['place_id' => $angre])->assertOk()->json('data.carriers');
+        $rapide = fn () => collect($options())->firstWhere('name', 'Rapide Express');
+
+        // Un livreur rentre par ce quartier : suggéré aussi, avec son chemin retour
+        $returning = Contract::example('availability');
+        $this->travel(2)->minutes();
+        $this->stub([self::API.'/availability*' => Http::response($returning)]);
+        $first = $options()[0];
+        $this->assertSame('Rapide Express', $first['name']);
+        $this->assertTrue($first['suggested']);
+        $this->assertSame(1500, $first['fee']);
+        $this->assertSame(['Adjamé', 'Yopougon'], $first['availability']['return_trips'][0]['heads_to']);
+        $asked = Http::recorded(fn (HttpRequest $r) => str_starts_with($r->url(), self::API.'/availability'))->last()[0]->url();
+        $this->assertStringContainsString('delivery_place=', $asked);
+
+        // Livreurs occupés : affiché, mais pas suggéré
+        $this->travel(2)->minutes();
+        $this->stub([self::API.'/availability*' => Http::response(['data' => Contract::example('webhook-availability-changed')['data']['availability']])]);
+        $this->assertSame('busy', $rapide()['availability']['level']);
+        $this->assertFalse($rapide()['suggested']);
+
+        // Entreprise qui ne partage pas, version plus ancienne, niveau inconnu : rien d'affiché, rien de cassé
+        $this->stub([self::API.'/quotes' => Http::response(Contract::example('quote'))]);
+        foreach ([Http::response(Contract::example('availability-not-shared')), Http::response(['message' => 'Introuvable'], 404),
+            Http::response(['data' => [...$returning['data'], 'level' => 'teleport']])] as $response) {
+            $this->travel(2)->minutes();
+            $this->stub([self::API.'/availability*' => $response]);
+            $this->assertNull($rapide()['availability']);
+            $this->assertFalse($rapide()['suggested']);
+        }
+    }
+
+    public function test_the_orders_page_shows_the_couriers_available_now_and_the_webhook_refreshes_it(): void
+    {
+        $connection = $this->connect();
+        $this->stub([self::API.'/availability' => Http::response(Contract::example('availability'))]);
+
+        $data = $this->storeApi($this->store, 'GET', 'orders/carrier-availability')->assertOk()->json('data');
+        $this->assertCount(1, $data);
+        $this->assertSame('Rapide Express', $data[0]['name']);
+        $this->assertSame('return_trip', $data[0]['availability']['level']);
+        $this->assertTrue($data[0]['availability']['return_trips'][0]['in_progress']);
+
+        // Gardée une minute : une seule question à Jibiat
+        $this->storeApi($this->store, 'GET', 'orders/carrier-availability')->assertOk();
+        $this->assertCount(1, Http::recorded(fn (HttpRequest $r) => $r->url() === self::API.'/availability'));
+
+        // Webhook : la nouvelle disponibilité remplace aussitôt l'ancienne
+        $hook = Contract::example('webhook-availability-changed');
+        $this->webhook($connection, 'availability.changed', $hook['data'], 'evt-live')->assertOk();
+        $this->storeApi($this->store, 'GET', 'orders/carrier-availability')->assertOk()->assertJsonPath('data.0.availability.level', 'busy');
+
+        // L'entreprise ne partage plus (ou version sans disponibilité) : bandeau vide
+        $this->travel(2)->minutes();
+        $this->stub([self::API.'/availability' => Http::response(Contract::example('availability-not-shared'))]);
+        $this->storeApi($this->store, 'GET', 'orders/carrier-availability')->assertOk()->assertJsonCount(0, 'data');
+        $this->travel(2)->minutes();
+        $this->stub([self::API.'/availability' => Http::response(['message' => 'Introuvable'], 404)]);
+        $this->storeApi($this->store, 'GET', 'orders/carrier-availability')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_an_expired_proof_photo_link_is_asked_again(): void
     {
         $connection = $this->connect();

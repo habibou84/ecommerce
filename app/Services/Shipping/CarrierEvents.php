@@ -11,6 +11,8 @@ use App\Support\Tenancy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Jibiat\Socle\Contract\Contract;
 use Jibiat\Socle\Webhooks\WebhookSignature;
 use Throwable;
 
@@ -82,6 +84,12 @@ class CarrierEvents
             'return_handover.updated' => isset($data['return_handover']) ? app(ReturnHandovers::class)->apply($connection, (array) $data['return_handover']) : null,
             // Contrat 1.20 : stock bas à l'entrepôt de l'entreprise, l'équipe est prévenue
             'stock.low' => isset($data['product']) ? app(CarrierStock::class)->low($connection, (array) $data['product']) : null,
+            // Contrat 1.26 : disponibilité en direct près du lieu de ramassage de la boutique, remplace celle gardée
+            'availability.changed' => Cache::put(
+                ShipmentDesk::availabilityKey($connection->id),
+                CarrierAvailability::fromDeliveryApp($data['availability'] ?? null) ?? false,
+                now()->addSeconds(Contract::AVAILABILITY_MAX_AGE_SECONDS),
+            ),
             default => null, // ping : rien à faire ici
         };
     }

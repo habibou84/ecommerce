@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Alert from '../../../components/Alert.vue'
+import CarrierAvailabilityBanner from '../../../components/CarrierAvailabilityBanner.vue'
 import DelivererPicker from '../../../components/DelivererPicker.vue'
 import Icon from '../../../components/Icon.vue'
 import ReturnHandoverBanner from '../../../components/ReturnHandoverBanner.vue'
@@ -403,6 +404,8 @@ async function exportList() {
   <div class="space-y-4">
     <!-- Livreur de Jibiat avec des colis retournés : à confirmer -->
     <ReturnHandoverBanner />
+    <!-- Entreprises de Jibiat connectées : livreurs disponibles maintenant près du point de ramassage -->
+    <CarrierAvailabilityBanner v-if="canManage" />
 
     <!-- Recherche, période, filtres, tri, export -->
     <div class="flex flex-wrap items-center gap-2">
