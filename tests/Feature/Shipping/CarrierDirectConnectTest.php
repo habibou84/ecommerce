@@ -236,6 +236,10 @@ class CarrierDirectConnectTest extends TestCase
         $this->assertSame([['rapide', 'Rapide Express', 1500]], array_map(fn ($d) => [$d['slug'], $d['name'], $d['fee']], $options->json('data.directory')));
         Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://jibiat.com/api/public/directory/quotes'
             && $r['delivery_place'] === 'abidjan-cocody-angre' && $r['pickup_place'] === 'abidjan-cocody-angre');
+
+        // Disponibilité en direct (contrat 1.26) : un livreur qui rentre par ce quartier
+        $this->assertSame('return_trip', $options->json('data.directory.0.availability.level'));
+        $this->assertSame('Livreur sur le chemin retour', $options->json('data.directory.0.availability.label'));
     }
 
     public function test_an_order_for_an_open_company_leaves_at_once(): void

@@ -18,6 +18,7 @@ import http, { download, errorMessage, fieldErrors } from '../../../lib/http'
 import { money, phoneDisplay } from '../../../lib/format'
 import { SOURCES, SOURCE_ICONS } from '../../../lib/orders'
 import ColorIcon from '../../../components/ColorIcon.vue'
+import { availabilityTone } from '../../../lib/shipping'
 import { useAuthStore } from '../../../stores/auth'
 import { platformOn } from '../../../lib/platform'
 
@@ -482,6 +483,8 @@ const delivererCards = computed(() => {
   const o = options.value
   if (!o) return []
   const zoneFee = zone.value?.fee ?? null
+  // Disponibilité en direct des livreurs de l'entreprise (Jibiat, formule Pro chez elle)
+  const live = (a) => (a ? { text: a.message || a.label, tone: availabilityTone(a) } : null)
   const courier = (c) => ({
     key: `courier:${c.id}`, name: c.name, tone: 'bg-emerald-100 text-emerald-800', price: zoneFee,
     sub: ['Mon livreur', c.connected === false ? 'pas encore connecté' : c.is_available ? 'disponible' : 'indisponible', c.all_zones ? 'livre partout' : c.covers_zone && place.value ? `couvre ${place.value.label.split(',')[0]}` : '', c.active_missions ? `${c.active_missions} course(s)` : ''].filter(Boolean).join(' · '),
@@ -490,16 +493,20 @@ const delivererCards = computed(() => {
   const carrier = (c) => ({
     key: `carrier:${c.id}`, name: c.name, tone: 'bg-sky-100 text-sky-800', price: c.covered ? c.fee : null, disabled: (!c.covered && !!place.value) || c.pickup_covered === false, refused: c.pickup_covered === false,
     sub: c.pickup_covered === false ? (c.error || 'Ne ramasse pas à ce point de départ.') : ['Entreprise', c.pickup_covered === true && departure.value?.place ? `ramasse à ${departure.value.place.split(',')[0]}` : '', place.value ? (c.covered ? (c.day_message || `livre ${place.value.label.split(',')[0]}`) : `ne livre pas ${place.value.label.split(',')[0]}`) : ''].filter(Boolean).join(' · '),
-    rank: c.covered ? 2 : 6,
+    // Suggérée : ses livreurs peuvent ramasser tout de suite (libres près de la boutique, ou qui rentrent par ce quartier)
+    rank: c.suggested ? 0 : c.covered ? 2 : 6,
+    suggested: !!c.suggested,
+    live: live(c.availability),
   })
   const directory = (d) => ({
     key: `directory:${d.slug}`, name: d.name, tone: 'bg-violet-100 text-violet-800', price: d.fee, disabled: d.pickup_covered === false, refused: d.pickup_covered === false,
     sub: d.pickup_covered === false ? (d.message || 'Ne ramasse pas à ce point de départ.') : ['Pas encore partenaire', d.request?.status === 'pending' ? 'demande en cours' : d.request?.status === 'confirmation' ? 'à confirmer sur WhatsApp' : 'compte ouvert en un clic'].join(' · '),
-    rank: 4,
+    rank: ['available', 'return_trip'].includes(d.availability?.level) ? 2.5 : 4,
+    live: live(d.availability),
   })
   const all = [...(o.couriers ?? []).map(courier), ...(o.carriers ?? []).map(carrier), ...(o.directory ?? []).map(directory)]
   const recent = o.recent ?? []
-  const sorted = all.filter((e) => !e.disabled).sort((a, b) => (recent.includes(b.key) - recent.includes(a.key)) || (a.rank - b.rank) || ((a.price ?? 1e9) - (b.price ?? 1e9)))
+  const sorted = all.filter((e) => !e.disabled).sort((a, b) => (!!b.suggested - !!a.suggested) || (recent.includes(b.key) - recent.includes(a.key)) || (a.rank - b.rank) || ((a.price ?? 1e9) - (b.price ?? 1e9)))
   const top = sorted.slice(0, 3)
   const current = all.find((e) => e.key === chosen.value)
   if (current && !top.includes(current)) top.splice(2, 1, current)
@@ -516,7 +523,7 @@ const placeHint = computed(() => {
   const c = chosenCarrier.value
   if (c) {
     if (!c.covered) return { tone: 'text-red-700', text: `${c.name} ne livre pas ce quartier.` }
-    const parts = [c.zone ? `Zone ${c.zone} de ${c.name}` : c.name, c.fee !== null ? money(c.fee) : 'tarif non renseigné', c.day_message].filter(Boolean)
+    const parts = [c.zone ? `Zone ${c.zone} de ${c.name}` : c.name, c.fee !== null ? money(c.fee) : 'tarif non renseigné', c.day_message, c.availability?.message].filter(Boolean)
     return { tone: 'text-emerald-800', text: `✓ ${parts.join(' · ')}` }
   }
   if (expedition.value) return { tone: 'text-sky-800', text: `📦 Expédition vers ${expedition.value.city} : un prix convenu avec le client couvre la livraison jusqu'à la gare et les frais d'expédition.` }
@@ -1387,7 +1394,11 @@ async function save() {
                   @click="chosen = d.key"
                 >
                   <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-extrabold" :class="d.tone">{{ initials(d.name) }}</span>
-                  <span class="min-w-0 flex-1"><span class="block truncate font-bold">{{ d.name }}</span><span class="block truncate text-xs text-slate-600">{{ d.sub }}</span></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="flex items-center gap-1.5"><span class="truncate font-bold">{{ d.name }}</span><span v-if="d.suggested" class="shrink-0 rounded-full bg-amber-600 px-2 py-0.5 text-xs font-semibold text-white">Suggéré</span></span>
+                    <span class="block truncate text-xs text-slate-600">{{ d.sub }}</span>
+                    <span v-if="d.live" class="mt-0.5 flex items-start gap-1.5 text-xs font-semibold" :class="d.live.tone.text"><span class="mt-1 h-2 w-2 shrink-0 rounded-full" :class="d.live.tone.dot" />{{ d.live.text }}</span>
+                  </span>
                   <span v-if="canPrice && d.price !== null && d.price !== undefined" class="shrink-0 whitespace-nowrap font-extrabold text-slate-900">{{ money(d.price) }}</span>
                 </button>
                 <button type="button" class="flex w-full items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left disabled:opacity-60" :class="!chosen ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'" :aria-pressed="!chosen" :disabled="!canPrice" @click="chosen = ''">

@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Jibiat\Socle\Contract\Contract;
 use Throwable;
 
 /**
@@ -91,7 +92,9 @@ class CarrierDirectory
         }
 
         $body = array_filter(['delivery_place' => $placeCode, 'pickup_place' => $pickupCode, 'fragile' => $fragile, 'weight_kg' => $weightKg, 'slugs' => $listed->keys()->values()->all()], fn ($v) => $v !== null);
-        $quotes = Cache::remember('carrier-directory-quotes:'.md5(json_encode($body)), now()->addMinutes(10), function () use ($body) {
+        // Avec un point de départ, les devis portent la disponibilité en direct des livreurs (contrat 1.26) : une minute
+        $ttl = $pickupCode !== null ? now()->addSeconds(Contract::AVAILABILITY_MAX_AGE_SECONDS) : now()->addMinutes(10);
+        $quotes = Cache::remember('carrier-directory-quotes:'.md5(json_encode($body)), $ttl, function () use ($body) {
             try {
                 $response = Http::acceptJson()->timeout(6)->post(app(JibiatLink::class)->directoryUrl().'/quotes', $body);
 
@@ -114,8 +117,9 @@ class CarrierDirectory
                     'fee' => isset($q['total']) ? (int) $q['total'] : null, 'zone' => $q['zone'] ?? null, 'earliest_date' => $q['earliest_date'] ?? null,
                     'success_rate' => $c['stats']['success_rate'], 'request' => $c['request'],
                     'pickup_covered' => $q['pickup_covered'] ?? null, 'message' => ($q['covered'] ?? false) ? null : ($q['message'] ?? null),
+                    'availability' => ($q['covered'] ?? false) ? CarrierAvailability::fromDeliveryApp($q['availability'] ?? null) : null,
                 ];
-            })->sortBy(fn (array $q) => [$q['pickup_covered'] === false ? 1 : 0, $q['partner'] ? 0 : 1, $q['fee'] ?? PHP_INT_MAX])->values()->all();
+            })->sortBy(fn (array $q) => [$q['pickup_covered'] === false ? 1 : 0, $q['partner'] ? 0 : 1, $q['availability']['rank'] ?? 9, $q['fee'] ?? PHP_INT_MAX])->values()->all();
     }
 
     /**
