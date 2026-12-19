@@ -10,6 +10,7 @@ use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\LiveSession;
 use App\Models\Order;
+use App\Models\ReplyScenario;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappLink;
 use App\Services\Ai\Assistant;
@@ -106,6 +107,8 @@ class WhatsAppSalesController extends Controller
     {
         $data = $request->validate(['enabled' => ['required', 'boolean']]);
         $this->currentStore()->forceFill(['whatsapp_models' => $data['enabled']])->save();
+        // Le scénario « Nos modèles » du bot suit
+        ReplyScenario::query()->where('kind', 'models')->update(['enabled' => $data['enabled']]);
 
         return $this->show($assistant, $feed);
     }

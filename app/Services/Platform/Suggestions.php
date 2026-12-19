@@ -117,7 +117,7 @@ class Suggestions
                 'Dès que c\'est confirmé, la commande est enregistrée ici. Vous n\'avez rien à saisir.',
             ],
             'cost' => $counted ? '1 commande confirmée = 1 commande de votre solde.' : null,
-            'cta' => ['label' => 'Découvrir Récap', 'to' => '/gestion/whatsapp/ventes'],
+            'cta' => ['label' => 'Découvrir Récap', 'to' => '/gestion/whatsapp/ventes?onglet=recap'],
             'audio' => $this->audio('recap'),
         ];
     }

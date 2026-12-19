@@ -24,7 +24,7 @@ const official = ref(null) // GET /whatsapp
 const sales = ref(null) // GET /whatsapp/sales
 const error = ref('')
 
-const OLD_TABS = { modeles: '/gestion/whatsapp/ventes', catalogue: '/gestion/whatsapp/ventes', assistant: '/gestion/whatsapp/reponses', historique: '/gestion/whatsapp/reponses#historique' }
+const OLD_TABS = { modeles: '/gestion/whatsapp/ventes?onglet=vente-auto', catalogue: '/gestion/whatsapp/ventes?onglet=catalogue', assistant: '/gestion/whatsapp/reponses', historique: '/gestion/whatsapp/reponses#historique' }
 
 // Retour de Facebook : la connexion se termine ici, en grand en haut de la page, puis retour à la page de départ
 const facebook = takeFacebookResult()

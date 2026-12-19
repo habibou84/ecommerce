@@ -3,6 +3,7 @@
 namespace Tests\Feature\Messaging;
 
 use App\Models\Boost;
+use App\Models\Collection;
 use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\Order;
@@ -32,6 +33,8 @@ class ReplyBotTest extends TestCase
 
     private Product $robe;
 
+    private Product $body;
+
     private WhatsappAccount $account;
 
     /** @var list<array<string, mixed>> */
@@ -54,7 +57,7 @@ class ReplyBotTest extends TestCase
         $this->robe = app(CatalogWriter::class)->save($this->store, null, ['title' => 'Robe wax', 'options' => [['name' => 'Taille', 'values' => ['S', 'M', 'L']]], 'variants' => [
             ['options' => ['S'], 'price' => 15000, 'on_hand' => 3], ['options' => ['M'], 'price' => 15000, 'on_hand' => 3], ['options' => ['L'], 'price' => 15000, 'on_hand' => 0],
         ]]);
-        app(CatalogWriter::class)->save($this->store, null, ['title' => 'Body coton', 'variants' => [['price' => 6000, 'on_hand' => 30]]]);
+        $this->body = app(CatalogWriter::class)->save($this->store, null, ['title' => 'Body coton', 'variants' => [['price' => 6000, 'on_hand' => 30]]]);
         $this->actingAs($this->store->owner);
         $this->storeApi($this->store, 'PUT', 'whatsapp', [
             'phone_number_id' => '1098765', 'waba_id' => '2233', 'display_phone' => '+2250700000001', 'access_token' => 'EAAG-token', 'app_secret' => 'app-secret',
@@ -217,7 +220,7 @@ class ReplyBotTest extends TestCase
         $this->storeApi($this->store, 'PUT', 'whatsapp/sales', ['enabled' => false, 'when' => 'always', 'from' => '08:00', 'to' => '20:00', 'per_hour' => 10])->assertOk();
         $this->assertTrue($this->store->fresh()->auto_replies['bot']);
         $this->storeApi($this->store, 'GET', 'whatsapp/bot')->assertOk()
-            ->assertJsonPath('data.scenarios.0.kind', 'welcome')->assertJsonCount(7, 'data.scenarios');
+            ->assertJsonPath('data.scenarios.0.kind', 'welcome')->assertJsonPath('data.scenarios.2.kind', 'models')->assertJsonCount(8, 'data.scenarios');
 
         app(Features::class)->set(ReplyBot::FEATURE, 'hidden');
         $this->storeApi($this->store, 'GET', 'whatsapp/bot')->assertForbidden();
@@ -251,5 +254,39 @@ class ReplyBotTest extends TestCase
         // « 3 » : le vendeur
         $event(['type' => 'message', 'id' => 'Q2', 'from' => '+2250506070809', 'kind' => 'text', 'text' => '3']);
         $this->assertStringContainsString('Quelqu\'un de Awa Mode vous répond', end($texts));
+    }
+
+    public function test_our_models_is_a_scenario_of_the_bot_with_its_text_and_hidden_categories(): void
+    {
+        $robes = Collection::create(['store_id' => $this->store->id, 'title' => 'Robes', 'slug' => 'robes']);
+        $robes->products()->attach($this->robe->id, ['position' => 1]);
+        $bodies = Collection::create(['store_id' => $this->store->id, 'title' => 'Bodies', 'slug' => 'bodies']);
+        $bodies->products()->attach($this->body->id, ['position' => 1]);
+        $models = collect($this->storeApi($this->store, 'GET', 'whatsapp/bot')->assertOk()->assertJsonPath('data.collections.0.title', 'Bodies')->json('data.scenarios'))->firstWhere('kind', 'models');
+        $this->assertTrue($models['enabled']);
+
+        // Texte changé, « Bodies » cachée, un mot en plus
+        $this->storeApi($this->store, 'PUT', 'whatsapp/bot/scenarios/'.$models['id'], [
+            'title' => 'Nos modèles', 'keywords' => ['modeles', 'les tenues'], 'body' => 'Voici les tenues de {boutique} 😍', 'buttons' => [], 'hidden_collections' => [(string) $bodies->id],
+        ])->assertOk();
+        $this->text('Bonsoir, je veux voir les tenues');
+        [$menu] = $this->sent();
+        $this->assertSame('Voici les tenues de Awa Mode 😍', $menu['interactive']['body']['text']);
+        $titles = collect($menu['interactive']['action']['sections'][0]['rows'])->pluck('title')->all();
+        $this->assertContains('Robes', $titles);
+        $this->assertNotContains('Bodies', $titles);
+
+        // Éteint : l'interrupteur des modèles suit, « modèles » ne montre plus rien
+        $this->storeApi($this->store, 'PUT', 'whatsapp/bot/scenarios/'.$models['id'], [
+            'title' => 'Nos modèles', 'enabled' => false, 'keywords' => ['modeles'], 'body' => 'Voici', 'buttons' => [],
+        ])->assertOk();
+        $this->assertFalse($this->store->fresh()->whatsapp_models);
+        $this->assertSame([(string) $bodies->id], ReplyScenario::query()->where('kind', 'models')->value('options')['hidden_collections']);
+        $this->text('modèles', ['from' => '2250101010101']);
+        $this->assertStringNotContainsString('Voici', json_encode($this->sent(), JSON_UNESCAPED_UNICODE));
+
+        // L'ancien interrupteur rallume le scénario
+        $this->storeApi($this->store, 'PUT', 'whatsapp/models', ['enabled' => true])->assertOk();
+        $this->assertTrue(ReplyScenario::query()->where('kind', 'models')->value('enabled'));
     }
 }

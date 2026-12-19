@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Messaging;
 
 use App\Http\Controllers\Controller;
+use App\Models\Collection as ProductCollection;
 use App\Models\ReplyScenario;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappLink;
@@ -36,6 +37,10 @@ class ReplyBotController extends Controller
             'kinds' => collect(ReplyBot::KINDS)->map(fn (array $k, string $kind) => ['kind' => $kind, 'title' => $k['title'], 'hint' => $k['hint']])->values()->all(),
             'actions' => collect(ReplyBot::ACTIONS)->map(fn (string $label, string $action) => ['action' => $action, 'label' => $label])->values()->all(),
             'variables' => ReplyBot::VARIABLES,
+            // Catégories que « Nos modèles » peut montrer : les collections, puis les nouveautés
+            'collections' => ProductCollection::query()->orderBy('sort_order')->orderBy('title')->withCount('products')->get(['id', 'title'])
+                ->map(fn (ProductCollection $c) => ['key' => (string) $c->id, 'title' => $c->title, 'count' => $c->products_count])
+                ->push(['key' => 'new', 'title' => '✨ Nouveautés', 'count' => null])->values()->all(),
             'limits' => ['buttons' => ReplyBot::MAX_BUTTONS, 'button_label' => 20, 'pause_minutes' => ReplyBot::HUMAN_PAUSE_MINUTES, 'silence_hours' => ReplyBot::SILENCE_HOURS],
         ]]);
     }
@@ -65,6 +70,10 @@ class ReplyBotController extends Controller
     public function scenario(Request $request, ReplyScenario $scenario): JsonResponse
     {
         $scenario->update($this->validated($request, $scenario));
+        // « Nos modèles » : l'interrupteur des modèles (lu aussi quand le client écrit « modèles ») suit le scénario
+        if ($scenario->kind === 'models') {
+            $this->currentStore()->forceFill(['whatsapp_models' => $scenario->enabled])->save();
+        }
 
         return $this->show();
     }
@@ -98,6 +107,8 @@ class ReplyBotController extends Controller
             'buttons' => ['present', 'array', 'max:'.ReplyBot::MAX_BUTTONS],
             'buttons.*.label' => ['required', 'string', 'max:20'],
             'buttons.*.action' => ['required', 'string', Rule::in(array_merge(array_keys(ReplyBot::ACTIONS), $ids))],
+            'hidden_collections' => ['sometimes', 'array', 'max:100'],
+            'hidden_collections.*' => ['string', 'max:20'],
         ], [
             'keywords.required' => 'Ajoutez au moins un mot que le client écrit.',
             'buttons.max' => 'WhatsApp permet trois boutons au plus.',
@@ -107,6 +118,11 @@ class ReplyBotController extends Controller
         $data['keywords'] = $wordless ? [] : collect($data['keywords'])->map(fn (string $k) => trim($k))->filter()->unique(fn ($k) => ReplyBot::words($k))->values()->all();
         $data['buttons'] = collect($data['buttons'])->map(fn (array $b) => ['label' => trim($b['label']), 'action' => $b['action']])
             ->reject(fn (array $b) => $scenario !== null && $b['action'] === 'scenario:'.$scenario->id)->values()->all();
+
+        if ($kind === 'models') {
+            $data['options'] = ['hidden_collections' => array_values(array_unique(array_map('strval', $data['hidden_collections'] ?? $scenario?->options['hidden_collections'] ?? [])))];
+        }
+        unset($data['hidden_collections']);
 
         return $data;
     }
@@ -120,6 +136,7 @@ class ReplyBotController extends Controller
             'id' => $s->id, 'kind' => $s->kind, 'title' => $s->title, 'enabled' => $s->enabled, 'keywords' => $s->keywords ?? [],
             'body' => $s->body, 'with_photos' => $s->with_photos, 'buttons' => $s->buttons ?? [], 'uses' => $s->uses,
             'last_used_at' => $s->last_used_at?->toIso8601String(), 'hint' => ReplyBot::KINDS[$s->kind]['hint'] ?? null,
+            'hidden_collections' => $s->options['hidden_collections'] ?? [],
         ];
     }
 }
