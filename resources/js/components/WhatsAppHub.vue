@@ -43,6 +43,20 @@ const tiles = computed(() => [
       </RouterLink>
     </div>
 
+    <!-- Bot de réponses : en marche, et ce qu'il a fait aujourd'hui -->
+    <RouterLink v-if="canManage && data?.bot" to="/gestion/whatsapp/reponses#bot" class="card flex items-center gap-3 px-3.5 py-3">
+      <ColorIcon name="whatsapp" :size="36" />
+      <span class="min-w-0 flex-1">
+        <b class="flex items-center gap-2 text-base">Bot de réponses
+          <span class="rounded-full px-2 py-0.5 text-xs font-bold" :class="data.bot.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'">{{ data.bot.enabled ? 'en marche' : 'éteint' }}</span>
+        </b>
+        <span class="text-sm text-slate-500">{{ data.bot.enabled
+          ? `Aujourd'hui : ${pl(data.bot.today.served, 'client servi', 'clients servis')} · ${pl(data.bot.today.orders, 'commande', 'commandes')} · ${data.bot.today.handoffs} pour vous`
+          : 'Réponses tout de suite, avec photos et boutons' }}</span>
+      </span>
+      <Icon name="chevron" :size="16" class="text-slate-400" />
+    </RouterLink>
+
     <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
       <RouterLink v-for="t in tiles" :key="t.to" :to="t.to" class="flex min-h-[112px] flex-col gap-1.5 rounded-[20px] p-3.5 transition active:scale-[.98]"
                   :class="t.main ? 'bg-brand-grad text-white' : 'card hover:border-slate-400'">

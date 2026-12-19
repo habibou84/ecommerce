@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import Alert from '../../../components/Alert.vue'
 import ColorIcon from '../../../components/ColorIcon.vue'
 import Icon from '../../../components/Icon.vue'
+import ReplyBotPanel from '../../../components/ReplyBotPanel.vue'
 import WhatsAppAssistant from '../../../components/WhatsAppAssistant.vue'
 import WhatsAppAutomations from '../../../components/WhatsAppAutomations.vue'
 import http, { errorMessage } from '../../../lib/http'
@@ -44,6 +45,9 @@ const SHORT = { order_confirmation: 'Demande de confirmation', courier_on_the_wa
       <Icon name="help" :size="18" class="mt-0.5 shrink-0" />
       <span>Dès que vous répondez à un client, depuis l'application ou depuis votre téléphone, les assistants se taisent pour lui.</span>
     </p>
+
+    <!-- Bot de réponses sans IA (fonction ouverte par la console) -->
+    <ReplyBotPanel v-if="sales.bot" />
 
     <!-- Réponses automatiques -->
     <WhatsAppAssistant :data="sales" @update="sales = $event" />
