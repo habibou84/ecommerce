@@ -12,6 +12,7 @@ use App\Models\Order;
 use App\Models\Place;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\ReplyScenario;
 use App\Models\Store;
 use App\Models\VolumePrice;
 use App\Services\Live\LiveCheckout;
@@ -107,7 +108,8 @@ class ModelsOnWhatsApp
         if (! $this->enabled($conversation)) {
             return false;
         }
-        if (self::asks($text)) {
+        // « modèles » écrit par le client : seulement si « Nos modèles » est allumé (le bot seul ne suffit pas)
+        if (self::asks($text) && $this->store($conversation)->whatsapp_models) {
             return Cache::add('models-menu:'.$conversation->id, 1, self::MENU_SECONDS) ? $this->categories($conversation) : true;
         }
 
@@ -142,7 +144,11 @@ class ModelsOnWhatsApp
     public function categories(Conversation $conversation): bool
     {
         $store = $this->store($conversation);
-        $rows = $this->categoryRows($store);
+        // Réglages du scénario « Nos modèles » du bot : texte d'accueil et catégories cachées
+        $setup = ReplyScenario::forStore($store->id)->where('kind', 'models')->first();
+        $hidden = array_map('strval', $setup?->options['hidden_collections'] ?? []);
+        $rows = array_values(array_filter($this->categoryRows($store), fn (array $r) => ! in_array($r['key'] === 'new' ? 'new' : ltrim($r['key'], 'c'), $hidden, true)
+            || in_array($r['key'], ['all', 'packs'], true)));
         if ($rows === []) {
             return $this->text($conversation, 'Nos modèles arrivent bientôt 🙏 Écrivez-nous ce que vous cherchez, on vous répond ici.');
         }
@@ -153,7 +159,7 @@ class ModelsOnWhatsApp
         if (count($rows) < 10) {
             $rows[] = ['key' => 'fees', 'title' => '🛵 Prix de livraison', 'description' => 'Le prix pour votre commune'];
         }
-        $intro = 'Bonjour 👋 Voici nos catégories. Touchez pour voir les photos :';
+        $intro = trim(ReplyBot::fill($setup?->body, ['boutique' => $store->name])) ?: 'Bonjour 👋 Voici nos catégories. Touchez pour voir les photos :';
         $this->remember($conversation, ['step' => 'categories', 'options' => array_combine(range(1, count($rows)), array_column($rows, 'key'))]);
         $official = $this->rich($conversation, $intro.' (catégories)', fn (WhatsAppCloud $cloud, $account, string $to) => $cloud->sendList($account, $to, $intro, 'Voir les catégories', 'Catégories',
             array_map(fn (array $r) => ['id' => $r['key'] === 'fees' ? 'fees:menu' : 'models:cat:'.$r['key'].':0', 'title' => $r['title'], 'description' => $r['description']], $rows)));
@@ -162,7 +168,7 @@ class ModelsOnWhatsApp
         }
         $lines = collect($rows)->map(fn (array $r, int $i) => '*'.($i + 1).'* '.$r['title'].' · '.$r['description'])->implode("\n");
 
-        return $this->text($conversation, "Bonjour 👋 Voici nos catégories :\n\n{$lines}\n\n👉 Écrivez *le numéro* de la catégorie.");
+        return $this->text($conversation, "{$intro}\n\n{$lines}\n\n👉 Écrivez *le numéro* de la catégorie.");
     }
 
     /**

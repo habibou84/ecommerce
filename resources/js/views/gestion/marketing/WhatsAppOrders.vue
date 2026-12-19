@@ -143,7 +143,7 @@ async function share() {
 
 <template>
   <div class="mx-auto max-w-2xl space-y-3 pb-8">
-    <RouterLink to="/gestion/whatsapp/ventes" class="back-link inline-flex items-center gap-1 text-sm link-ink">← Assistant des ventes</RouterLink>
+    <RouterLink to="/gestion/whatsapp/ventes?onglet=commandes" class="back-link inline-flex items-center gap-1 text-sm link-ink">← Assistant des ventes</RouterLink>
     <Alert v-if="error">{{ error }}</Alert>
 
     <!-- ═══ Préparer ═══ -->

@@ -76,6 +76,9 @@ class ReplyBot
         'ad' => ['title' => 'Arrivée par une pub', 'hint' => 'La fiche de l\'article du boost', 'keywords' => [], 'enabled' => true, 'with_photos' => true,
             'body' => "Merci pour votre message 😍\n*{article}* : {prix}\n{tailles}",
             'buttons' => [['label' => '🛍️ Commander', 'action' => 'order'], ['label' => '🛵 Livraison', 'action' => 'delivery'], ['label' => '📞 Le vendeur', 'action' => 'seller']]],
+        'models' => ['title' => 'Nos modèles', 'hint' => 'Catégories et photos, « Je prends »', 'enabled' => true, 'with_photos' => true,
+            'keywords' => ['modeles', 'catalogue', 'vous avez quoi', 'photos', 'nouveautes'],
+            'body' => 'Bonjour 👋 Voici nos catégories. Touchez pour voir les photos :', 'buttons' => []],
         'price' => ['title' => 'Prix d\'un article', 'hint' => '« prix », « combien »…', 'enabled' => true, 'with_photos' => true,
             'keywords' => ['prix', 'combien', 'c est combien', 'tarif', 'ca coute'],
             'body' => "*{article}* est à {prix}.\n{tailles}",
@@ -95,7 +98,7 @@ class ReplyBot
     ];
 
     /** Scénarios cherchés par les mots du client, dans cet ordre (les ajoutés par le marchand d'abord) */
-    private const BY_WORDS = ['custom', 'order_status', 'hours', 'delivery', 'price'];
+    private const BY_WORDS = ['custom', 'order_status', 'hours', 'delivery', 'models', 'price'];
 
     private const STOP_WORDS = ['les', 'des', 'une', 'pour', 'avec', 'sans', 'est', 'c est', 'vous', 'nous', 'votre', 'cette', 'ces', 'svp', 'bonjour', 'bonsoir', 'combien', 'prix'];
 
@@ -125,13 +128,19 @@ class ReplyBot
         foreach (self::KINDS as $kind => $default) {
             $position++;
             if (! in_array($kind, $existing, true)) {
-                ReplyScenario::create(['store_id' => $store->id, 'kind' => $kind, 'title' => $default['title'], 'enabled' => $default['enabled'],
+                // « Nos modèles » reprend l'interrupteur des modèles d'avant le bot
+                $enabled = $kind === 'models' ? (bool) $store->whatsapp_models : $default['enabled'];
+                ReplyScenario::create(['store_id' => $store->id, 'kind' => $kind, 'title' => $default['title'], 'enabled' => $enabled,
                     'keywords' => $default['keywords'], 'body' => $default['body'], 'with_photos' => $default['with_photos'],
                     'buttons' => $default['buttons'], 'sort_order' => $position * 10]);
             }
         }
 
-        return ReplyScenario::forStore($store->id)->orderBy('sort_order')->orderBy('id')->get();
+        // Ordre du parcours du client (KINDS), puis ceux ajoutés par le marchand
+        $order = array_flip(array_keys(self::KINDS));
+
+        return ReplyScenario::forStore($store->id)->orderBy('sort_order')->orderBy('id')->get()
+            ->sortBy(fn (ReplyScenario $s) => $order[$s->kind] ?? count($order), SORT_NUMERIC)->values();
     }
 
     /**
@@ -278,6 +287,7 @@ class ReplyBot
                 ? $this->product($store, $conversation, $scenario, (int) $id)
                 : $this->models->categories($conversation),
             'delivery' => $this->sent($store, $conversation, $scenario, $this->fees->list($conversation)),
+            'models' => $this->sent($store, $conversation, $scenario, $this->models->categories($conversation)),
             'order_status' => $this->status($store, $conversation, $scenario),
             default => $this->send($store, $conversation, $scenario),
         };

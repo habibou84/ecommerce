@@ -9,7 +9,8 @@ import ToggleSwitch from './ToggleSwitch.vue'
 import http, { errorMessage, fieldErrors } from '../lib/http'
 
 /**
- * Bot de réponses, sans IA : un interrupteur, les scénarios (accueil, pub, prix, livraison, suivi, horaires, message
+ * Vente automatique (le bot, sans IA), onglet de l'Assistant des ventes : un interrupteur, les scénarios dans l'ordre
+ * du parcours du client (accueil, pub, nos modèles, prix, livraison, suivi, horaires, message
  * pas compris, et ceux du marchand), et pour chacun les mots du client, le texte, la photo de l'article et les
  * boutons. Le prix et les tailles viennent de la fiche produit.
  */
@@ -57,6 +58,7 @@ const HELP = {
   delivery: 'Les communes et leurs prix, lus dans vos tarifs de livraison.',
   order_status: 'Le statut de la dernière commande passée avec son numéro.',
   fallback: 'Le menu une première fois ; la deuxième, vous êtes prévenu et le bot se tait 6 h.',
+  models: 'Vos catégories, puis une photo par modèle avec le prix, les tailles en stock et « 🛍️ Je prends », qui ouvre la commande.',
 }
 
 const scenarios = computed(() => bot.value?.scenarios ?? [])
@@ -73,12 +75,12 @@ async function toggleScenario(s, on) {
 
 // Fiche d'un scénario
 const open = ref(false)
-const form = reactive({ id: null, kind: 'custom', title: '', enabled: true, keywords: [], body: '', with_photos: true, buttons: [] })
+const form = reactive({ id: null, kind: 'custom', title: '', enabled: true, keywords: [], body: '', with_photos: true, buttons: [], hidden_collections: [] })
 const errors = ref({})
 const bodyInput = ref(null)
 
 function edit(s) {
-  Object.assign(form, s ? JSON.parse(JSON.stringify(s)) : { id: null, kind: 'custom', title: '', enabled: true, keywords: [], body: '', with_photos: false, buttons: [] })
+  Object.assign(form, s ? JSON.parse(JSON.stringify(s)) : { id: null, kind: 'custom', title: '', enabled: true, keywords: [], body: '', with_photos: false, buttons: [], hidden_collections: [] })
   errors.value = {}
   open.value = true
 }
@@ -90,6 +92,12 @@ function addVariable(name) {
 }
 
 const braced = (v) => `{${v}}`
+
+// « Nos modèles » : catégories montrées au client (les autres sont cachées)
+const shown = (key) => !form.hidden_collections.includes(key)
+function showCategory(key, on) {
+  form.hidden_collections = on ? form.hidden_collections.filter((k) => k !== key) : [...form.hidden_collections, key]
+}
 
 function addButton() {
   if (form.buttons.length < bot.value.limits.buttons) form.buttons.push({ label: '', action: 'seller' })
@@ -122,11 +130,11 @@ const preview = computed(() => (form.body ?? '')
     <div class="flex items-start gap-3">
       <ColorIcon name="whatsapp" :size="44" />
       <div class="min-w-0 flex-1">
-        <h3 class="text-lg font-extrabold">Bot de réponses</h3>
-        <p class="explain">Il répond tout de suite, avec vos phrases, vos photos et des boutons.</p>
-        <p class="explain-detail">Le prix et les tailles viennent de vos articles. « Commander » prend la commande dans WhatsApp.</p>
+        <h3 class="text-lg font-extrabold">Vente automatique</h3>
+        <p class="explain">Le bot répond tout de suite, montre vos articles et prend la commande.</p>
+        <p class="explain-detail">Le prix et les tailles viennent de vos articles. Sans IA : rien n'est compté sur vos points.</p>
       </div>
-      <ToggleSwitch :model-value="bot.enabled" :disabled="busy" label="Bot de réponses en marche" class="mt-1" @update:model-value="toggleBot" />
+      <ToggleSwitch :model-value="bot.enabled" :disabled="busy" label="Vente automatique en marche" class="mt-1" @update:model-value="toggleBot" />
     </div>
 
     <p v-if="bot.channel === null" class="rounded-xl bg-ocre-50 p-3 text-sm font-semibold text-ocre-800">Connectez d'abord votre numéro WhatsApp : le bot répondra par lui.</p>
@@ -138,8 +146,10 @@ const preview = computed(() => (form.body ?? '')
       <div class="rounded-xl bg-ocre-50 p-2"><b class="block text-2xl">{{ bot.today.handoffs }}</b><span class="text-xs text-slate-600">pour vous</span></div>
     </div>
 
-    <ul class="divide-y divide-slate-100 rounded-xl border border-slate-200" :class="bot.enabled ? '' : 'opacity-60'">
-      <li v-for="s in scenarios" :key="s.id" class="flex items-center gap-3 px-3 py-3">
+    <p class="text-xs font-black uppercase tracking-wide text-slate-500">Le parcours du client</p>
+    <ul class="-mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200" :class="bot.enabled ? '' : 'opacity-60'">
+      <template v-for="s in scenarios" :key="s.id">
+      <li class="flex items-center gap-3 px-3 py-3">
         <button type="button" class="min-w-0 flex-1 text-left" @click="edit(s)">
           <b class="block text-base">{{ s.title }}</b>
           <span class="block truncate text-sm text-slate-500">{{ s.kind === 'custom' ? s.keywords.map((k) => `« ${k} »`).join(', ') : s.hint }}</span>
@@ -147,6 +157,12 @@ const preview = computed(() => (form.body ?? '')
         </button>
         <ToggleSwitch :model-value="s.enabled" :disabled="busy" :label="`Scénario ${s.title}`" @update:model-value="toggleScenario(s, $event)" />
       </li>
+      <!-- « Commander » : toujours là après le prix (bouton des fiches articles et « Je prends ») -->
+      <li v-if="s.kind === 'price'" class="flex items-center gap-3 px-3 py-3">
+        <span class="min-w-0 flex-1"><b class="block text-base">Commander</b><span class="block text-sm text-slate-500">Taille, quartier, récap « Je confirme »</span></span>
+        <span class="text-xs font-black text-emerald-800">toujours</span>
+      </li>
+      </template>
     </ul>
     <button type="button" class="btn-secondary w-full" @click="edit(null)"><Icon name="plus" :size="18" /> Nouveau scénario</button>
     <p class="explain-detail">Dès que vous répondez à un client, le bot se tait pour lui pendant {{ bot.limits.pause_minutes }} min.<template v-if="bot.ai_enabled"> Ce qu'il ne comprend pas va à l'assistant IA.</template></p>
@@ -178,12 +194,23 @@ const preview = computed(() => (form.body ?? '')
           <p v-if="preview" class="mt-2 whitespace-pre-line rounded-xl bg-emerald-50 p-3 text-sm text-slate-800">{{ preview }}</p>
         </div>
 
+        <div v-if="form.kind === 'models'">
+          <span class="label">Catégories montrées</span>
+          <span class="explain-detail">Ce sont vos collections. Éteignez celles à cacher.</span>
+          <ul class="mt-1 divide-y divide-slate-100">
+            <li v-for="c in bot.collections" :key="c.key" class="flex items-center gap-3 py-2.5">
+              <span class="min-w-0 flex-1 text-base font-bold">{{ c.title }}<span v-if="c.count !== null" class="text-sm font-normal text-slate-500"> · {{ c.count }} modèle{{ c.count > 1 ? 's' : '' }}</span></span>
+              <ToggleSwitch :model-value="shown(c.key)" :label="`Montrer ${c.title}`" @update:model-value="showCategory(c.key, $event)" />
+            </li>
+          </ul>
+        </div>
+
         <label v-if="['ad', 'price'].includes(form.kind)" class="flex items-center justify-between gap-3">
           <span><b class="block text-sm">Photo de l'article</b><span class="text-xs text-slate-500">En tête du message</span></span>
           <ToggleSwitch v-model="form.with_photos" label="Photo de l'article" />
         </label>
 
-        <div v-if="!NO_BODY.includes(form.kind)">
+        <div v-if="!NO_BODY.includes(form.kind) && form.kind !== 'models'">
           <span class="label">Boutons ({{ form.buttons.length }}/{{ bot.limits.buttons }})</span>
           <div v-for="(b, i) in form.buttons" :key="i" class="mt-2 flex gap-2">
             <input v-model="b.label" class="input min-w-0 flex-1" maxlength="20" placeholder="Texte du bouton" :aria-label="`Texte du bouton ${i + 1}`" />
