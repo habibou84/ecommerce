@@ -16,6 +16,7 @@ use App\Notifications\CustomerMessage;
 use App\Services\Accounts\TeamNotifier;
 use App\Services\Live\LiveSales;
 use App\Services\Messaging\AutoReplier;
+use App\Services\Messaging\ReplyBot;
 use App\Services\Social\MetaSocial;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -125,9 +126,11 @@ class Inbox
 
         // Bouton ou ligne de liste touchés : leur identifiant (ex. « live:place:12 ») accompagne le libellé
         $payload = $message['interactive']['button_reply']['id'] ?? $message['interactive']['list_reply']['id'] ?? $message['button']['payload'] ?? null;
+        // Client arrivé par une pub « Envoyer un message » : la pub (celle d'un boost) dit de quel article il parle
+        $adId = ($message['referral']['source_type'] ?? null) === 'ad' && filled($message['referral']['source_id'] ?? null) ? (string) $message['referral']['source_id'] : null;
 
         return $this->land($account->store_id, '+'.ltrim($from, '+'), $name, $type, $body, $providerId, $sentAt, false,
-            $type === 'image' ? ($message['image']['id'] ?? null) : null, is_string($payload) ? $payload : null);
+            $type === 'image' ? ($message['image']['id'] ?? null) : null, is_string($payload) ? $payload : null, $adId);
     }
 
     /**
@@ -256,7 +259,7 @@ class Inbox
     /**
      * @param  ?string  $mediaId  photo reçue par le WhatsApp officiel (identifiant de média de Meta, lu à la demande)
      */
-    private function land(int $storeId, string $phone, ?string $name, string $type, string $body, ?string $providerId, Carbon $sentAt, bool $viaLink, ?string $mediaId = null, ?string $payload = null): ConversationMessage
+    private function land(int $storeId, string $phone, ?string $name, string $type, string $body, ?string $providerId, Carbon $sentAt, bool $viaLink, ?string $mediaId = null, ?string $payload = null, ?string $adId = null): ConversationMessage
     {
         $received = DB::transaction(function () use ($storeId, $phone, $name, $type, $body, $providerId, $sentAt, $viaLink, $mediaId) {
             $conversation = Conversation::forStore($storeId)->lockForUpdate()->firstOrNew(['channel' => 'whatsapp', 'contact' => $phone]);
@@ -291,8 +294,9 @@ class Inbox
         if ($store) {
             $this->team->notify($store, Permission::OrdersConfirm->value, new CustomerMessage($conversation, $body));
         }
-        // Vente en live : code d'un article (« A3 ») ou quartier attendu ; sinon, réponse automatique habituelle
-        if (! app(LiveSales::class)->fromWhatsApp($conversation, $created, $payload)) {
+        // Vente en live, récap, modèles, prix de livraison ; sinon le bot de réponses (scénarios de la boutique) ;
+        // sinon la réponse automatique de l'assistant IA
+        if (! app(LiveSales::class)->fromWhatsApp($conversation, $created, $payload) && ! app(ReplyBot::class)->handle($conversation, $created, $payload, $adId)) {
             app(AutoReplier::class)->schedule($created);
         }
 
