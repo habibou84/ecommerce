@@ -17,6 +17,7 @@ use App\Models\VolumePrice;
 use App\Services\Live\LiveCheckout;
 use App\Services\Live\LiveImages;
 use App\Services\Live\LiveSales;
+use App\Services\Messaging\ReplyBot;
 use App\Services\Orders\OrderDesk;
 use App\Services\Places\PlaceMatcher;
 use App\Services\Places\Places;
@@ -88,7 +89,8 @@ class ModelsOnWhatsApp
     public function enabled(Conversation $conversation): bool
     {
         $store = $conversation->store ?? Store::find($conversation->store_id);
-        if ($store === null || ! $store->whatsapp_models || $conversation->channel !== 'whatsapp') {
+        // Le bot de réponses s'appuie sur les modèles pour « Commander » : allumé, il ouvre aussi la commande ici
+        if ($store === null || ! ($store->whatsapp_models || ReplyBot::on($store)) || $conversation->channel !== 'whatsapp') {
             return false;
         }
 
@@ -317,6 +319,34 @@ class ModelsOnWhatsApp
 
             return $left === null || $left > 0;
         })->values();
+    }
+
+    /**
+     * Fiche d'un article pour le bot de réponses : la légende des modèles (nom, prix, gros, packs, tailles), le prix le
+     * plus bas, les tailles encore en stock et la photo. Null si l'article n'est plus en vente.
+     *
+     * @return array{title: string, caption: string, price: int, sizes: string, image: ?string, in_stock: bool}|null
+     */
+    public function card(Store $store, int $productId): ?array
+    {
+        $product = $this->catalog->products($store)->with(['images', 'variants' => fn ($q) => $q->where('is_active', true)->with(['image', 'option1', 'option2', 'option3', 'product'])])->find($productId);
+        if ($product === null) {
+            return null;
+        }
+        $availability = $this->catalog->availability($store, $product->variants->pluck('id')->all());
+        $left = $this->inStock($product, $availability);
+        $context = $this->pricing->context($store->id, [$product->id]);
+        $variants = $left->isNotEmpty() ? $left : $product->variants;
+        $image = rescue(fn () => ($v = $product->variants->first(fn (ProductVariant $v) => $v->image_id) ?? $product->variants->first()) ? app(LiveImages::class)->variant($v) : null, null, false);
+
+        return [
+            'title' => $product->title,
+            'caption' => $left->isNotEmpty() ? $this->caption($store, $product, $availability) : '*'.$product->title.'*',
+            'price' => (int) $variants->map(fn (ProductVariant $v) => $this->pricing->unit($context, $v)['price'])->min(),
+            'sizes' => $product->has_variants ? $left->map(fn (ProductVariant $v) => $v->title)->unique()->implode(', ') : '',
+            'image' => $image,
+            'in_stock' => $left->isNotEmpty(),
+        ];
     }
 
     /**
