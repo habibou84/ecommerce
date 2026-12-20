@@ -5,6 +5,7 @@ import Field from '../../../components/Field.vue'
 import Modal from '../../../components/Modal.vue'
 import PlacesPicker from '../../../components/PlacesPicker.vue'
 import DeliveryTabs from '../../../components/DeliveryTabs.vue'
+import ToggleSwitch from '../../../components/ToggleSwitch.vue'
 import http, { errorMessage, fieldErrors } from '../../../lib/http'
 import { formatDateTime, money } from '../../../lib/format'
 
@@ -18,6 +19,13 @@ const MODES = [
   ['off', 'Je choisis moi-même', 'Vous choisissez le livreur à chaque commande, avec « Faire livrer ».', false],
   ['suggest', 'On me propose, je confirme', 'Le livreur le mieux placé est déjà choisi : vous validez ou en prenez un autre.', true],
   ['auto', 'Automatique', 'Dès la confirmation, la commande part chez un livreur libre. Rien à faire.', false],
+]
+
+// Sans cas particulier : qui livre d'abord
+const DEFAULTS = [
+  ['stock_holder', 'L\'entreprise qui a mon stock', 'La commande part chez l\'entreprise dont l\'entrepôt a tous les articles. Elle prépare et livre.'],
+  ['own_courier', 'Mes livreurs', 'Un de vos livreurs du quartier, sinon l\'entreprise la moins chère.'],
+  ['cheapest', 'Le moins cher', 'Le livreur ou l\'entreprise qui coûte le moins pour ce lieu.'],
 ]
 
 // Entre plusieurs livreurs qui conviennent
@@ -159,8 +167,16 @@ function describe(rule) {
           <p class="mb-1.5 font-medium">Comment le livreur est choisi</p>
           <ol class="list-decimal space-y-1 pl-5 text-slate-600">
             <li>Si un <strong>cas particulier</strong> ci-dessous correspond à la commande, c'est lui qui décide.</li>
-            <li>Sinon, <strong>un de vos livreurs</strong> qui livre ce lieu et qui est disponible{{ data.courier_dispatch === 'round_robin' ? ', chacun son tour' : ' : le plus proche d\'abord, puis le moins occupé' }}. Un livreur sans lieu choisi livre partout.</li>
-            <li>S'il n'y en a pas, <strong>l'entreprise de livraison la moins chère</strong> parmi celles que vous avez ajoutées.</li>
+            <template v-if="data.dispatch_default === 'stock_holder'">
+              <li>Sinon, <strong>l'entreprise qui a votre stock</strong> : celle dont l'entrepôt a tous les articles (une commande n'est jamais coupée en deux). Elle la prépare et la livre au jour qu'elle fixe.</li>
+              <li>Si le stock est chez vous, <strong>un de vos livreurs</strong>, sinon l'entreprise la moins chère.</li>
+              <li v-if="data.assignment_mode === 'auto'">Si aucun entrepôt n'a tout, la commande attend dans <strong>« À faire livrer »</strong> et vous êtes prévenu.</li>
+            </template>
+            <li v-else-if="data.dispatch_default === 'cheapest'">Sinon, <strong>le moins cher</strong> : le livreur ou l'entreprise qui coûte le moins pour ce lieu.</li>
+            <template v-else>
+              <li>Sinon, <strong>un de vos livreurs</strong> qui livre ce lieu et qui est disponible{{ data.courier_dispatch === 'round_robin' ? ', chacun son tour' : ' : le plus proche d\'abord, puis le moins occupé' }}. Un livreur sans lieu choisi livre partout.</li>
+              <li>S'il n'y en a pas, <strong>l'entreprise de livraison la moins chère</strong> parmi celles que vous avez ajoutées.</li>
+            </template>
             <li v-if="data.assignment_mode === 'auto'">Si aucun livreur ni entreprise n'est libre, la commande n'est confiée à personne : elle reste dans <strong>« À faire livrer »</strong> et vous êtes prévenu (la raison est notée dans son historique et dans le bilan ci-dessus).</li>
             <li v-if="data.assignment_mode === 'auto'">Si le livreur refuse, elle est confiée aussitôt à un autre livreur{{ data.mission_timeout_minutes ? `, et aussi s'il ne l'accepte pas en ${data.mission_timeout_minutes} min` : '' }}.</li>
           </ol>
@@ -169,6 +185,33 @@ function describe(rule) {
       </section>
 
       <section v-if="data.assignment_mode !== 'off'" class="card space-y-4 p-4">
+        <div>
+          <h3 class="mb-1 font-semibold">Qui livre d'abord ?</h3>
+          <p class="explain-detail mb-2">Quand aucun cas particulier ne correspond.</p>
+          <div class="grid gap-2 sm:grid-cols-3">
+            <label v-for="[value, label, help] in DEFAULTS" :key="value" class="flex cursor-pointer gap-2 rounded-lg border p-3 text-sm"
+                   :class="data.dispatch_default === value ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'">
+              <input type="radio" :checked="data.dispatch_default === value" class="mt-0.5 accent-emerald-700" @change="settings({ dispatch_default: value })" />
+              <span><span class="block text-base font-semibold text-slate-900">{{ label }}</span><span class="explain-detail">{{ help }}</span></span>
+            </label>
+          </div>
+          <p v-if="data.dispatch_default === 'stock_holder'" class="mt-2 rounded-lg p-3 text-sm" :class="data.stock_holders.length ? 'bg-slate-50 text-slate-700' : 'bg-amber-50 text-amber-900'">
+            <template v-if="data.stock_holders.length">Stock chez : <strong>{{ data.stock_holders.map((h) => h.carrier ?? h.name).join(', ') }}</strong>.</template>
+            <template v-else>Vous n'avez confié de stock à aucune entreprise : vos livreurs livrent, comme avec « Mes livreurs ». <RouterLink to="/gestion/stock" class="link-ink">Confier du stock ▸</RouterLink></template>
+          </p>
+        </div>
+        <div class="space-y-3">
+          <h3 class="font-semibold">Prévenir le client</h3>
+          <div class="flex items-start gap-3 text-sm">
+            <span class="min-w-0 flex-1"><span class="block font-medium">Jour de livraison</span><span class="explain-detail">Quand la commande part chez une entreprise, le client reçoit le jour qu'elle a fixé (« livraison prévue demain »).</span></span>
+            <ToggleSwitch :model-value="data.announce_delivery_day" label="Jour de livraison" @update:model-value="settings({ announce_delivery_day: $event })" />
+          </div>
+          <div class="flex items-start gap-3 text-sm">
+            <span class="min-w-0 flex-1"><span class="block font-medium">Retard quand le stock manque</span><span class="explain-detail">Le client sait que sa commande est bien prise et qu'elle partira dès que l'article arrive.</span></span>
+            <ToggleSwitch :model-value="data.stock_delay_notice" label="Retard quand le stock manque" @update:model-value="settings({ stock_delay_notice: $event })" />
+          </div>
+          <p class="explain-detail">Envoyé sur WhatsApp, dans la conversation du client s'il vous a écrit depuis moins de 24 h (gratuit).</p>
+        </div>
         <div>
           <h3 class="mb-2 font-semibold">Entre plusieurs de vos livreurs, lequel ?</h3>
           <div class="grid gap-2 sm:grid-cols-2">
@@ -237,6 +280,7 @@ function describe(rule) {
         <Field id="rule-action" label="… alors elle est livrée par" :error="errors.action">
           <select id="rule-action" v-model="editing.action" class="input">
             <option value="own_courier">Un de mes livreurs (qui couvre le lieu et disponible)</option>
+            <option value="stock_holder">L'entreprise qui a mon stock (son entrepôt a tous les articles)</option>
             <option value="carrier">Une entreprise de livraison précise</option>
             <option value="cheapest">Le moins cher</option>
             <option value="fastest">Le plus rapide (d'après l'historique)</option>

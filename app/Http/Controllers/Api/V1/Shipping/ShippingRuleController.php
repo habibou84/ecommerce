@@ -4,12 +4,15 @@ namespace App\Http\Controllers\Api\V1\Shipping;
 
 use App\Enums\OrderStatus;
 use App\Enums\ShipmentStatus;
+use App\Enums\StockLocationType;
 use App\Http\Controllers\Controller;
 use App\Models\CarrierConnection;
 use App\Models\Order;
 use App\Models\OrderEvent;
 use App\Models\Place;
 use App\Models\ShippingRule;
+use App\Models\StockLocation;
+use App\Services\Shipping\DeliveryAdvisor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +35,12 @@ class ShippingRuleController extends Controller
             'data' => ShippingRule::with('connection:id,name')->orderBy('priority')->orderBy('id')->get()->map(fn (ShippingRule $r) => $this->present($r)),
             'assignment_mode' => $this->currentStore()->assignment_mode,
             'courier_dispatch' => $this->currentStore()->courier_dispatch,
+            'dispatch_default' => $this->currentStore()->dispatch_default,
+            'announce_delivery_day' => $this->currentStore()->announce_delivery_day,
+            'stock_delay_notice' => $this->currentStore()->stock_delay_notice,
+            // Stock confié à une entreprise de livraison (son entrepôt) : le choix « l'entreprise qui a mon stock » a un sens
+            'stock_holders' => StockLocation::where('type', StockLocationType::CarrierHub->value)->where('is_active', true)->whereNotNull('carrier_connection_id')
+                ->with('carrierConnection:id,name')->get()->map(fn (StockLocation $l) => ['id' => $l->id, 'name' => $l->name, 'carrier' => $l->carrierConnection?->name])->values(),
             'mission_timeout_minutes' => $this->currentStore()->mission_timeout_minutes,
             'summary' => $this->summary(),
             'actions' => ShippingRule::ACTIONS,
@@ -72,6 +81,9 @@ class ShippingRuleController extends Controller
         $data = $request->validate([
             'assignment_mode' => ['sometimes', Rule::in(['off', 'suggest', 'auto'])],
             'courier_dispatch' => ['sometimes', Rule::in(['nearest', 'round_robin'])],
+            'dispatch_default' => ['sometimes', Rule::in(DeliveryAdvisor::DEFAULTS)],
+            'announce_delivery_day' => ['sometimes', 'boolean'],
+            'stock_delay_notice' => ['sometimes', 'boolean'],
             'mission_timeout_minutes' => ['sometimes', 'nullable', 'integer', Rule::in(self::TIMEOUTS)],
             'order' => ['sometimes', 'array'],
             'order.*' => ['integer'],
@@ -79,7 +91,7 @@ class ShippingRuleController extends Controller
 
         DB::transaction(function () use ($data) {
             $store = $this->currentStore();
-            $store->forceFill(array_intersect_key($data, array_flip(['assignment_mode', 'courier_dispatch', 'mission_timeout_minutes'])))->save();
+            $store->forceFill(array_intersect_key($data, array_flip(['assignment_mode', 'courier_dispatch', 'dispatch_default', 'announce_delivery_day', 'stock_delay_notice', 'mission_timeout_minutes'])))->save();
             foreach (array_values($data['order'] ?? []) as $i => $id) {
                 ShippingRule::whereKey($id)->update(['priority' => $i + 1]);
             }
