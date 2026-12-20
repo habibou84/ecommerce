@@ -69,7 +69,8 @@ class CarrierArrivals
      */
     public function suggestions(CarrierConnection $connection): array
     {
-        $hubs = $this->hubs($connection)->pluck('id');
+        // L'entrepôt où la boutique dépose (le premier : celui choisi)
+        $hubs = $this->hubs($connection)->take(1)->pluck('id');
         $mapped = CarrierProductMapping::where('connection_id', $connection->id)->pluck('variant_id');
         $sold = OrderItem::query()->whereNotNull('variant_id')
             ->whereIn('order_id', Order::withoutGlobalScopes()->where('store_id', $connection->store_id)
@@ -80,7 +81,7 @@ class CarrierArrivals
 
         $ids = $mapped->merge($sold->keys())->merge($waiting->keys())->unique()->values();
 
-        return ProductVariant::with('product')->whereIn('id', $ids)->get()
+        return ProductVariant::with(['product.images', 'image'])->whereIn('id', $ids)->get()
             ->filter(fn (ProductVariant $v) => $v->product?->track_inventory ?? true)
             ->map(function (ProductVariant $v) use ($mapped, $sold, $waiting, $available) {
                 $atHub = (int) ($available[$v->id] ?? 0);
@@ -90,6 +91,7 @@ class CarrierArrivals
                     'variant_id' => $v->id,
                     'label' => $v->fullTitle(),
                     'sku' => $v->sku,
+                    'image' => ($v->image ?? $v->product?->images->first())?->urls()['thumb'] ?? null,
                     'declared' => $mapped->contains($v->id),
                     'available' => $atHub,
                     'sold' => (int) ($sold[$v->id] ?? 0),
@@ -113,13 +115,7 @@ class CarrierArrivals
             throw new BusinessRuleException('Choisissez d\'abord l\'entrepôt de '.$connection->name.' où vous déposez (Stock chez l\'entreprise).', 'location_id');
         }
 
-        $lines = [];
-        foreach ($data['lines'] as $line) {
-            $variant = ProductVariant::with('product')->findOrFail($line['variant_id']);
-            $mapping = CarrierProductMapping::where('connection_id', $connection->id)->where('variant_id', $variant->id)->first()
-                ?? $this->stock->declare($connection, $variant);
-            $lines[] = ['product_id' => (int) $mapping->remote_product_id, 'quantity' => (int) $line['quantity']];
-        }
+        $lines = $this->remoteLines($connection, $data['lines']);
 
         $remote = $this->driver($connection)->announceArrival($connection, [
             'hub_id' => $location->remote_hub_id !== null ? (int) $location->remote_hub_id : null,
@@ -133,6 +129,47 @@ class CarrierArrivals
         }
 
         return $this->keep($connection, $remote, $actor);
+    }
+
+    /**
+     * Dépôt encore attendu modifié : jour, note, articles (un article nouveau est déclaré chez l'entreprise).
+     *
+     * @param  array{expected_date?: string, note?: ?string, lines?: list<array{variant_id: int, quantity: int}>}  $data
+     */
+    public function change(CarrierArrival $arrival, array $data): CarrierArrival
+    {
+        if ($arrival->status !== 'announced') {
+            throw new BusinessRuleException('Ce dépôt est déjà '.($arrival->status === 'received' ? 'reçu' : 'annulé').' : il ne peut plus changer.');
+        }
+        $connection = $arrival->connection;
+        $body = array_filter([
+            'expected_date' => $data['expected_date'] ?? null,
+            'lines' => isset($data['lines']) ? $this->remoteLines($connection, $data['lines']) : null,
+        ], fn ($v) => $v !== null);
+        if (array_key_exists('note', $data)) {
+            $body['note'] = $data['note'];
+        }
+
+        return $this->keep($connection, $this->driver($connection)->updateArrival($connection, $arrival->remote_id, $body));
+    }
+
+    /**
+     * Articles de la boutique traduits en produits de l'entreprise ; un article qu'elle ne connaît pas y est déclaré.
+     *
+     * @param  list<array{variant_id: int, quantity: int}>  $lines
+     * @return list<array{product_id: int, quantity: int}>
+     */
+    private function remoteLines(CarrierConnection $connection, array $lines): array
+    {
+        $out = [];
+        foreach ($lines as $line) {
+            $variant = ProductVariant::with('product')->findOrFail($line['variant_id']);
+            $mapping = CarrierProductMapping::where('connection_id', $connection->id)->where('variant_id', $variant->id)->first()
+                ?? $this->stock->declare($connection, $variant);
+            $out[] = ['product_id' => (int) $mapping->remote_product_id, 'quantity' => (int) $line['quantity']];
+        }
+
+        return $out;
     }
 
     public function cancel(CarrierArrival $arrival): CarrierArrival
@@ -177,7 +214,7 @@ class CarrierArrivals
             .($missing !== '' ? '. '.$missing.($arrival->difference_note ? ' (« '.$arrival->difference_note.' »)' : '') : '')
             .($relaunched > 0 ? '. '.$relaunched.' commande(s) qui attendaient ce stock sont reparties.' : '.');
         rescue(fn () => $this->team->notify($connection->store, Permission::StockManage->value, new CarrierArrivalNotice(
-            $connection->store_id, 'received', 'Arrivage reçu chez '.$connection->name, $body,
+            $connection->store_id, 'received', 'Arrivage reçu chez '.$connection->name, $body, $connection->id,
         )), report: true);
 
         return $relaunched;
@@ -217,6 +254,7 @@ class CarrierArrivals
                 rescue(fn () => $this->team->notify($arrival->connection->store, Permission::StockManage->value, new CarrierArrivalNotice(
                     $arrival->store_id, 'late', 'Arrivage en retard chez '.$arrival->connection->name,
                     'Annoncé pour le '.$arrival->expected_date->format('d/m').' ('.$arrival->announced_total.' article(s)), pas encore reçu par l\'entreprise.',
+                    $arrival->carrier_connection_id,
                 )), report: true);
             }
         }
@@ -284,8 +322,11 @@ class CarrierArrivals
      */
     private function hubs(CarrierConnection $connection): Collection
     {
-        return StockLocation::forStore($connection->store_id)->where('carrier_connection_id', $connection->id)
+        $hubs = StockLocation::forStore($connection->store_id)->where('carrier_connection_id', $connection->id)
             ->where('type', StockLocationType::CarrierHub->value)->where('is_active', true)->orderBy('priority')->orderBy('id')->get();
+        $current = $this->stock->currentLocation($connection);
+
+        return $current ? $hubs->sortByDesc(fn (StockLocation $l) => $l->id === $current->id)->values() : $hubs;
     }
 
     /** @return list<string> */

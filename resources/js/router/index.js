@@ -94,6 +94,9 @@ const storeRoutes = [
       { path: 'livraisons', redirect: '/gestion/commandes?status=shipped' },
       { path: 'livraisons/livreurs', component: () => import('../views/gestion/couriers/Couriers.vue'), meta: { title: 'Mes livreurs', permission: 'couriers.manage' } },
       { path: 'livraisons/entreprises', component: () => import('../views/gestion/shipping/Carriers.vue'), meta: { title: 'Entreprises de livraison', permission: 'carriers.manage' } },
+      // Stock chez une entreprise de Jibiat et annonce d'un dépôt : pages entières (plus de fenêtre par-dessus)
+      { path: 'livraisons/entreprises/:carrier(\\d+)/stock', component: () => import('../views/gestion/shipping/CarrierStockPage.vue'), meta: { title: 'Stock chez l\'entreprise', permission: 'carriers.manage' } },
+      { path: 'livraisons/entreprises/:carrier(\\d+)/depot', component: () => import('../views/gestion/shipping/CarrierDepositPage.vue'), meta: { title: 'Annoncer un dépôt', permission: 'carriers.manage' } },
       { path: 'livraisons/tarifs', component: () => import('../views/gestion/DeliveryRates.vue'), meta: { title: 'Tarifs et zones', permission: 'store.manage' } },
       { path: 'livraisons/zones', component: () => import('../views/gestion/DeliveryZones.vue'), meta: { title: 'Zones et jours de livraison', permission: 'store.manage' } },
       { path: 'livraisons/automatisation', component: () => import('../views/gestion/shipping/ShippingRules.vue'), meta: { title: 'Automatisation', permission: 'shipments.manage' } },

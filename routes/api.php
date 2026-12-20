@@ -585,12 +585,14 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::get('carriers/{carrier}/company-settings', [CarrierController::class, 'companySettings'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.company-settings');
                 Route::put('carriers/{carrier}/pickup-location', [CarrierController::class, 'savePickupLocation'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.pickup-location');
                 Route::put('carriers/{carrier}/report-schedule', [CarrierController::class, 'saveReportSchedule'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.report-schedule');
-                Route::get('carriers/{carrier}/stock', [CarrierController::class, 'stock'])->whereNumber('carrier')->middleware('throttle:10,1')->name('carriers.stock');
+                Route::get('carriers/{carrier}/stock', [CarrierController::class, 'stock'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.stock');
                 Route::post('carriers/{carrier}/hubs', [CarrierController::class, 'linkHub'])->whereNumber('carrier')->name('carriers.hubs');
                 Route::post('carriers/{carrier}/stock/products', [CarrierController::class, 'declareProduct'])->whereNumber('carrier')->middleware('throttle:60,1')->name('carriers.stock.products');
+                Route::post('carriers/{carrier}/stock/align', [CarrierController::class, 'alignStock'])->whereNumber('carrier')->middleware('throttle:60,1')->name('carriers.stock.align');
                 Route::get('carriers/{carrier}/stock/movements', [CarrierController::class, 'stockMovements'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.stock.movements');
                 Route::get('carriers/{carrier}/arrivals', [CarrierArrivalController::class, 'index'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.arrivals.index');
                 Route::post('carriers/{carrier}/arrivals', [CarrierArrivalController::class, 'store'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.arrivals.store');
+                Route::patch('carriers/{carrier}/arrivals/{arrival}', [CarrierArrivalController::class, 'update'])->whereNumber(['carrier', 'arrival'])->middleware('throttle:30,1')->name('carriers.arrivals.update');
                 Route::post('carriers/{carrier}/arrivals/{arrival}/cancel', [CarrierArrivalController::class, 'cancel'])->whereNumber(['carrier', 'arrival'])->middleware('throttle:30,1')->name('carriers.arrivals.cancel');
                 Route::get('carrier-payouts', [CarrierController::class, 'payouts'])->name('carriers.payouts');
                 Route::get('carrier-balances', [CarrierBalanceController::class, 'index'])->name('carriers.balances');
