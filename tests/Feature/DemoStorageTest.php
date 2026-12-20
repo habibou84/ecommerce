@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\Console\Commands\DemoStorage;
 use App\Enums\OrderStatus;
+use App\Models\Boost;
 use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\Order;
 use App\Models\OutboundMessage;
 use App\Models\Place;
 use App\Models\Product;
+use App\Models\ProductImage;
 use App\Models\StockLocation;
 use App\Models\Store;
 use App\Models\User;
@@ -45,11 +47,17 @@ class DemoStorageTest extends TestCase
         $this->assertSame('whatsapp', $conversation->channel);
         $this->assertSame(3, ConversationMessage::forStore($store->id)->where('type', 'auto')->count());
 
-        $order = Order::forStore($store->id)->sole();
+        $order = Order::forStore($store->id)->where('status', OrderStatus::PendingConfirmation)->sole();
         $this->assertSame($order->id, $conversation->order_id);
         $this->assertSame(OrderStatus::PendingConfirmation, $order->status);
         $this->assertSame('whatsapp', $order->source->value);
         $this->assertSame(0, OutboundMessage::count());
+
+        // Boost : publicités reliées, pixel qui reçoit, commandes venues des liens suivis, photos des produits
+        $this->assertSame(15, Order::forStore($store->id)->where('utm->utm_medium', 'boost')->count());
+        $this->assertSame(2, Boost::forStore($store->id)->count());
+        $this->assertSame('100000000000001', $store->fresh()->marketing['meta_pixel_id']);
+        $this->assertSame(3, ProductImage::forStore($store->id)->count());
     }
 
     public function test_it_never_takes_over_another_store_nor_runs_in_production(): void
