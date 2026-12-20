@@ -32,6 +32,12 @@ class StockLocation extends Model
         return $this->belongsTo(Place::class);
     }
 
+    /** Entrepôt d'une entreprise de livraison : sa connexion */
+    public function carrierConnection(): BelongsTo
+    {
+        return $this->belongsTo(CarrierConnection::class);
+    }
+
     public function levels(): HasMany
     {
         return $this->hasMany(StockLevel::class, 'location_id');
