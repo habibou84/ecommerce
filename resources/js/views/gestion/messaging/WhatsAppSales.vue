@@ -38,7 +38,7 @@ async function save(key, url, body) {
     busy.value = ''
   }
 }
-const ORIGINS = { recap: 'Récap', catalog: 'Catalogue', models: 'Modèles' }
+const ORIGINS = { recap: 'Récap', catalog: 'Catalogue', models: 'Vente automatique' }
 // Frais de livraison envoyés par le récap et les assistants : « Ils sont justes » quand la boutique les a relus
 async function ratesChecked() {
   busy.value = 'rates'

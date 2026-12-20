@@ -426,7 +426,7 @@ class LiveCheckout
         }
         $first = $order->status === OrderStatus::PendingConfirmation;
         if ($first) {
-            $channel = ['recap' => 'récap', 'catalog' => 'catalogue', 'models' => 'modèles'][$order->credit_channel] ?? 'live';
+            $channel = ['recap' => 'récap', 'catalog' => 'catalogue', 'models' => 'vente automatique'][$order->credit_channel] ?? 'live';
             $order = $this->desk->recordConfirmation($order, ConfirmationOutcome::Confirmed, 'whatsapp',
                 "Confirmée par la cliente sur WhatsApp ({$channel})", null, null);
             // Récap envoyé par la boutique ou panier du catalogue : elle est prévenue que la cliente a confirmé
