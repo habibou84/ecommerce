@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Alert from '../../../components/Alert.vue'
+import CarrierArrivals from '../../../components/CarrierArrivals.vue'
 import CarrierTariffs from '../../../components/CarrierTariffs.vue'
 import Icon from '../../../components/Icon.vue'
 import Field from '../../../components/Field.vue'
@@ -23,6 +24,8 @@ const current = ref(null)
 const zones = ref(null)
 const zoneFilter = ref('unmapped')
 const stock = ref(null)
+// Ouvert depuis l'alerte « stock bas » (?depot=…) : l'annonce du dépôt est déjà ouverte
+const announceNow = ref(false)
 // Statistiques tenues par l'entreprise pour cette boutique (7, 30 ou 90 derniers jours)
 const report = ref(null)
 const reportDays = ref(30)
@@ -280,6 +283,8 @@ onMounted(async () => {
   } catch {
     locations.value = []
   }
+  const fromAlert = route.query.depot && (carriers.value ?? []).find((c) => String(c.id) === String(route.query.depot))
+  if (fromAlert) openStock(fromAlert, true)
 })
 
 function openConnect() {
@@ -418,8 +423,9 @@ async function declare(v) {
   }
 }
 
-async function openStock(carrier) {
+async function openStock(carrier, announce = false) {
   current.value = carrier
+  announceNow.value = announce
   stock.value = null
   movements.value = null
   error.value = ''
@@ -793,6 +799,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
           </tbody>
         </table>
         <p class="explain-detail mt-3">Le stock de l'entreprise fait foi : corrigez un écart par un ajustement sur l'emplacement de l'entrepôt.</p>
+        <CarrierArrivals v-if="stock.hubs.some((h) => h.location_id)" :carrier="current" :start-announce="announceNow" class="mt-5 border-t border-slate-100 pt-4" />
         <template v-if="stock.to_declare?.length">
           <h4 class="mb-1 mt-4 text-sm font-semibold">À déclarer avant un dépôt</h4>
           <p class="explain-detail mb-2">L'entreprise ne connaît pas encore ces références. Déclarez-les, puis déposez la marchandise.</p>

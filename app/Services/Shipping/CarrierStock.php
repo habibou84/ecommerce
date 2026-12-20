@@ -93,7 +93,11 @@ class CarrierStock
         $mapping = isset($product['id']) ? CarrierProductMapping::with('variant.product')->where('connection_id', $connection->id)->where('remote_product_id', (string) $product['id'])->first() : null;
         $name = $mapping?->variant?->fullTitle() ?: (string) ($product['name'] ?? 'Un produit');
 
-        $this->team->notify($connection->store, Permission::StockManage->value, new CarrierLowStock($connection->store_id, $connection->name, $name, (int) ($product['available'] ?? 0)));
+        // Commandes qui attendent ce stock (envoi refusé faute de stock) : dites dans l'alerte, qui mène à l'annonce du dépôt
+        $waiting = $mapping ? app(CarrierArrivals::class)->waitingOrders($connection->store_id)
+            ->filter(fn ($o) => $o->items->contains('variant_id', $mapping->variant_id))->count() : 0;
+
+        $this->team->notify($connection->store, Permission::StockManage->value, new CarrierLowStock($connection->store_id, $connection->name, $name, (int) ($product['available'] ?? 0), $connection->id, $waiting));
     }
 
     public function linkHub(CarrierConnection $connection, string $remoteHubId): StockLocation
