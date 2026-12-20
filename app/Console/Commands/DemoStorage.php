@@ -8,6 +8,7 @@ use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\Place;
 use App\Models\Product;
+use App\Models\StockLocation;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\Accounts\StoreSignup;
@@ -90,6 +91,12 @@ class DemoStorage extends Command
 
             return [$sku => $product->variants->first()];
         });
+
+        // Point de départ dans sa commune (Marcory), une fois le stock créé : les tarifs des entreprises s'affichent sans rien demander
+        $marcory = Place::whereNull('store_id')->where('name', 'Marcory')->first();
+        if ($marcory !== null) {
+            StockLocation::forStore($store->id)->whereNull('carrier_connection_id')->whereNull('place_id')->update(['place_id' => $marcory->id]);
+        }
 
         $this->conversation($store, $owner, $variants['AM-ROBE-WAX']->id);
 

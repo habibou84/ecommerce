@@ -8,7 +8,9 @@ use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\Order;
 use App\Models\OutboundMessage;
+use App\Models\Place;
 use App\Models\Product;
+use App\Models\StockLocation;
 use App\Models\Store;
 use App\Models\User;
 use Tests\TestCase;
@@ -30,6 +32,12 @@ class DemoStorageTest extends TestCase
         $this->assertTrue($store->auto_replies['enabled']);
         $this->assertSame('auto', $store->assignment_mode);
 
+        // Point de départ à Marcory : les tarifs des entreprises de livraison s'affichent sans demander la commune
+        $this->assertSame(
+            Place::whereNull('store_id')->where('name', 'Marcory')->value('id'),
+            StockLocation::forStore($store->id)->whereNull('carrier_connection_id')->value('place_id'),
+        );
+        $this->assertNotNull(StockLocation::forStore($store->id)->value('place_id'));
         $this->assertSame(4, Product::forStore($store->id)->count());
         $this->assertTrue(Product::forStore($store->id)->whereHas('variants', fn ($q) => $q->where('sku', 'AM-ROBE-WAX'))->exists());
 
