@@ -34,6 +34,7 @@ use App\Services\Places\PlaceLocator;
 use App\Services\Platform\BackupStatus;
 use App\Services\Platform\Features;
 use App\Services\Reports\DailyReport;
+use App\Services\Shipping\CarrierArrivals;
 use App\Services\Shipping\CarrierConnections;
 use App\Services\Shipping\CarrierDirectConnect;
 use App\Services\Shipping\CarrierEvents;
@@ -68,6 +69,8 @@ Artisan::command('shipping:sync', function (CarrierEvents $events) {
 })->purpose('Synchronise les expéditions avec les entreprises de livraison');
 
 Schedule::command('shipping:sync')->everyTenMinutes()->withoutOverlapping()->runInBackground();
+// Arrivages annoncés à une entreprise pour un jour passé, pas encore reçus : l'équipe est prévenue une fois, le matin
+Schedule::call(fn () => app(CarrierArrivals::class)->notifyLate())->dailyAt('07:50')->name('shipping:late-arrivals')->withoutOverlapping();
 // Référentiel des lieux (socle) : nouveaux quartiers ajoutés aux lieux communs
 Schedule::command('places:sync')->hourly()->withoutOverlapping();
 // Connexion directe : demandes en cours relues chez l'entreprise (décision perdue), au plus toutes les 15 minutes

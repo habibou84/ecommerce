@@ -84,6 +84,8 @@ class CarrierEvents
             'return_handover.updated' => isset($data['return_handover']) ? app(ReturnHandovers::class)->apply($connection, (array) $data['return_handover']) : null,
             // Contrat 1.20 : stock bas à l'entrepôt de l'entreprise, l'équipe est prévenue
             'stock.low' => isset($data['product']) ? app(CarrierStock::class)->low($connection, (array) $data['product']) : null,
+            // Contrat 1.27 : arrivage compté par l'entreprise, le stock suit et les commandes en attente repartent
+            'stock.arrival_received' => isset($data['arrival']['id']) ? app(CarrierArrivals::class)->received($connection, (array) $data['arrival']) : null,
             // Contrat 1.26 : disponibilité en direct près du lieu de ramassage de la boutique, remplace celle gardée
             'availability.changed' => Cache::put(
                 ShipmentDesk::availabilityKey($connection->id),

@@ -86,6 +86,7 @@ use App\Http\Controllers\Api\V1\PlatformAccountController;
 use App\Http\Controllers\Api\V1\PushSubscriptionController;
 use App\Http\Controllers\Api\V1\Reports\StatsController;
 use App\Http\Controllers\Api\V1\SetupGuideController;
+use App\Http\Controllers\Api\V1\Shipping\CarrierArrivalController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierBalanceController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierController;
 use App\Http\Controllers\Api\V1\Shipping\CarrierMoneyController;
@@ -588,6 +589,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('carriers/{carrier}/hubs', [CarrierController::class, 'linkHub'])->whereNumber('carrier')->name('carriers.hubs');
                 Route::post('carriers/{carrier}/stock/products', [CarrierController::class, 'declareProduct'])->whereNumber('carrier')->middleware('throttle:60,1')->name('carriers.stock.products');
                 Route::get('carriers/{carrier}/stock/movements', [CarrierController::class, 'stockMovements'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.stock.movements');
+                Route::get('carriers/{carrier}/arrivals', [CarrierArrivalController::class, 'index'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.arrivals.index');
+                Route::post('carriers/{carrier}/arrivals', [CarrierArrivalController::class, 'store'])->whereNumber('carrier')->middleware('throttle:30,1')->name('carriers.arrivals.store');
+                Route::post('carriers/{carrier}/arrivals/{arrival}/cancel', [CarrierArrivalController::class, 'cancel'])->whereNumber(['carrier', 'arrival'])->middleware('throttle:30,1')->name('carriers.arrivals.cancel');
                 Route::get('carrier-payouts', [CarrierController::class, 'payouts'])->name('carriers.payouts');
                 Route::get('carrier-balances', [CarrierBalanceController::class, 'index'])->name('carriers.balances');
                 Route::get('carrier-balances/{carrier}', [CarrierBalanceController::class, 'show'])->whereNumber('carrier')->name('carriers.balances.show');
