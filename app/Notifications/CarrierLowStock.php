@@ -20,7 +20,7 @@ class CarrierLowStock extends StoreNotification
             'body' => $this->product.' : '.max(0, $this->available).' disponible'.($this->available > 1 ? 's' : '').' à l\'entrepôt'
                 .($this->waiting > 0 ? '. '.$this->waiting.' commande'.($this->waiting > 1 ? 's attendent' : ' attend').' ce stock' : '').'. Annoncez un dépôt.',
             // Ouvre l'annonce du dépôt chez cette entreprise
-            'url' => '/gestion/livraisons/entreprises'.($this->connectionId ? '?depot='.$this->connectionId : ''),
+            'url' => $this->connectionId ? '/gestion/livraisons/entreprises/'.$this->connectionId.'/depot' : '/gestion/livraisons/entreprises',
         ];
     }
 }

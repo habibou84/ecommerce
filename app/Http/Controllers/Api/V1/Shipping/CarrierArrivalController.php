@@ -43,6 +43,20 @@ class CarrierArrivalController extends Controller
         return response()->json(['data' => $this->present($arrival)], 201);
     }
 
+    public function update(Request $request, int $carrier, int $arrival): JsonResponse
+    {
+        $data = $request->validate([
+            'expected_date' => ['sometimes', 'date', 'after_or_equal:today', 'before:+60 days'],
+            'note' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'lines' => ['sometimes', 'array', 'min:1', 'max:100'],
+            'lines.*.variant_id' => ['required', 'integer'],
+            'lines.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
+        ], [], ['expected_date' => 'jour du dépôt', 'lines' => 'articles']);
+        $model = CarrierArrival::where('carrier_connection_id', $carrier)->findOrFail($arrival);
+
+        return response()->json(['data' => $this->present($this->arrivals->change($model, $data))]);
+    }
+
     public function cancel(int $carrier, int $arrival): JsonResponse
     {
         $model = CarrierArrival::where('carrier_connection_id', $carrier)->findOrFail($arrival);

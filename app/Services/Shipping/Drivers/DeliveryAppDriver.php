@@ -135,6 +135,17 @@ class DeliveryAppDriver implements CarrierDriver
     /**
      * @return array<string, mixed>
      */
+    /**
+     * Dépôt encore attendu modifié (contrat 1.27, stock-arrival-update) : jour, note, articles.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function updateArrival(CarrierConnection $connection, string $remoteId, array $data): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $http->patch('stock/arrivals/'.rawurlencode($remoteId), $data))->json('data');
+    }
+
     public function cancelArrival(CarrierConnection $connection, string $remoteId): array
     {
         return (array) $this->send($connection, fn (PendingRequest $http) => $http->post('stock/arrivals/'.rawurlencode($remoteId).'/cancel'))->json('data');
@@ -145,9 +156,9 @@ class DeliveryAppDriver implements CarrierDriver
      *
      * @return list<array<string, mixed>>|null
      */
-    public function stockMovements(CarrierConnection $connection, int $limit = 50): ?array
+    public function stockMovements(CarrierConnection $connection, int $limit = 50, array $filters = []): ?array
     {
-        $response = $this->send($connection, fn (PendingRequest $http) => $http->get('stock/movements', ['per_page' => $limit]), allowMissing: true);
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->get('stock/movements', ['per_page' => $limit] + $filters), allowMissing: true);
 
         return $response->status() === 404 ? null : array_values((array) $response->json('data', []));
     }

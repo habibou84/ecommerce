@@ -1153,6 +1153,9 @@ class ShippingTest extends TestCase
             ], 'meta' => ['last_page' => 1]]),
         ]);
 
+        // Première visite : aucun entrepôt choisi, la page demande où la boutique dépose
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock")->assertOk()
+            ->assertJsonPath('data.hub', null)->assertJsonPath('data.products', [])->assertJsonPath('data.hubs.0.current', false);
         $locationId = $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/hubs", ['remote_hub_id' => '4'])->assertCreated()->json('data.id');
         $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/hubs", ['remote_hub_id' => '99'])->assertStatus(422);
 
@@ -1162,7 +1165,20 @@ class ShippingTest extends TestCase
             ->assertJsonPath('data.products.0.remote_on_hand', 8)
             ->assertJsonPath('data.products.0.local_on_hand', 0)
             ->assertJsonPath('data.products.0.difference', 8)
-            ->assertJsonPath('data.products.1.variant_id', null);
+            ->assertJsonPath('data.products.1.variant_id', null)
+            ->assertJsonPath('data.hub.name', 'Entrepôt Treichville')->assertJsonPath('data.hub.current', true)
+            ->assertJsonPath('data.products.0.never_deposited', false)->assertJsonPath('data.products.1.never_deposited', true);
+
+        // Le chiffre de l'entreprise fait foi : un geste aligne le stock de la boutique dans l'entrepôt
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/stock/align", ['variant_id' => $this->robe->variants[0]->id])
+            ->assertOk()->assertJsonPath('data.on_hand', 8);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock")->assertJsonPath('data.products.0.local_on_hand', 8)->assertJsonPath('data.products.0.difference', 0);
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/stock/align", ['variant_id' => $this->robe->variants[1]->id])->assertStatus(422);
+
+        // Historique d'un article : seulement cet entrepôt et ce produit
+        $this->stub([self::API.'/stock/movements*' => Http::response(Contract::example('stock-movement-list'))]);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock/movements?product=55")->assertOk()->assertJsonPath('supported', true);
+        Http::assertSent(fn (HttpRequest $r) => str_starts_with($r->url(), self::API.'/stock/movements') && $r['hub_id'] === '4' && $r['product_id'] === '55');
 
         // Expédition depuis l'entrepôt du transporteur : course préparée chez lui, avec ses identifiants produits
         $order = $this->confirmedOrder();
@@ -1398,6 +1414,7 @@ class ShippingTest extends TestCase
         ]);
 
         // L'entreprise ne connaît pas encore cette référence : proposée à la déclaration
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/hubs", ['remote_hub_id' => '2'])->assertCreated();
         $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock")->assertOk()
             ->assertJsonPath('data.products.0.is_low', false)->assertJsonPath('data.to_declare.0.variant_id', $variant->id);
         $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/stock/products", ['variant_id' => $variant->id])->assertCreated()
@@ -1459,6 +1476,16 @@ class ShippingTest extends TestCase
         $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/arrivals", ['expected_date' => today()->subDay()->toDateString(), 'lines' => [['variant_id' => $s->id, 'quantity' => 1]]])
             ->assertJsonValidationErrors('expected_date');
 
+        // Dépôt encore attendu : on change le jour et les quantités
+        $this->stub(['PATCH '.self::API.'/stock/arrivals/12' => Http::response(Contract::example('stock-arrival-announced'))]);
+        $local = CarrierArrival::where('remote_id', '12')->sole();
+        $this->storeApi($this->store, 'PATCH', "carriers/{$connection->id}/arrivals/{$local->id}", [
+            'expected_date' => today()->addDays(2)->toDateString(), 'lines' => [['variant_id' => $s->id, 'quantity' => 25]],
+        ])->assertOk()->assertJsonPath('data.status', 'announced');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PATCH' && $r->url() === self::API.'/stock/arrivals/12'
+            && Contract::validateRequest('PATCH', '/stock/arrivals/12', $r->data()) === []
+            && $r['lines'] === [['product_id' => 31, 'quantity' => 25]] && $r['expected_date'] === today()->addDays(2)->toDateString());
+
         // Pas encore reçu le surlendemain : l'équipe est prévenue une fois
         $this->travel(2)->days();
         $this->assertSame(1, app(CarrierArrivals::class)->notifyLate());
@@ -1478,6 +1505,7 @@ class ShippingTest extends TestCase
         $notice = DatabaseNotification::all()->firstWhere('data.kind', 'carrier_arrival_received');
         $this->assertStringContainsString('Robe wax L : 9 sur 10', $notice->data['body']);
         $this->assertStringContainsString('1 commande(s)', $notice->data['body']);
+        $this->assertSame("/gestion/livraisons/entreprises/{$connection->id}/stock?onglet=depots", $notice->data['url']);
         $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/arrivals/{$arrival->id}/cancel")->assertStatus(422);
     }
 

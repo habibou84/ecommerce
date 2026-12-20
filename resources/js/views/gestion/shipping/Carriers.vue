@@ -2,7 +2,6 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Alert from '../../../components/Alert.vue'
-import CarrierArrivals from '../../../components/CarrierArrivals.vue'
 import CarrierTariffs from '../../../components/CarrierTariffs.vue'
 import Icon from '../../../components/Icon.vue'
 import Field from '../../../components/Field.vue'
@@ -15,7 +14,7 @@ const carriers = ref(null)
 const locations = ref([])
 const error = ref('')
 const notice = ref('')
-const modal = ref(null) // 'connect' | 'zones' | 'stock'
+const modal = ref(null) // 'connect' | 'zones' | 'tariffs'…
 const kind = ref('delivery_app')
 const form = reactive({ address: '', api_key: '', name: '', phone: '' })
 const errors = ref({})
@@ -23,9 +22,6 @@ const busy = ref(false)
 const current = ref(null)
 const zones = ref(null)
 const zoneFilter = ref('unmapped')
-const stock = ref(null)
-// Ouvert depuis l'alerte « stock bas » (?depot=…) : l'annonce du dépôt est déjà ouverte
-const announceNow = ref(false)
 // Statistiques tenues par l'entreprise pour cette boutique (7, 30 ou 90 derniers jours)
 const report = ref(null)
 const reportDays = ref(30)
@@ -283,8 +279,8 @@ onMounted(async () => {
   } catch {
     locations.value = []
   }
-  const fromAlert = route.query.depot && (carriers.value ?? []).find((c) => String(c.id) === String(route.query.depot))
-  if (fromAlert) openStock(fromAlert, true)
+  // Ancien lien de l'alerte « stock bas » (?depot=…) : la page « Annoncer un dépôt »
+  if (/^\d+$/.test(String(route.query.depot ?? ''))) router.replace(`/gestion/livraisons/entreprises/${route.query.depot}/depot`)
 })
 
 function openConnect() {
@@ -407,43 +403,6 @@ async function saveZones() {
   }
 }
 
-// Derniers mouvements chez l'entreprise (null : elle ne les donne pas) et déclaration d'une variante avant dépôt
-const movements = ref(null)
-const declaring = ref(null)
-async function declare(v) {
-  declaring.value = v.variant_id
-  error.value = ''
-  try {
-    await http.post(`/carriers/${current.value.id}/stock/products`, { variant_id: v.variant_id })
-    await openStock(current.value)
-  } catch (e) {
-    error.value = errorMessage(e)
-  } finally {
-    declaring.value = null
-  }
-}
-
-async function openStock(carrier, announce = false) {
-  current.value = carrier
-  announceNow.value = announce
-  stock.value = null
-  movements.value = null
-  error.value = ''
-  modal.value = 'stock'
-  try {
-    stock.value = (await http.get(`/carriers/${carrier.id}/stock`)).data.data
-    http.get(`/carriers/${carrier.id}/stock/movements`).then(({ data }) => { movements.value = data.supported ? data.data : null }).catch(() => { movements.value = null })
-  } catch (e) {
-    error.value = errorMessage(e)
-  }
-}
-
-async function linkHub(hub) {
-  await http.post(`/carriers/${current.value.id}/hubs`, { remote_hub_id: hub.remote_id })
-  await openStock(current.value)
-  locations.value = (await http.get('/stock/locations')).data.data
-}
-
 const copy = (text) => navigator.clipboard?.writeText(text)
 </script>
 
@@ -511,7 +470,7 @@ const copy = (text) => navigator.clipboard?.writeText(text)
                 {{ c.driver === 'delivery_app' ? 'Tarifs' : 'Zones et tarifs' }} <span class="font-normal text-slate-500"><template v-if="c.zones_count != null && c.driver !== 'delivery_app'">{{ c.zones_count }} zones </template>›</span>
               </button>
               <template v-if="c.driver === 'delivery_app'">
-                <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left" @click="openStock(c)">
+                <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left" @click="router.push(`/gestion/livraisons/entreprises/${c.id}/stock`)">
                   Stock chez l'entreprise <span class="font-normal text-slate-500">›</span>
                 </button>
                 <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left" @click="openReport(c)">
@@ -774,55 +733,5 @@ const copy = (text) => navigator.clipboard?.writeText(text)
       </template>
     </Modal>
 
-    <Modal v-if="modal === 'stock'" :title="`Stock chez ${current.name}`" wide @close="modal = null">
-      <Alert v-if="error">{{ error }}</Alert>
-      <p v-else-if="!stock" class="text-sm text-slate-500">Lecture du stock de l'entreprise…</p>
-      <template v-else>
-        <h4 class="mb-2 text-sm font-semibold">Entrepôts</h4>
-        <ul class="mb-4 space-y-2 text-sm">
-          <li v-for="h in stock.hubs" :key="h.remote_id" class="flex items-center gap-3">
-            <span class="flex-1">{{ h.name }}</span>
-            <span v-if="h.location_id" class="text-emerald-700">✓ Votre emplacement de stock</span>
-            <button v-else class="btn-secondary px-2 py-1" @click="linkHub(h)">J'y dépose du stock</button>
-          </li>
-        </ul>
-        <h4 class="mb-2 text-sm font-semibold">Produits (rapprochés par référence SKU)</h4>
-        <table class="w-full text-sm">
-          <thead class="text-left text-xs text-slate-500"><tr><th class="py-1">Chez l'entreprise</th><th>Votre variante</th><th class="text-right">Entreprise</th><th class="text-right">Vous</th></tr></thead>
-          <tbody class="divide-y divide-slate-100">
-            <tr v-for="p in stock.products" :key="p.remote_id">
-              <td class="py-1.5">{{ p.name }} <span class="text-slate-400">{{ p.sku }}</span></td>
-              <td>{{ p.variant_label ?? '—' }}</td>
-              <td class="text-right">{{ p.remote_on_hand }} <span v-if="p.is_low" class="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-900">bas</span></td>
-              <td class="text-right" :class="{ 'font-semibold text-amber-800': p.difference }">{{ p.local_on_hand ?? '—' }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="explain-detail mt-3">Le stock de l'entreprise fait foi : corrigez un écart par un ajustement sur l'emplacement de l'entrepôt.</p>
-        <CarrierArrivals v-if="stock.hubs.some((h) => h.location_id)" :carrier="current" :start-announce="announceNow" class="mt-5 border-t border-slate-100 pt-4" />
-        <template v-if="stock.to_declare?.length">
-          <h4 class="mb-1 mt-4 text-sm font-semibold">À déclarer avant un dépôt</h4>
-          <p class="explain-detail mb-2">L'entreprise ne connaît pas encore ces références. Déclarez-les, puis déposez la marchandise.</p>
-          <ul class="space-y-2 text-sm">
-            <li v-for="v in stock.to_declare" :key="v.variant_id" class="flex items-center gap-3">
-              <span class="min-w-0 flex-1 truncate">{{ v.label }} <span class="text-slate-400">{{ v.sku }}</span></span>
-              <button class="btn-secondary px-2 py-1" :disabled="declaring === v.variant_id" @click="declare(v)">{{ declaring === v.variant_id ? 'Envoi…' : 'Déclarer' }}</button>
-            </li>
-          </ul>
-        </template>
-        <template v-if="movements?.length">
-          <h4 class="mb-2 mt-4 text-sm font-semibold">Derniers mouvements chez l'entreprise</h4>
-          <ul class="divide-y divide-slate-100 text-sm">
-            <li v-for="m in movements" :key="m.id" class="flex items-center gap-3 py-1.5">
-              <span class="min-w-0 flex-1">
-                <span class="block truncate">{{ m.type_label }} · {{ m.product }}</span>
-                <span class="block truncate text-xs text-slate-500">{{ [m.location, m.tracking_code, m.note].filter(Boolean).join(' · ') }}</span>
-              </span>
-              <span v-if="m.change" class="font-semibold" :class="m.change > 0 ? 'text-emerald-700' : 'text-slate-700'">{{ m.change > 0 ? '+' : '' }}{{ m.change }}</span>
-            </li>
-          </ul>
-        </template>
-      </template>
-    </Modal>
   </div>
 </template>
