@@ -94,7 +94,7 @@ const STATUS = {
   failed: ['✕ Pas créé', 'bg-red-50 text-red-700'],
 }
 const LIVE = ['review', 'scheduled', 'active', 'paused']
-const ICON = { product: '🎯', products: '🎠', catalog: '🗂️' }
+const ICON = { product: '🎯', products: '🎠', catalog: '🗂️', post: '📝', video: '🎬' }
 </script>
 
 <template>
@@ -108,7 +108,7 @@ const ICON = { product: '🎯', products: '🎠', catalog: '🗂️' }
         <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-extrabold" :class="STATUS[b.status][1]">{{ STATUS[b.status][0] }}{{ b.status === 'active' ? ` · jour ${b.day} sur ${b.days}` : '' }}</span>
       </div>
       <div class="flex items-center gap-2">
-        <p class="min-w-0 flex-1 text-xs text-slate-500">{{ money(b.daily_budget) }} / jour · {{ b.days }} jours{{ b.destination === 'whatsapp' ? ' · messages WhatsApp' : '' }}{{ b.audience ? ' · faire revenir' : '' }}{{ b.goal === 'delivered' ? ' · vise les ventes encaissées' : '' }}</p>
+        <p class="min-w-0 flex-1 text-xs text-slate-500">{{ money(b.daily_budget) }} / jour · {{ b.days }} jours{{ b.destination === 'whatsapp' ? ' · messages WhatsApp' : '' }}{{ b.audience ? ' · faire revenir' : '' }}{{ b.content?.copied ? ' · copie de votre publication' : '' }}{{ b.goal === 'delivered' ? ' · vise les ventes encaissées' : '' }}</p>
         <button v-if="LIVE.includes(b.status) && editing !== b.id" type="button" class="min-h-11 shrink-0 rounded-lg border border-field px-3 text-sm font-bold" @click="edit(b)">Modifier</button>
       </div>
       <p v-if="b.starts_at && new Date(b.starts_at) > new Date()" class="text-sm font-bold">Départ : {{ formatDateTime(b.starts_at) }}</p>
