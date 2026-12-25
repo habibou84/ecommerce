@@ -262,6 +262,125 @@ class BoostAdsTest extends TestCase
         $this->assertSame([1, 2, 0, -3199, true], [$outcome['paid'], $outcome['lost'], $outcome['pending'], $outcome['profit'], $outcome['final']]);
     }
 
+    public function test_a_boost_can_start_at_a_chosen_time_and_says_so_until_then(): void
+    {
+        $this->travelTo('2027-03-15 10:00:00');
+        $this->fakeMeta(['graph.facebook.com/*/camp1/insights*' => Http::response(['data' => []])]);
+        $this->launch(['starts_at' => '2027-03-15T09:00'])->assertStatus(422);
+        $this->launch(['starts_at' => '2027-06-30T09:00'])->assertStatus(422);
+        $this->launch(['starts_at' => 'demain'])->assertStatus(422);
+        $this->assertSame(0, Boost::count());
+
+        $id = $this->launch(['starts_at' => '2027-03-19T18:00'])->assertCreated()
+            ->assertJsonPath('data.starts_at', '2027-03-19T18:00:00+00:00')->assertJsonPath('data.ends_at', '2027-03-26T18:00:00+00:00')
+            ->assertJsonPath('data.day', 1)->assertJsonPath('data.days_left', 7)->json('data.id');
+        $adset = $this->sent('/act_5/adsets');
+        $this->assertSame(['2027-03-19T18:00:00+00:00', '2027-03-26T18:00:00+00:00'], [$adset['start_time'], $adset['end_time']]);
+
+        // Acceptée par Meta avant l'heure : programmée, pas encore « commencée » ; pause, reprise et prolongation la laissent programmée
+        $ads = app(BoostAds::class);
+        $this->assertSame('scheduled', $ads->sync(Boost::find($id))->status);
+        $this->storeApi($this->store, 'POST', "marketing/boosts/{$id}/action", ['action' => 'resume'])->assertOk()->assertJsonPath('data.status', 'scheduled');
+        $this->storeApi($this->store, 'POST', "marketing/boosts/{$id}/action", ['action' => 'extend', 'days' => 3])->assertOk()
+            ->assertJsonPath('data.status', 'scheduled')->assertJsonPath('data.days', 10)->assertJsonPath('data.budget_total', 25000);
+        $this->assertSame(0, $this->store->owner->notifications()->count());
+
+        // L'heure venue : en cours, l'équipe est prévenue, premier jour compté depuis le départ
+        $this->travelTo('2027-03-20 19:00:00');
+        $this->artisan('boosts:sync')->assertSuccessful();
+        $this->storeApi($this->store, 'GET', 'marketing/boosts')->assertOk()->assertJsonPath('data.0.status', 'active')->assertJsonPath('data.0.day', 2);
+        $this->assertSame(1, $this->store->owner->notifications()->count());
+    }
+
+    public function test_the_start_is_read_in_the_time_of_the_store(): void
+    {
+        $this->travelTo('2027-03-15 10:00:00');
+        $this->fakeMeta();
+        $this->store->forceFill(['timezone' => 'Africa/Douala'])->save();
+        $this->launch(['starts_at' => '2027-03-19T18:00'])->assertCreated()->assertJsonPath('data.starts_at', '2027-03-19T17:00:00+00:00');
+    }
+
+    public function test_the_daily_budget_can_be_changed_while_the_boost_runs(): void
+    {
+        $this->travelTo('2027-03-15 10:00:00');
+        $this->fakeMeta();
+        $id = $this->launch(['daily_budget' => 1500])->assertCreated()->assertJsonPath('data.budget_total', 10500)->json('data.id');
+        $this->travelTo('2027-03-19 12:00:00'); // reste 2 jours et 22 heures : 3 jours de budget
+        $change = fn (int $budget) => $this->storeApi($this->store, 'POST', "marketing/boosts/{$id}/action", ['action' => 'budget', 'daily_budget' => $budget]);
+
+        // Converti en centimes d'euro chez Meta ; total : 8 199 F déjà dépensés + 3 jours à 3 000 F
+        $change(3000)->assertOk()->assertJsonPath('data.daily_budget', 3000)->assertJsonPath('data.days_left', 3)->assertJsonPath('data.budget_total', 17199);
+        $this->assertSame(457, $this->sent('/adset1')['daily_budget']);
+        $this->storeApi($this->store, 'POST', "marketing/boosts/{$id}/action", ['action' => 'extend', 'days' => 2])->assertOk()->assertJsonPath('data.budget_total', 23199);
+
+        $change(100)->assertStatus(422);
+        $this->storeApi($this->store, 'POST', "marketing/boosts/{$id}/action", ['action' => 'budget'])->assertStatus(422);
+        Boost::find($id)->update(['status' => 'ended']);
+        $change(2000)->assertStatus(422);
+        $this->assertSame(3000, Boost::find($id)->daily_budget);
+    }
+
+    public function test_a_budget_refused_by_meta_changes_nothing(): void
+    {
+        $this->fakeMeta(['graph.facebook.com/*/adset1' => Http::response(['error' => ['message' => 'Budget trop bas']], 400)]);
+        $id = $this->launch()->assertCreated()->json('data.id');
+        $this->storeApi($this->store, 'POST', "marketing/boosts/{$id}/action", ['action' => 'budget', 'daily_budget' => 500])
+            ->assertStatus(422)->assertJsonPath('message', 'Meta : Budget trop bas');
+        $this->assertSame([2500, null], [Boost::find($id)->daily_budget, Boost::find($id)->budget_max]);
+    }
+
+    /** Clics lus chez Meta, par âge et sexe, puis par emplacement */
+    private function fakeReactions(array $people, array $positions): void
+    {
+        $this->fakeMeta(['graph.facebook.com/*/camp1/insights*' => fn (Request $r) => Http::response(['data' => match ($r['breakdowns'] ?? null) {
+            'age,gender' => $people,
+            'publisher_platform,platform_position' => $positions,
+            default => [],
+        }])]);
+    }
+
+    public function test_who_reacts_to_the_ad_is_read_at_meta(): void
+    {
+        $row = fn (string $age, string $gender, int $clicks) => ['age' => $age, 'gender' => $gender, 'clicks' => (string) $clicks];
+        $this->fakeReactions(
+            [$row('18-24', 'female', 20), $row('25-34', 'female', 50), $row('55-64', 'female', 5), $row('65+', 'female', 5), $row('25-34', 'male', 10), $row('35-44', 'male', 10)],
+            [
+                ['publisher_platform' => 'facebook', 'platform_position' => 'feed', 'clicks' => '60'],
+                ['publisher_platform' => 'instagram', 'platform_position' => 'feed', 'clicks' => '25'],
+                ['publisher_platform' => 'facebook', 'platform_position' => 'facebook_reels', 'clicks' => '10'],
+                ['publisher_platform' => 'instagram', 'platform_position' => 'instagram_stories', 'clicks' => '5'],
+            ],
+        );
+        $id = $this->launch()->assertCreated()->json('data.id');
+
+        $data = $this->storeApi($this->store, 'GET', "marketing/boosts/{$id}/insights")->assertOk()->json('data');
+        $this->assertTrue($data['available']);
+        $this->assertSame(100, $data['clicks']);
+        $this->assertSame(['18-24' => 20, '25-34' => 60, '35-44' => 10, '45+' => 10], array_column($data['ages'], 'clicks', 'key'));
+        $this->assertSame(['women' => 80, 'men' => 20], array_column($data['genders'], 'clicks', 'key'));
+        $this->assertSame(['facebook' => 60, 'instagram' => 25, 'stories' => 15], array_column($data['places'], 'clicks', 'key'));
+        $this->assertSame(['gender' => 'women', 'age' => [25, 34]], $data['best']);
+
+        // Le boost d'une autre boutique reste invisible
+        $other = $this->createStore(['slug' => 'binta', 'name' => 'Binta']);
+        $this->actingAs($other->owner);
+        $this->storeApi($other, 'GET', "marketing/boosts/{$id}/insights")->assertNotFound();
+    }
+
+    public function test_too_few_clicks_or_no_details_give_no_conclusion(): void
+    {
+        $this->fakeReactions([['age' => '25-34', 'gender' => 'female', 'clicks' => '12']], []);
+        $id = $this->launch()->assertCreated()->json('data.id');
+        $this->storeApi($this->store, 'GET', "marketing/boosts/{$id}/insights")->assertOk()->assertJsonPath('data.available', true)->assertJsonPath('data.best', null);
+    }
+
+    public function test_an_account_without_details_says_so(): void
+    {
+        $this->fakeReactions([], []);
+        $id = $this->launch()->assertCreated()->json('data.id');
+        $this->storeApi($this->store, 'GET', "marketing/boosts/{$id}/insights")->assertOk()->assertJsonPath('data.available', false)->assertJsonPath('data.best', null);
+    }
+
     public function test_carousel_and_catalog_boosts(): void
     {
         $this->fakeMeta();

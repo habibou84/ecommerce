@@ -17,6 +17,7 @@ use App\Notifications\BoostNotice;
 use App\Services\Accounts\TeamNotifier;
 use App\Services\Billing\Credits;
 use App\Services\WhatsApp\WhatsAppCloud;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -29,7 +30,8 @@ use RuntimeException;
  * (payée à Meta par sa carte). Un produit (une photo), plusieurs (carrousel de 2 à 10) ou le catalogue (tout ou une
  * collection : Meta choisit les produits pour chacun). Public : communes ou villes livrées (cercle autour de chacune)
  * ou tout le pays, âge, femmes ou hommes. Chaque lien porte utm_content « b{id} » : les commandes venues de la pub sont
- * comptées et retirées du solde de la boutique (1 commande chacune, réglable dans la console). Conseils : pause si
+ * comptées et retirées du solde de la boutique (1 commande chacune, réglable dans la console). Départ tout de suite ou
+ * programmé, budget par jour modifiable en cours de route, clics par âge, sexe et emplacement. Conseils : pause si
  * la pub coûte plus que la marge, prolonger si elle rapporte.
  */
 class BoostAds
@@ -70,6 +72,12 @@ class BoostAds
      * les commandes : en dessous, Meta n'a pas assez d'exemples pour apprendre et la pub se diffuse mal.
      */
     public const DELIVERED_MIN = 50;
+
+    /** Départ programmé : au plus tard dans ce nombre de jours */
+    public const START_MAX_DAYS = 60;
+
+    /** Clics à partir desquels on dit quel public ressort */
+    public const INSIGHTS_MIN = 30;
 
     public function __construct(
         private readonly WhatsAppCloud $graph,
@@ -308,6 +316,11 @@ class BoostAds
                 throw new BusinessRuleException('Chaque produit boosté doit être en ligne et avoir une photo.');
             }
         }
+        // Départ programmé : heure de la boutique
+        $start = empty($data['starts_at']) ? null : CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $data['starts_at'], $store->timezone ?: 'Africa/Abidjan')->utc();
+        if ($start && ($start->isPast() || $start->gt(now()->addDays(self::START_MAX_DAYS)))) {
+            throw new BusinessRuleException('Choisissez un départ à venir, dans les '.self::START_MAX_DAYS.' prochains jours.');
+        }
         $collection = $data['kind'] === 'catalog' && ! empty($data['collection_id']) ? Collection::findOrFail($data['collection_id']) : null;
 
         $name = match ($data['kind']) {
@@ -319,7 +332,7 @@ class BoostAds
             'store_id' => $store->id, 'kind' => $data['kind'], 'product_ids' => $products->pluck('id')->all() ?: null, 'collection_id' => $collection?->id,
             'name' => Str::limit($name, 180, '…'), 'daily_budget' => $data['daily_budget'], 'days' => $data['days'], 'zones' => $data['zones'] ?: null,
             'age_min' => $data['age_min'], 'age_max' => $data['age_max'], 'gender' => $data['gender'], 'message' => $data['message'],
-            'status' => 'review', 'ad_account_id' => $account['id'], 'currency' => $account['currency'], 'page_id' => $data['page_id'], 'ends_at' => now()->addDays($data['days']),
+            'status' => 'review', 'ad_account_id' => $account['id'], 'currency' => $account['currency'], 'page_id' => $data['page_id'], 'starts_at' => $start, 'ends_at' => ($start ?? now())->addDays((int) $data['days']),
             'created_by' => $user->id,
         ]);
 
@@ -372,13 +385,12 @@ class BoostAds
         $boost->update(['campaign_id' => (string) ($this->graph->graph('POST', $act.'/campaigns', $token, $campaign)['id'] ?? '')]);
 
         $this->step = 'groupe de publicités';
-        [$rate, $minor] = self::CURRENCIES[$boost->currency];
         $adset = [
             'name' => 'Boost '.$boost->id, 'campaign_id' => $boost->campaign_id, 'status' => 'ACTIVE',
-            'daily_budget' => max(1, (int) round($boost->daily_budget / $rate * $minor)),
+            'daily_budget' => $this->metaBudget($boost->currency, $boost->daily_budget),
             'billing_event' => 'IMPRESSIONS', 'bid_strategy' => 'LOWEST_COST_WITHOUT_CAP',
             'optimization_goal' => $sales ? 'OFFSITE_CONVERSIONS' : 'LINK_CLICKS',
-            'start_time' => now()->toIso8601String(), 'end_time' => $boost->ends_at->toIso8601String(),
+            'start_time' => ($boost->starts_at ?? now())->toIso8601String(), 'end_time' => $boost->ends_at->toIso8601String(),
             'targeting' => $this->targeting($store, $boost->zones ?? [], $boost->age_min, $boost->age_max, $boost->gender),
         ];
         // Instagram demande un compte Instagram lié à la Page ; sans lui (beaucoup de boutiques n'en ont pas), la pub reste sur Facebook
@@ -508,7 +520,7 @@ class BoostAds
             throw new BusinessRuleException($e->getMessage());
         }
         $boost->update(['status' => match ($action) {
-            'resume' => 'active', 'pause' => 'paused', default => 'ended'
+            'resume' => $boost->startsLater() ? 'scheduled' : 'active', 'pause' => 'paused', default => 'ended'
         }]);
 
         return $this->sync($boost);
@@ -524,15 +536,131 @@ class BoostAds
         $end = ($boost->ends_at->isPast() ? now() : $boost->ends_at)->copy()->addDays($days);
         try {
             $this->graph->graph('POST', $boost->adset_id, $token, ['end_time' => $end->toIso8601String()]);
-            if ($boost->status !== 'active' && $boost->status !== 'review') {
+            if (in_array($boost->status, ['paused', 'ended'], true)) {
                 $this->graph->graph('POST', $boost->campaign_id, $token, ['status' => 'ACTIVE']);
             }
         } catch (RuntimeException $e) {
             throw new BusinessRuleException($e->getMessage());
         }
-        $boost->update(['ends_at' => $end, 'days' => $boost->days + $days, 'status' => $boost->status === 'review' ? 'review' : 'active']);
+        $boost->update([
+            'ends_at' => $end, 'days' => $boost->days + $days,
+            'budget_max' => $boost->budget_max === null ? null : $boost->budget_max + $boost->daily_budget * $days,
+            'status' => match (true) {
+                $boost->status === 'review' => 'review',
+                $boost->startsLater() => 'scheduled',
+                default => 'active',
+            },
+        ]);
 
         return $this->sync($boost);
+    }
+
+    /**
+     * Change le budget par jour sans relancer la pub. Le total maximum devient : déjà dépensé, plus le nouveau budget
+     * pour chaque jour restant.
+     */
+    public function changeBudget(Boost $boost, int $daily): Boost
+    {
+        if (! in_array($boost->status, Boost::LIVE, true) || $boost->ends_at->isPast()) {
+            throw new BusinessRuleException('Ce boost est terminé.');
+        }
+        if ($daily === $boost->daily_budget) {
+            return $boost;
+        }
+        $token = $this->token($boost->store);
+        try {
+            $this->graph->graph('POST', $boost->adset_id, $token, ['daily_budget' => $this->metaBudget($boost->currency, $daily)]);
+        } catch (RuntimeException $e) {
+            throw new BusinessRuleException($e->getMessage());
+        }
+        $boost->update(['daily_budget' => $daily]);
+        $boost = $this->sync($boost);
+        $boost->update(['budget_max' => $boost->spend + $daily * $this->daysLeft($boost)]);
+
+        return $boost;
+    }
+
+    /** Jours de pub encore à venir, celui en cours compris */
+    private function daysLeft(Boost $boost): int
+    {
+        $from = $boost->startsLater() ? $boost->starts_at : now();
+
+        return $boost->ends_at->lte($from) ? 0 : min($boost->days, (int) ceil($from->diffInSeconds($boost->ends_at) / 86400));
+    }
+
+    /** Montant en FCFA dans l'unité attendue par Meta (centimes pour l'euro et le dollar) */
+    private function metaBudget(string $currency, int $amount): int
+    {
+        [$rate, $minor] = self::CURRENCIES[$currency];
+
+        return max(1, (int) round($amount / $rate * $minor));
+    }
+
+    /**
+     * Qui réagit à la pub : clics par âge, femmes ou hommes, et endroit où elle a été vue, avec le public qui ressort
+     * (pour relancer vers lui). « available » est faux quand Meta ne donne pas ces détails pour ce compte.
+     *
+     * @return array{available: bool, clicks: int, ages: list<array{key: string, clicks: int}>, genders: list<array{key: string, clicks: int}>, places: list<array{key: string, clicks: int}>, best: ?array{gender: string, age: ?array{0: int, 1: int}}}
+     */
+    public function insights(Boost $boost): array
+    {
+        if (! $boost->campaign_id) {
+            throw new BusinessRuleException('Cette pub n\'a pas été créée chez Meta.');
+        }
+        $token = $this->token($boost->store);
+        try {
+            return Cache::remember('boost-insights:'.$boost->id, now()->addMinutes(30), function () use ($boost, $token) {
+                $read = fn (string $breakdowns) => $this->graph->graph('GET', $boost->campaign_id.'/insights', $token, [
+                    'fields' => 'clicks', 'breakdowns' => $breakdowns, 'date_preset' => 'maximum', 'limit' => 200,
+                ])['data'] ?? [];
+
+                return $this->reactions($read('age,gender'), $read('publisher_platform,platform_position'));
+            });
+        } catch (RuntimeException $e) {
+            throw new BusinessRuleException($e->getMessage());
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $people  clics par âge et sexe
+     * @param  list<array<string, mixed>>  $positions  clics par emplacement
+     * @return array<string, mixed>
+     */
+    private function reactions(array $people, array $positions): array
+    {
+        $sum = fn (array $rows, callable $key) => collect($rows)->groupBy($key)->map(fn ($g) => (int) $g->sum(fn ($r) => (int) ($r['clicks'] ?? 0)));
+        $list = fn ($totals, array $keys) => collect($keys)->map(fn ($k) => ['key' => $k, 'clicks' => (int) ($totals[$k] ?? 0)])->values()->all();
+        $age = fn (array $r) => in_array($r['age'] ?? '', ['45-54', '55-64', '65+'], true) ? '45+' : ($r['age'] ?? '');
+        $ageRanges = ['18-24' => [18, 24], '25-34' => [25, 34], '35-44' => [35, 44], '45+' => [45, 65]];
+
+        $byGender = $sum($people, fn ($r) => $r['gender'] ?? '');
+        $byAge = $sum($people, $age);
+        $places = $sum($positions, fn ($r) => match (true) {
+            Str::contains($r['platform_position'] ?? '', ['reel', 'stor']) => 'stories',
+            in_array($r['publisher_platform'] ?? '', ['facebook', 'instagram'], true) => $r['publisher_platform'],
+            default => 'other',
+        });
+
+        // Le public qui ressort : un sexe à 60 % des clics, puis la tranche d'âge qui en fait au moins 35 %
+        $total = (int) $byAge->sum();
+        $best = null;
+        if ($total >= self::INSIGHTS_MIN) {
+            $gender = collect(['female' => 'women', 'male' => 'men'])->first(fn ($g, $k) => ($byGender[$k] ?? 0) >= 0.6 * $total) ?? 'all';
+            $meta = ['women' => 'female', 'men' => 'male'][$gender] ?? null;
+            $within = $sum(array_filter($people, fn ($r) => $meta === null || ($r['gender'] ?? '') === $meta), $age);
+            $top = collect($ageRanges)->keys()->sortByDesc(fn ($k) => $within[$k] ?? 0)->first();
+            $range = ($within[$top] ?? 0) >= 0.35 * $within->sum() ? $ageRanges[$top] : null;
+            $best = $gender === 'all' && $range === null ? null : ['gender' => $gender, 'age' => $range];
+        }
+
+        return [
+            'available' => $people !== [] || $positions !== [],
+            'clicks' => $total,
+            'ages' => $list($byAge, array_keys($ageRanges)),
+            'genders' => [['key' => 'women', 'clicks' => (int) ($byGender['female'] ?? 0)], ['key' => 'men', 'clicks' => (int) ($byGender['male'] ?? 0)]],
+            'places' => array_values(array_filter($list($places, ['facebook', 'instagram', 'stories', 'other']), fn ($p) => $p['clicks'] > 0)),
+            'best' => $best,
+        ];
     }
 
     /**
@@ -558,7 +686,7 @@ class BoostAds
                         ($ad['effective_status'] ?? '') === 'DISAPPROVED' => 'refused',
                         in_array($ad['effective_status'] ?? '', ['PENDING_REVIEW', 'IN_PROCESS'], true) => 'review',
                         in_array($ad['effective_status'] ?? '', ['PAUSED', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED'], true) => 'paused',
-                        ($ad['effective_status'] ?? '') === 'ACTIVE' => 'active',
+                        ($ad['effective_status'] ?? '') === 'ACTIVE' => $boost->startsLater() ? 'scheduled' : 'active',
                         default => $boost->status,
                     };
                     if ($boost->status === 'refused') {
@@ -689,15 +817,16 @@ class BoostAds
             'products' => $boost->product_ids ? Product::with('images', 'variants')->whereIn('id', $boost->product_ids)->get()->map(fn (Product $p) => [
                 'id' => $p->id, 'title' => $p->title, 'image' => $p->images->first()?->urls()['medium'] ?? null, 'price' => (int) $p->variants->min('price'), 'sold' => 0,
             ])->values()->all() : [],
-            'daily_budget' => $boost->daily_budget, 'days' => $boost->days, 'zones' => $boost->zones ?? [], 'age_min' => $boost->age_min,
+            'daily_budget' => $boost->daily_budget, 'days' => $boost->days, 'days_left' => $this->daysLeft($boost), 'zones' => $boost->zones ?? [], 'age_min' => $boost->age_min,
             'age_max' => $boost->age_max, 'gender' => $boost->gender, 'message' => $boost->message,
             'ad_account_id' => $boost->ad_account_id, 'page_id' => $boost->page_id, 'goal' => $boost->goal ?? 'purchase',
-            'budget_total' => $boost->daily_budget * $boost->days, 'spend' => $boost->spend, 'clicks' => $boost->clicks,
+            'budget_total' => $boost->budgetTotal(), 'spend' => $boost->spend, 'clicks' => $boost->clicks,
             'impressions' => $boost->impressions, 'orders' => $boost->orders, 'sales' => $boost->sales, 'credits_used' => $boost->credits_used,
             'cost_per_order' => $boost->orders > 0 ? (int) round($boost->spend / $boost->orders) : null,
             'advice' => $this->advice($boost),
             'outcome' => $this->outcome($boost),
-            'day' => min($boost->days, (int) floor($boost->created_at->diffInDays(now())) + 1),
+            'day' => max(1, min($boost->days, (int) floor(($boost->starts_at ?? $boost->created_at)->diffInDays(now())) + 1)),
+            'starts_at' => $boost->starts_at?->toIso8601String(),
             'ends_at' => $boost->ends_at->toIso8601String(), 'created_at' => $boost->created_at->toIso8601String(),
         ];
     }

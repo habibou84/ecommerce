@@ -3,10 +3,12 @@ import { computed, onMounted, ref, watch } from 'vue'
 import http, { errorMessage } from '../../lib/http'
 import { money } from '../../lib/format'
 import { connectFacebookAds } from '../../lib/metaConnect'
+import BoostAmount from './BoostAmount.vue'
+import BoostCardGuide from './BoostCardGuide.vue'
 
 /**
  * Assistant Boost : la pub Facebook et Instagram créée depuis l'application en 4 écrans. 1. Que booster (un produit,
- * plusieurs en carrousel, le catalogue) ; 2. budget par jour et durée ; 3. public (lieux livrés, âge, femmes ou
+ * plusieurs en carrousel, le catalogue) ; 2. budget par jour (conseillé ou libre), durée, départ tout de suite ou programmé ; 3. public (lieux livrés, âge, femmes ou
  * hommes) ; 4. aperçu, texte, récapitulatif et lancement. La pub est payée à Meta par la carte du marchand.
  *
  * @prop products  meilleures ventes (id, title, image, price, sold)
@@ -33,8 +35,24 @@ const collection = ref(props.from?.collection_id ?? null)
 const budget = ref(props.from?.daily_budget ?? 2500)
 const days = ref(props.from?.days ?? 7)
 const zones = ref(props.from?.zones ?? [])
-const ages = [[18, 24], [18, 45], [25, 45], [18, 65]]
 const age = ref(props.from ? [props.from.age_min, props.from.age_max] : [18, 45])
+const ages = [[18, 24], [18, 45], [25, 45], [18, 65]]
+// Relance vers un autre public (par exemple 25 – 34 ans, conseillé par les résultats) : proposé aussi
+if (!ages.some((a) => a.join() === age.value.join())) ages.push([...age.value])
+ages.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+
+// Départ programmé : date et heure de la boutique (demain à 8 h au départ)
+const later = ref(false)
+const pad = (n) => String(n).padStart(2, '0')
+const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const inDays = (n) => new Date(Date.now() + n * 86400000)
+const startDay = ref(dayKey(inDays(1)))
+const startTime = ref('08:00')
+const startsAt = computed(() => (later.value && startDay.value && startTime.value ? `${startDay.value}T${startTime.value}` : null))
+const startOk = computed(() => !later.value || (startsAt.value !== null && new Date(startsAt.value) > new Date()))
+const dayName = (d) => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+const startLabel = computed(() => (startsAt.value ? `${dayName(new Date(startsAt.value))} à ${startTime.value.replace(':', ' h ').replace(/ 00$/, '')}` : 'Tout de suite'))
+const endLabel = computed(() => (startsAt.value ? dayName(new Date(new Date(startsAt.value).getTime() + days.value * 86400000)) : ''))
 const gender = ref(props.from?.gender ?? 'all')
 const adAccount = ref(props.from?.ad_account_id ?? '')
 const page = ref(props.from?.page_id ?? '')
@@ -79,6 +97,24 @@ function toggle(p) {
 }
 const chosen = computed(() => (kind.value === 'product' ? known.value.filter((p) => p.id === one.value) : many.value.map((id) => known.value.find((p) => p.id === id)).filter(Boolean)))
 
+// Carte bancaire : guide pas à pas, puis nouvelle lecture chez Meta
+const guide = ref(false)
+const checking = ref(false)
+const cardMissing = ref(false)
+async function checkCard() {
+  checking.value = true
+  try {
+    setup.value = (await http.get('/marketing/boost/setup')).data.data
+    cardMissing.value = !account.value?.card
+    if (!cardMissing.value) guide.value = false
+  } catch (e) {
+    guide.value = false
+    error.value = errorMessage(e)
+  } finally {
+    checking.value = false
+  }
+}
+
 onMounted(async () => {
   try {
     setup.value = (await http.get('/marketing/boost/setup')).data.data
@@ -99,7 +135,7 @@ const blocker = computed(() => {
   if (!s) return null
   if (!s.connected) return { text: 'Connectez d\'abord votre compte Facebook.', connect: true, label: '🔗 Connecter mon Facebook' }
   if (!s.ad_accounts.some((a) => a.usable)) return { text: 'Aucun compte publicitaire actif en FCFA, euros ou dollars.', href: 'https://business.facebook.com/settings/ad-accounts', label: 'Créer un compte publicitaire ↗' }
-  if (account.value && !account.value.card) return { text: 'Ajoutez une carte à votre compte publicitaire : la pub est payée à Meta.', href: 'https://business.facebook.com/billing_hub/payment_settings', label: 'Ajouter une carte ↗' }
+  if (account.value && !account.value.card) return { text: 'Il manque votre carte bancaire. Vous pouvez préparer la pub, puis l\'ajouter.', guide: true, label: 'Me guider pas à pas' }
   if (!s.pages.length) return { text: 'Il faut une page Facebook pour publier la pub.', href: 'https://www.facebook.com/pages/create', label: 'Créer une page ↗' }
   return null
 })
@@ -151,6 +187,7 @@ watch([zones, age, gender, adAccount, step], async () => {
 const people = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} million${n >= 2e6 ? 's' : ''}` : n.toLocaleString('fr-FR'))
 
 const canNext = computed(() => {
+  if (step.value === 1) return startOk.value
   if (step.value === 0) return kind.value === 'product' ? !!one.value : kind.value === 'products' ? many.value.length >= 2 : catalogReady.value
   return true
 })
@@ -163,7 +200,7 @@ async function launch() {
   error.value = ''
   try {
     const body = {
-      kind: kind.value, daily_budget: budget.value, days: days.value, zones: zones.value, age_min: age.value[0], age_max: age.value[1],
+      kind: kind.value, daily_budget: budget.value, days: days.value, starts_at: startsAt.value, zones: zones.value, age_min: age.value[0], age_max: age.value[1],
       gender: gender.value, message: message.value, ad_account_id: adAccount.value, page_id: page.value,
       ...(kind.value === 'catalog' ? { collection_id: collection.value } : { product_ids: kind.value === 'product' ? [one.value] : many.value }),
     }
@@ -178,7 +215,8 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
 </script>
 
 <template>
-  <div class="space-y-3">
+  <BoostCardGuide v-if="guide" :checking="checking" :missing="cardMissing" @check="checkCard" @close="guide = false" />
+  <div v-else class="space-y-3">
     <!-- Étapes -->
     <div class="grid grid-cols-4 gap-1" role="list">
       <button v-for="(label, k) in STEPS" :key="label" type="button" role="listitem" class="grid gap-1 text-left text-xs font-bold" :class="k === step ? 'text-slate-900' : 'text-slate-500'" :disabled="k > step" @click="step = k">
@@ -193,6 +231,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
       <div v-if="blocker" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
         <p class="font-bold">{{ blocker.text }}</p>
         <button v-if="blocker.connect" type="button" class="mt-2 block w-full rounded-xl bg-facebook py-2.5 text-center text-sm font-black text-white" @click="connectFacebook">{{ blocker.label }}</button>
+        <button v-else-if="blocker.guide" type="button" class="btn-secondary mt-2 w-full" @click="cardMissing = false; guide = true">{{ blocker.label }}</button>
         <a v-else :href="blocker.href" target="_blank" rel="noopener" class="mt-2 block rounded-xl bg-facebook py-2.5 text-center text-sm font-black text-white">{{ blocker.label }}</a>
       </div>
 
@@ -244,14 +283,27 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
             {{ money(b) }}<span class="block text-xs font-semibold text-slate-500">{{ ['tester', 'conseillé', 'plus'][k] }}</span>
           </button>
         </div>
+        <BoostAmount id="boost-budget" v-model="budget" class="rounded-xl bg-slate-50 p-3" label="Autre montant" />
         <h3 class="font-display text-base font-extrabold">Pendant combien de jours ?</h3>
         <div class="grid grid-cols-3 gap-2">
           <button v-for="d in setup.days" :key="d" type="button" class="rounded-xl border-2 py-2.5 text-sm font-extrabold" :class="days === d ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'" @click="days = d">{{ d }} jours</button>
         </div>
+        <h3 class="font-display text-base font-extrabold">Quand commencer ?</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <button v-for="[on, label, sub] in [[false, 'Tout de suite', 'après l\'accord de Meta'], [true, 'Programmer', 'date et heure']]" :key="label" type="button" class="rounded-xl border-2 px-1 py-2.5 text-sm font-extrabold" :class="later === on ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'" :aria-pressed="later === on" @click="later = on">
+            {{ label }}<span class="block text-xs font-semibold text-slate-500">{{ sub }}</span>
+          </button>
+        </div>
+        <div v-if="later" class="grid grid-cols-2 gap-2">
+          <label class="min-w-0 text-sm font-bold">Date<input v-model="startDay" type="date" :min="dayKey(new Date())" :max="dayKey(inDays(59))" class="input mt-1"></label>
+          <label class="min-w-0 text-sm font-bold">Heure<input v-model="startTime" type="time" class="input mt-1"></label>
+        </div>
+        <p v-if="!startOk" class="text-sm font-bold text-amber-800">Choisissez une date et une heure à venir.</p>
         <div class="rounded-xl bg-slate-50 p-3">
           <p class="text-xs text-slate-500">Total maximum payé à Meta</p>
           <p class="font-display text-2xl font-extrabold tabular-nums">{{ money(total) }}</p>
-          <p class="text-xs text-slate-500">Pause ou arrêt à tout moment.</p>
+          <p v-if="startsAt && startOk" class="text-xs text-slate-500">Du {{ startLabel }} au {{ endLabel }}.</p>
+          <p v-else class="text-xs text-slate-500">Pause ou arrêt à tout moment.</p>
         </div>
       </section>
 
@@ -309,6 +361,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         <dl class="space-y-1.5 rounded-xl bg-slate-50 p-3 text-sm">
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Boost</dt><dd class="text-right font-bold">{{ kind === 'product' ? chosen[0]?.title : kind === 'products' ? `${many.length} produits (carrousel)` : `${collectionName} (${catalogCount} produits)` }}</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Budget</dt><dd class="text-right font-bold">{{ money(budget) }} / jour · {{ days }} jours</dd></div>
+          <div class="flex justify-between gap-3"><dt class="text-slate-500">Départ</dt><dd class="text-right font-bold">{{ startLabel }}</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Public</dt><dd class="text-right font-bold">{{ zones.length ? setup.zones.filter((z) => zones.includes(z.key)).map((z) => z.name.replace(' (toutes communes)', '')).join(', ') : 'Côte d\'Ivoire' }} · {{ age[0] }} – {{ age[1] }} ans</dd></div>
           <div class="flex justify-between gap-3 border-t border-slate-200 pt-1.5"><dt class="text-slate-500">Payé à Meta (votre carte)</dt><dd class="font-display text-base font-extrabold">{{ money(total) }} max</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Mon solde</dt><dd class="text-right font-bold">{{ setup.fee.counted ? `${setup.fee.weight} commande${setup.fee.weight > 1 ? 's' : ''} retirée${setup.fee.weight > 1 ? 's' : ''} par commande venue du boost` : 'rien de retiré' }}</dd></div>
@@ -318,7 +371,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
       <div class="flex gap-2">
         <button v-if="step > 0" type="button" class="btn-secondary px-4" @click="step--">◀</button>
         <button v-if="step < 3" type="button" class="flex-1 rounded-xl bg-emerald-700 py-3 text-base font-black text-white disabled:opacity-50" :disabled="!canNext" @click="step++">Continuer ▶</button>
-        <button v-else type="button" class="flex-1 rounded-xl bg-emerald-700 py-3 text-base font-black text-white disabled:opacity-50" :disabled="busy || !!blocker || !message.trim()" @click="launch">{{ busy ? 'Envoi à Meta…' : '🚀 Lancer le boost' }}</button>
+        <button v-else type="button" class="flex-1 rounded-xl bg-emerald-700 py-3 text-base font-black text-white disabled:opacity-50" :disabled="busy || !!blocker || !startOk || !message.trim()" @click="launch">{{ busy ? 'Envoi à Meta…' : '🚀 Lancer le boost' }}</button>
       </div>
     </template>
   </div>
