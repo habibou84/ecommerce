@@ -193,6 +193,12 @@ class ReplyBotTest extends TestCase
         [$card] = $this->sent();
         $this->assertStringContainsString('*Robe wax* : 15', $card['interactive']['body']['text']);
         $this->assertSame('bot:order:'.$this->robe->id, self::buttonIds($card)[0]);
+        $this->assertSame(Boost::sole()->id, Conversation::sole()->boost_id);
+
+        // Pub de plusieurs articles : elle ne dit pas lequel, le bot suit le message du client
+        Boost::sole()->update(['product_ids' => [$this->robe->id, $this->body->id]]);
+        $this->text('le body coton c\'est combien ?', ['from' => '2250101010101', 'referral' => ['source_type' => 'ad', 'source_id' => '120001']]);
+        $this->assertStringContainsString('Body coton', json_encode($this->sent()));
     }
 
     public function test_a_custom_scenario_answers_its_words_and_the_bot_stays_off_when_switched_off(): void

@@ -31,7 +31,7 @@ class BoostTextWriter
      * @param  Collection<int, Product>  $products
      * @return list<string>
      */
-    public function propose(Store $store, User $user, string $kind, Collection $products, ?string $collection = null): array
+    public function propose(Store $store, User $user, string $kind, Collection $products, ?string $collection = null, bool $whatsapp = false): array
     {
         $what = match ($kind) {
             'product' => 'un seul produit',
@@ -41,6 +41,7 @@ class BoostTextWriter
         $content = [['type' => 'text', 'text' => implode("\n\n", array_filter([
             "Boutique : {$store->name}",
             "La pub présente {$what}.",
+            $whatsapp ? 'Le bouton de la pub ouvre une discussion WhatsApp avec la boutique, pas la boutique en ligne : invite à écrire sur WhatsApp.' : null,
             "Produits :\n".$this->catalog->describe($store, $products->each->loadMissing('variants')),
             $kind === 'product' && $products->first()?->description ? 'Description : '.mb_substr(strip_tags((string) $products->first()->description), 0, 1500) : null,
         ]))]];

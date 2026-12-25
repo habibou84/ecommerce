@@ -140,7 +140,7 @@ async function copy(text, key) {
       <!-- Assistant : créer la pub depuis l'application -->
       <section v-if="assistant" class="rounded-2xl bg-white p-4 shadow-soft">
         <h3 class="font-display text-base font-extrabold">Nouveau boost</h3>
-        <p class="explain-detail mt-0.5">Un produit, plusieurs ou votre catalogue, en 4 écrans.</p>
+        <p class="explain-detail mt-0.5">Un produit, plusieurs ou votre catalogue, en 5 écrans.</p>
         <button type="button" class="mt-3 w-full rounded-xl bg-emerald-700 py-3 text-base font-black text-white" @click="wizard = { from: null }">Créer un boost</button>
       </section>
 

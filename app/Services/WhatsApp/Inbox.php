@@ -4,6 +4,7 @@ namespace App\Services\WhatsApp;
 
 use App\Enums\Permission;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Boost;
 use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\Customer;
@@ -152,7 +153,7 @@ class Inbox
     /**
      * Message d'un client reçu par le WhatsApp relié par QR code (service whatsapp-bridge).
      *
-     * @param  array{id: string, from: string, name?: ?string, kind?: ?string, text?: ?string, lat?: mixed, lng?: mixed, at?: mixed, items?: mixed, total?: mixed}  $event
+     * @param  array{id: string, from: string, name?: ?string, kind?: ?string, text?: ?string, lat?: mixed, lng?: mixed, at?: mixed, items?: mixed, total?: mixed, ad?: ?string}  $event
      */
     public function receiveLinked(WhatsappLink $link, array $event): ?ConversationMessage
     {
@@ -187,7 +188,8 @@ class Inbox
         $sentAt = isset($event['at']) ? Carbon::createFromTimestamp((int) $event['at']) : now();
         $type = in_array($kind, ['text', 'image', 'audio', 'video', 'document', 'location', 'sticker'], true) ? $kind : 'other';
 
-        return $this->land($link->store_id, $from, $event['name'] ?? null, $type, $body, $id, $sentAt, true);
+        return $this->land($link->store_id, $from, $event['name'] ?? null, $type, $body, $id, $sentAt, true,
+            adId: is_string($event['ad'] ?? null) && $event['ad'] !== '' ? $event['ad'] : null);
     }
 
     /**
@@ -261,7 +263,9 @@ class Inbox
      */
     private function land(int $storeId, string $phone, ?string $name, string $type, string $body, ?string $providerId, Carbon $sentAt, bool $viaLink, ?string $mediaId = null, ?string $payload = null, ?string $adId = null): ConversationMessage
     {
-        $received = DB::transaction(function () use ($storeId, $phone, $name, $type, $body, $providerId, $sentAt, $viaLink, $mediaId) {
+        $received = DB::transaction(function () use ($storeId, $phone, $name, $type, $body, $providerId, $sentAt, $viaLink, $mediaId, $adId) {
+            // Pub du boost par laquelle le client arrive : gardée pour lui rattacher sa commande
+            $boostId = $adId === null ? null : Boost::forStore($storeId)->where('ad_id', $adId)->value('id');
             $conversation = Conversation::forStore($storeId)->lockForUpdate()->firstOrNew(['channel' => 'whatsapp', 'contact' => $phone]);
             // Alerte à l'équipe pour un nouveau fil de discussion, pas à chaque message d'une conversation en cours
             $alert = $conversation->unread_count === 0 || $conversation->last_inbound_at === null || $conversation->last_inbound_at->lt($sentAt->copy()->subMinutes(10));
@@ -273,7 +277,7 @@ class Inbox
                 'last_message_at' => $sentAt,
                 'last_inbound_at' => $sentAt,
                 'unread_count' => $conversation->unread_count + 1,
-            ])->forceFill(['via_link' => $viaLink])->save();
+            ] + ($boostId === null ? [] : ['boost_id' => $boostId, 'boost_at' => $sentAt]))->forceFill(['via_link' => $viaLink])->save();
 
             $created = $conversation->messages()->create([
                 'store_id' => $storeId,
