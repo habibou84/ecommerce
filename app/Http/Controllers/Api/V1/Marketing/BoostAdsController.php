@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * Assistant Boost : ce qu'il faut pour lancer une pub, taille du public, lancement, suivi (« Mes boosts »), pause,
- * reprise, arrêt, prolongation.
+ * reprise, arrêt, prolongation, changement de budget, qui réagit à la pub.
  */
 class BoostAdsController extends Controller
 {
@@ -51,10 +51,11 @@ class BoostAdsController extends Controller
             'collection_id' => ['nullable', 'integer'],
             'daily_budget' => ['required', 'integer', 'min:500', 'max:1000000'],
             'days' => ['required', 'integer', 'min:1', 'max:60'],
+            'starts_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'message' => ['required', 'string', 'max:600'],
             'ad_account_id' => ['required', 'string', 'max:40'],
             'page_id' => ['required', 'string', 'max:40'],
-        ], [], ['product_ids' => 'produits', 'daily_budget' => 'budget par jour', 'days' => 'durée', 'message' => 'texte de la pub', 'page_id' => 'page Facebook', 'ad_account_id' => 'compte publicitaire']);
+        ], [], ['product_ids' => 'produits', 'daily_budget' => 'budget par jour', 'days' => 'durée', 'starts_at' => 'départ', 'message' => 'texte de la pub', 'page_id' => 'page Facebook', 'ad_account_id' => 'compte publicitaire']);
         if ($data['kind'] === 'product') {
             $data['product_ids'] = array_slice($data['product_ids'], 0, 1);
         }
@@ -68,10 +69,24 @@ class BoostAdsController extends Controller
 
     public function action(Request $request, Boost $boost): JsonResponse
     {
-        $data = $request->validate(['action' => ['required', Rule::in(['pause', 'resume', 'stop', 'extend'])], 'days' => ['required_if:action,extend', 'integer', 'min:1', 'max:30']]);
-        $boost = $data['action'] === 'extend' ? $this->ads->extend($boost, (int) $data['days']) : $this->ads->setStatus($boost, $data['action']);
+        $data = $request->validate([
+            'action' => ['required', Rule::in(['pause', 'resume', 'stop', 'extend', 'budget'])],
+            'days' => ['required_if:action,extend', 'integer', 'min:1', 'max:30'],
+            'daily_budget' => ['required_if:action,budget', 'integer', 'min:500', 'max:1000000'],
+        ], [], ['days' => 'durée', 'daily_budget' => 'budget par jour']);
+        $boost = match ($data['action']) {
+            'extend' => $this->ads->extend($boost, (int) $data['days']),
+            'budget' => $this->ads->changeBudget($boost, (int) $data['daily_budget']),
+            default => $this->ads->setStatus($boost, $data['action']),
+        };
 
         return response()->json(['data' => $this->ads->present($boost)]);
+    }
+
+    /** Qui réagit à la pub : clics par âge, femmes ou hommes, emplacement */
+    public function insights(Boost $boost): JsonResponse
+    {
+        return response()->json(['data' => $this->ads->insights($boost)]);
     }
 
     /** Supprime un boost pas créé ou terminé, sans dépense ni commande (rien n'est perdu) */
