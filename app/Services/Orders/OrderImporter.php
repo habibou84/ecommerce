@@ -311,7 +311,10 @@ class OrderImporter
             $this->ensureReasonableXlsx($path);
             $reader = new XlsxReader;
         } elseif (in_array($extension, ['csv', 'txt'], true)) {
-            $reader = new CsvReader(new CsvOptions(SHOULD_PRESERVE_EMPTY_ROWS: true, FIELD_DELIMITER: $this->delimiter($path)));
+            $options = new CsvOptions;
+            $options->SHOULD_PRESERVE_EMPTY_ROWS = true;
+            $options->FIELD_DELIMITER = $this->delimiter($path);
+            $reader = new CsvReader($options);
         } else {
             throw new BusinessRuleException('Format non pris en charge : envoyez un fichier .csv ou .xlsx.', 'file');
         }
