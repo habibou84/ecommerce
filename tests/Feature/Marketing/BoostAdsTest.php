@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\Place;
 use App\Models\Product;
 use App\Models\SocialAccount;
+use App\Models\SocialPost;
 use App\Models\StockLevel;
 use App\Models\Store;
 use App\Models\WhatsappLink;
@@ -24,6 +25,7 @@ use App\Services\Places\Places;
 use App\Services\Platform\Features;
 use App\Services\WhatsApp\Inbox;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -689,5 +691,95 @@ class BoostAdsTest extends TestCase
         $this->launch(['audience' => 'viewed', 'audience_days' => 30])->assertStatus(422);
         $this->launch(['audience' => 'viewed'])->assertStatus(422);
         $this->assertSame(1, Boost::count());
+    }
+
+    public function test_an_existing_post_is_boosted_with_its_likes_or_copied(): void
+    {
+        $refuse = false;
+        $this->fakeMeta([
+            'graph.facebook.com/*/444/published_posts*' => Http::response(['data' => [
+                ['id' => '444_1', 'message' => 'La robe est là', 'full_picture' => 'https://cdn.test/1.jpg', 'created_time' => '2026-12-20T10:00:00+0000', 'is_eligible_for_promotion' => true],
+                ['id' => '444_2', 'message' => 'Sans image'],
+                ['id' => '444_3', 'full_picture' => 'https://cdn.test/3.jpg', 'is_eligible_for_promotion' => false],
+            ]]),
+            'graph.facebook.com/*/444_1?*' => Http::response(['id' => '444_1', 'message' => 'La robe est là', 'full_picture' => 'https://cdn.test/1.jpg']),
+            'graph.facebook.com/*/act_5/ads' => function (Request $r) use (&$refuse) {
+                return $refuse && $r['creative']['creative_id'] === 'original' ? Http::response(['error' => ['message' => 'No link']], 400) : Http::response(['id' => 'ad1']);
+            },
+            'graph.facebook.com/*/act_5/adcreatives' => fn (Request $r) => Http::response(['id' => isset($r['object_story_id']) ? 'original' : 'copie']),
+        ]);
+        SocialPost::create(['store_id' => $this->store->id, 'product_id' => $this->robe->id, 'caption' => 'x', 'networks' => ['facebook'], 'results' => ['facebook' => ['id' => '444_1']]]);
+
+        $posts = $this->storeApi($this->store, 'GET', 'marketing/boost/posts?page_id=444')->assertOk()->json('data');
+        $this->assertSame(['444_1'], array_column($posts, 'id'));
+        $this->assertSame($this->robe->id, $posts[0]['product_id']);
+        $this->storeApi($this->store, 'GET', 'marketing/boost/posts?page_id=999')->assertStatus(422);
+
+        // L'originale : bouton vers l'article, commandes reconnues par la marque du lien
+        $boost = $this->launch(['kind' => 'post', 'content_id' => '444_1', 'message' => null])->assertCreated()
+            ->assertJsonPath('data.content', ['id' => '444_1', 'copied' => false])->assertJsonPath('data.message', 'La robe est là')->json('data');
+        $creative = $this->sent('/act_5/adcreatives');
+        $this->assertSame('444_1', $creative['object_story_id']);
+        $this->assertStringEndsWith('/produits/'.$this->robe->slug, $creative['call_to_action']['value']['link']);
+        $this->assertStringContainsString('utm_content=b'.$boost['id'], $creative['url_tags']);
+        $this->assertArrayNotHasKey('object_story_spec', $creative->data());
+        $this->assertSame('ad1', Boost::find($boost['id'])->ad_id);
+
+        // Refusée par Meta : même image et même texte, vers toute la boutique
+        $refuse = true;
+        $this->launch(['kind' => 'post', 'content_id' => '444_1', 'product_ids' => []])->assertCreated()->assertJsonPath('data.content.copied', true);
+        Http::assertSent(fn (Request $r) => ($r['object_story_spec']['link_data']['picture'] ?? null) === 'https://cdn.test/1.jpg'
+            && str_contains($r['object_story_spec']['link_data']['link'], 'utm_campaign=boost-selection'));
+
+        // Publication d'une autre page, ou non choisie
+        $this->launch(['kind' => 'post', 'content_id' => '555_1'])->assertStatus(422);
+        $this->launch(['kind' => 'post'])->assertStatus(422);
+        $this->assertSame(2, Boost::count());
+    }
+
+    public function test_a_phone_video_is_sent_in_parts_to_meta_then_boosted(): void
+    {
+        $status = 'processing';
+        $phases = [];
+        $this->fakeMeta([
+            'graph-video.facebook.com/*/act_5/advideos' => function (Request $r) use (&$phases) {
+                $phase = $r->isMultipart() ? 'transfer' : $r['upload_phase'];
+                $phases[] = $phase;
+
+                return Http::response(match ($phase) {
+                    'start' => ['upload_session_id' => 's1', 'video_id' => '888', 'start_offset' => '0', 'end_offset' => '20000000'],
+                    'transfer' => ['start_offset' => '3000', 'end_offset' => '3000'],
+                    default => ['success' => true],
+                });
+            },
+            'graph.facebook.com/*/888?*' => function () use (&$status) {
+                return Http::response(['status' => ['video_status' => $status], 'thumbnails' => ['data' => [['uri' => 'https://cdn.test/a.jpg'], ['uri' => 'https://cdn.test/b.jpg', 'is_preferred' => true]]]]);
+            },
+        ]);
+        $this->storeApi($this->store, 'POST', 'marketing/boost/video', ['ad_account_id' => 'act_5', 'bytes' => 300 * 1024 * 1024])->assertStatus(422);
+        $this->storeApi($this->store, 'POST', 'marketing/boost/video', ['ad_account_id' => 'act_9', 'bytes' => 3000])->assertStatus(422);
+        $this->storeApi($this->store, 'POST', 'marketing/boost/video', ['ad_account_id' => 'act_5', 'bytes' => 3000])->assertOk()
+            ->assertJsonPath('data', ['session' => 's1', 'video_id' => '888', 'from' => 0, 'to' => 4 * 1024 * 1024]);
+        // Le même morceau renvoyé après une coupure ne repart pas chez Meta
+        foreach ([1, 2] as $try) {
+            $this->storeApi($this->store, 'POST', 'marketing/boost/video/part', ['session' => 's1', 'from' => 0, 'part' => UploadedFile::fake()->create('v.mp4', 3)])
+                ->assertOk()->assertJsonPath('data', ['from' => 3000, 'to' => 3000]);
+        }
+        $this->assertSame(['start', 'transfer', 'finish'], $phases);
+        $this->storeApi($this->store, 'POST', 'marketing/boost/video/part', ['session' => 'autre', 'from' => 0, 'part' => UploadedFile::fake()->create('v.mp4', 3)])->assertStatus(422);
+
+        $video = ['kind' => 'video', 'content_id' => '888', 'product_ids' => []];
+        $this->launch($video)->assertStatus(422);
+        $this->assertSame(0, Boost::count());
+        $status = 'ready';
+        $this->storeApi($this->store, 'GET', 'marketing/boost/video/888')->assertOk()->assertJsonPath('data', ['id' => '888', 'ready' => true, 'cover' => 'https://cdn.test/b.jpg']);
+        $this->launch($video)->assertCreated()->assertJsonPath('data.name', 'Vidéo · toute la boutique');
+        $data = $this->sent('/act_5/adcreatives')['object_story_spec']['video_data'];
+        $this->assertSame(['888', 'https://cdn.test/b.jpg', 'SHOP_NOW'], [$data['video_id'], $data['image_url'], $data['call_to_action']['type']]);
+        $this->assertStringContainsString('utm_content=b', $data['call_to_action']['value']['link']);
+
+        // Vers WhatsApp, avec l'article nommé dans le premier message
+        $this->launch(['destination' => 'whatsapp', 'product_ids' => [$this->robe->id]] + $video)->assertCreated();
+        Http::assertSent(fn (Request $r) => str_contains($r['object_story_spec']['video_data']['page_welcome_message'] ?? '', 'Robe wax'));
     }
 }

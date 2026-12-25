@@ -21,6 +21,7 @@ use App\Services\Accounts\TeamNotifier;
 use App\Services\Billing\Credits;
 use App\Services\WhatsApp\WhatsAppCloud;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -34,6 +35,7 @@ use RuntimeException;
  * collection : Meta choisit les produits pour chacun). Public : communes ou villes livrées (cercle autour de chacune)
  * ou tout le pays, âge, femmes ou hommes. La pub ouvre la boutique ou une discussion WhatsApp (sur le numéro relié à la
  * page Facebook) : le client arrivé par la pub est reconnu dans la conversation, puis sa commande.
+ * Contenu déjà prêt (BoostMedia) : une publication de la page Facebook ou une vidéo du téléphone, vers un article ou la boutique.
  * Public plus précis (BoostAudiences) : faire revenir les visiteurs, sans les acheteurs récents, centres d'intérêt.
  * Chaque lien porte utm_content « b{id} » : les commandes venues de la pub sont
  * comptées et retirées du solde de la boutique (1 commande chacune, réglable dans la console). Départ tout de suite ou
@@ -94,6 +96,7 @@ class BoostAds
         private readonly Credits $credits,
         private readonly TeamNotifier $notifier,
         private readonly BoostAudiences $audiences,
+        private readonly BoostMedia $media,
     ) {}
 
     private function token(Store $store): string
@@ -310,6 +313,49 @@ class BoostAds
         }
     }
 
+    /** @return list<array<string, mixed>> */
+    public function posts(Store $store, string $page): array
+    {
+        $token = $this->token($store);
+        if (! collect($this->pages($store))->contains('id', $page)) {
+            throw new BusinessRuleException('Choisissez une page Facebook de votre compte Business.');
+        }
+
+        return $this->said(fn () => $this->media->posts($store, $token, $page));
+    }
+
+    /** @return array{session: string, video_id: string, from: int, to: int} */
+    public function startVideo(Store $store, string $adAccount, int $bytes): array
+    {
+        $this->ensureAdAccount($store, $adAccount);
+
+        return $this->said(fn () => $this->media->start($store, $this->token($store), $adAccount, $bytes));
+    }
+
+    /** @return array{from: int, to: int} */
+    public function sendVideoPart(Store $store, string $session, int $from, UploadedFile $part): array
+    {
+        return $this->said(fn () => $this->media->transfer($store, $this->token($store), $session, $from, $part));
+    }
+
+    /** @return array{id: string, ready: bool, cover: ?string} */
+    public function video(Store $store, string $id): array
+    {
+        return $this->said(fn () => $this->media->videoState($this->token($store), $id));
+    }
+
+    /** Refus de Meta rendu lisible à l'écran */
+    private function said(callable $call): array
+    {
+        try {
+            return $call();
+        } catch (BusinessRuleException $e) {
+            throw $e;
+        } catch (RuntimeException $e) {
+            throw new BusinessRuleException($e->getMessage());
+        }
+    }
+
     private function ensureAdAccount(Store $store, string $id): void
     {
         if (! (collect($this->adAccounts($store))->firstWhere('id', $id)['usable'] ?? false)) {
@@ -394,6 +440,15 @@ class BoostAds
                 throw new BusinessRuleException('Chaque produit boosté doit être en ligne et avoir une photo.');
             }
         }
+        // Contenu déjà prêt : relu chez Meta avant de créer quoi que ce soit
+        $content = match ($data['kind']) {
+            'post' => $this->said(fn () => $this->media->post($store, $token, $data['page_id'], $data['content_id'])),
+            'video' => $this->video($store, $data['content_id']),
+            default => null,
+        };
+        if ($data['kind'] === 'video' && ! $content['ready']) {
+            throw new BusinessRuleException('Meta prépare encore votre vidéo : réessayez dans une minute.');
+        }
         // Départ programmé : heure de la boutique
         $start = empty($data['starts_at']) ? null : CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $data['starts_at'], $store->timezone ?: 'Africa/Abidjan')->utc();
         if ($start && ($start->isPast() || $start->gt(now()->addDays(self::START_MAX_DAYS)))) {
@@ -403,13 +458,16 @@ class BoostAds
 
         $name = match ($data['kind']) {
             'product' => $products->first()->title,
+            'post' => 'Publication · '.(Str::squish($content['message'] ?? '') ?: ($products->first()->title ?? 'ma page')),
+            'video' => 'Vidéo · '.($products->first()->title ?? 'toute la boutique'),
             'products' => $products->count().' produits : '.$products->pluck('title')->take(3)->implode(', '),
             default => 'Catalogue · '.($collection?->title ?? 'tout'),
         };
         $boost = Boost::create([
             'store_id' => $store->id, 'kind' => $data['kind'], 'destination' => $data['destination'] ?? 'shop', 'product_ids' => $products->pluck('id')->all() ?: null, 'collection_id' => $collection?->id,
             'name' => Str::limit($name, 180, '…'), 'daily_budget' => $data['daily_budget'], 'days' => $data['days'], 'zones' => $data['zones'] ?: null,
-            'age_min' => $data['age_min'], 'age_max' => $data['age_max'], 'gender' => $data['gender'], 'message' => $data['message'],
+            'age_min' => $data['age_min'], 'age_max' => $data['age_max'], 'gender' => $data['gender'],
+            'message' => $data['kind'] === 'post' ? $content['message'] : $data['message'], 'content' => $content ? ['id' => $content['id'], 'copied' => false] : null,
             'status' => 'review', 'ad_account_id' => $account['id'], 'currency' => $account['currency'], 'page_id' => $data['page_id'], 'starts_at' => $start, 'ends_at' => ($start ?? now())->addDays((int) $data['days']),
             'audience' => $audience, 'audience_days' => $audience ? ($data['audience_days'] ?? 30) : null, 'exclude_buyers' => $exclude,
             'interests' => $audience ? null : (($data['interests'] ?? []) ?: null),
@@ -417,7 +475,7 @@ class BoostAds
         ]);
 
         try {
-            $this->createAd($store, $boost, $token, $products, $pixel, $catalog, $collection);
+            $this->createAd($store, $boost, $token, $products, $pixel, $catalog, $collection, $content);
         } catch (RuntimeException $e) {
             if ($boost->campaign_id) {
                 try {
@@ -438,7 +496,7 @@ class BoostAds
     /** Étape en cours chez Meta, pour dire où une pub est refusée */
     private string $step = '';
 
-    private function createAd(Store $store, Boost $boost, string $token, $products, ?string $pixel, ?string $catalog, ?Collection $collection): void
+    private function createAd(Store $store, Boost $boost, string $token, $products, ?string $pixel, ?string $catalog, ?Collection $collection, ?array $content): void
     {
         $act = $boost->ad_account_id;
         $tags = ['utm_source' => 'facebook', 'utm_medium' => 'boost', 'utm_content' => $boost->tag()];
@@ -537,6 +595,19 @@ class BoostAds
                 'link' => $store->url('/'), 'message' => $boost->message, 'name' => '{{product.name}}', 'description' => '{{product.price}}',
                 'call_to_action' => $shop, 'multi_share_end_card' => false,
             ]];
+        } elseif ($boost->kind === 'video') {
+            $p = $products->first();
+            $creative['object_story_spec'] = ['page_id' => $boost->page_id, 'video_data' => [
+                'video_id' => $content['id'], 'image_url' => $content['cover'], 'message' => $boost->message, 'title' => $p->title ?? $store->name,
+                'call_to_action' => $button($p ? $link($p) : $home),
+            ]];
+        } elseif ($boost->kind === 'post') {
+            // Copie de la publication (même image, même texte), si Meta refuse l'originale
+            $target = $products->isEmpty() ? $home : $link($products->first());
+            $creative['object_story_spec'] = ['page_id' => $boost->page_id, 'link_data' => [
+                'link' => $target, 'message' => $boost->message, 'picture' => $content['picture'], 'name' => $products->first()->title ?? $store->name,
+                'call_to_action' => $button($target),
+            ]];
         } elseif ($boost->kind === 'product') {
             $p = $products->first();
             $creative['object_story_spec'] = ['page_id' => $boost->page_id, 'link_data' => [
@@ -556,20 +627,41 @@ class BoostAds
         if ($instagram !== null) {
             $creative['instagram_user_id'] = $instagram;
         }
+        $publish = fn (string $id) => ['name' => 'Boost '.$boost->id, 'adset_id' => $boost->adset_id, 'creative' => ['creative_id' => $id], 'status' => 'ACTIVE'];
+        // La publication d'origine garde ses « j'aime » et commentaires ; le bouton mène à la boutique ou à WhatsApp
+        if ($boost->kind === 'post') {
+            $original = ['object_story_id' => $content['id'], 'call_to_action' => $button(Str::before($target, '?'))] + $creative;
+            unset($original['object_story_spec']);
+            if (! $whatsapp) {
+                $original['url_tags'] = Str::after($target, '?');
+            }
+            $id = $this->attempt($boost, $act.'/adcreatives', $token, $original);
+            $ad = $id === null ? null : $this->attempt($boost, $act.'/ads', $token, $publish($id));
+            if ($ad !== null) {
+                $boost->update(['ad_id' => $ad]);
+                $this->activate($boost, $token);
+
+                return;
+            }
+            $boost->update(['content' => ['copied' => true] + $boost->content]);
+        }
         $creativeId = null;
         if ($whatsapp) {
             // Premier message déjà écrit pour le client : il nomme l'article ; s'il n'est pas accepté, celui de Meta
-            $hello = $boost->kind === 'product' ? 'Bonjour, je suis intéressé(e) par : '.$products->first()->title : 'Bonjour, je voudrais voir vos modèles';
+            $hello = $boost->kind !== 'products' && $products->isNotEmpty() ? 'Bonjour, je suis intéressé(e) par : '.$products->first()->title : 'Bonjour, je voudrais voir vos modèles';
             $welcome = $creative;
-            $welcome['object_story_spec']['link_data']['page_welcome_message'] = json_encode(['type' => 'VISUAL_EDITOR', 'version' => 2, 'landing_screen_type' => 'welcome_message',
+            $welcome['object_story_spec'][$boost->kind === 'video' ? 'video_data' : 'link_data']['page_welcome_message'] = json_encode(['type' => 'VISUAL_EDITOR', 'version' => 2, 'landing_screen_type' => 'welcome_message',
                 'media_type' => 'text', 'text_format' => ['customer_action_type' => 'autofill_message', 'message' => ['autofill_message' => ['content' => $hello], 'text' => 'Bienvenue chez '.$store->name.' !']]]);
             $creativeId = $this->attempt($boost, $act.'/adcreatives', $token, $welcome);
         }
         $creativeId ??= (string) ($this->graph->graph('POST', $act.'/adcreatives', $token, $creative)['id'] ?? '');
         $this->step = 'pub';
-        $boost->update(['ad_id' => (string) ($this->graph->graph('POST', $act.'/ads', $token, [
-            'name' => 'Boost '.$boost->id, 'adset_id' => $boost->adset_id, 'creative' => ['creative_id' => $creativeId], 'status' => 'ACTIVE',
-        ])['id'] ?? '')]);
+        $boost->update(['ad_id' => (string) ($this->graph->graph('POST', $act.'/ads', $token, $publish($creativeId))['id'] ?? '')]);
+        $this->activate($boost, $token);
+    }
+
+    private function activate(Boost $boost, string $token): void
+    {
         $this->step = 'activation';
         $this->graph->graph('POST', $boost->campaign_id, $token, ['status' => 'ACTIVE']);
     }
@@ -584,7 +676,7 @@ class BoostAds
         try {
             return ((string) ($this->graph->graph('POST', $path, $token, $data)['id'] ?? '')) ?: null;
         } catch (RuntimeException $e) {
-            Log::info('Boost WhatsApp : réglage facultatif refusé par Meta', ['boost' => $boost->id, 'path' => $path, 'error' => $e->getMessage()]);
+            Log::info('Boost : réglage facultatif refusé par Meta', ['boost' => $boost->id, 'path' => $path, 'error' => $e->getMessage()]);
 
             return null;
         }
@@ -873,12 +965,12 @@ class BoostAds
 
     /**
      * Marge par commande des produits boostés (prix moins prix d'achat), ou null si le prix d'achat n'est pas saisi.
-     * Catalogue : la marge moyenne des produits en ligne.
+     * Catalogue, ou contenu sans article précis : la marge moyenne des produits en ligne.
      */
     public function margin(Boost $boost): ?int
     {
         $products = Product::with('variants')->where('status', 'active')
-            ->when($boost->kind !== 'catalog', fn ($q) => $q->whereIn('id', $boost->product_ids ?? []))->limit(200)->get();
+            ->when($boost->kind !== 'catalog' && ($boost->content === null || $boost->product_ids), fn ($q) => $q->whereIn('id', $boost->product_ids ?? []))->limit(200)->get();
         $margins = $products->map(function (Product $p) {
             $v = $p->variants->filter(fn ($v) => $v->is_active && (int) $v->cost_price > 0)->sortBy('price')->first();
 
@@ -955,7 +1047,7 @@ class BoostAds
     {
         return [
             'id' => $boost->id, 'kind' => $boost->kind, 'destination' => $boost->destination, 'name' => $boost->name, 'status' => $boost->status, 'error' => $boost->error,
-            'product_ids' => $boost->product_ids ?? [], 'collection_id' => $boost->collection_id,
+            'product_ids' => $boost->product_ids ?? [], 'collection_id' => $boost->collection_id, 'content' => $boost->content,
             // Pour relancer le même boost : produits avec leur photo
             'products' => $boost->product_ids ? Product::with('images', 'variants')->whereIn('id', $boost->product_ids)->get()->map(fn (Product $p) => [
                 'id' => $p->id, 'title' => $p->title, 'image' => $p->images->first()?->urls()['medium'] ?? null, 'price' => (int) $p->variants->min('price'), 'sold' => 0,

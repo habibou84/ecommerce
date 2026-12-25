@@ -5,12 +5,14 @@ import { money } from '../../lib/format'
 import { connectFacebookAds } from '../../lib/metaConnect'
 import ExplainMore from '../ExplainMore.vue'
 import BoostInterests from './BoostInterests.vue'
+import BoostPosts from './BoostPosts.vue'
+import BoostVideo from './BoostVideo.vue'
 import BoostAmount from './BoostAmount.vue'
 import BoostCardGuide from './BoostCardGuide.vue'
 
 /**
  * Assistant Boost : la pub Facebook et Instagram créée depuis l'application en 5 écrans. 1. But (vendre sur la
- * boutique, recevoir des messages WhatsApp, faire revenir les visiteurs) ; 2. que booster (un produit, plusieurs en carrousel, le catalogue) ; 3. budget par jour (conseillé ou libre), durée, départ tout de suite ou programmé ; 4. public (lieux livrés, âge, femmes ou
+ * boutique, recevoir des messages WhatsApp, faire revenir les visiteurs) ; 2. que booster (un produit, plusieurs en carrousel, le catalogue, une publication de la page, une vidéo du téléphone) ; 3. budget par jour (conseillé ou libre), durée, départ tout de suite ou programmé ; 4. public (lieux livrés, âge, femmes ou
  * hommes, acheteurs récents exclus, centres d'intérêt ; ou visiteurs à faire revenir) ; 5. aperçu, texte, récapitulatif et lancement. La pub est payée à Meta par la carte du marchand.
  *
  * @prop products  meilleures ventes (id, title, image, price, sold)
@@ -50,7 +52,18 @@ const GOALS = [
   ['back', 'Faire revenir les intéressés', 'Ceux qui ont regardé sans acheter.', 'M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3'],
 ]
 const KINDS = [['product', '🎯', 'Un produit', '1 photo'], ['products', '🎠', 'Plusieurs', '2 à 10'], ['catalog', '🗂️', 'Catalogue', 'tout ou partie']]
+// Contenus déjà prêts : l'article montré est facultatif (sinon, la pub ouvre toute la boutique)
+const READY = [
+  ['post', 'Une publication', 'de ma page', 'M4 5h16v14H4zM8 9h8M8 13h5'],
+  ['video', 'Une vidéo', 'de mon téléphone', 'M4 6h11v12H4zM15 10l5-3v10l-5-3'],
+]
 const kind = ref(props.from?.kind ?? 'product')
+const ready = computed(() => kind.value === 'post' || kind.value === 'video')
+const post = ref(null)
+const video = ref(props.from?.kind === 'video' ? { id: props.from.content.id, ready: false, cover: null, url: null, percent: 100, error: false } : null)
+const shown = ref(props.from?.content ? props.from.product_ids[0] ?? null : null)
+// Publication d'un article faite depuis l'application : l'article est déjà connu
+watch(post, (p, old) => p && (old || !props.from) && (shown.value = p.product_id))
 watch(whatsapp, (on) => on && kind.value === 'catalog' && (kind.value = 'product'))
 const one = ref(props.from?.kind === 'product' ? props.from.product_ids[0] : props.productId ?? props.products[0]?.id ?? null)
 const many = ref(props.from?.kind === 'products' ? [...props.from.product_ids] : props.products.slice(0, 3).map((p) => p.id))
@@ -110,15 +123,17 @@ function remember(p) {
 }
 function pickOne(p) {
   remember(p)
-  one.value = p.id
+  if (ready.value) shown.value = p.id
+  else one.value = p.id
 }
+const picked = (p) => (kind.value === 'products' ? many.value.includes(p.id) : (ready.value ? shown.value : one.value) === p.id)
 function toggle(p) {
   remember(p)
   const at = many.value.indexOf(p.id)
   if (at >= 0) many.value = many.value.filter((id) => id !== p.id)
   else if (many.value.length < 10) many.value = [...many.value, p.id]
 }
-const chosen = computed(() => (kind.value === 'product' ? known.value.filter((p) => p.id === one.value) : many.value.map((id) => known.value.find((p) => p.id === id)).filter(Boolean)))
+const chosen = computed(() => (kind.value !== 'products' ? known.value.filter((p) => p.id === (ready.value ? shown.value : one.value)) : many.value.map((id) => known.value.find((p) => p.id === id)).filter(Boolean)))
 
 // Carte bancaire : guide pas à pas, puis nouvelle lecture chez Meta
 const guide = ref(false)
@@ -172,14 +187,14 @@ const catalogCount = computed(() => (collection.value ? setup.value?.collections
 
 // Texte proposé selon ce qu'on booste (modifiable)
 function proposeText() {
-  if (back.value) return kind.value === 'product' && chosen.value[0] ? `Tu hésites encore ? ${chosen.value[0].title} t'attend. Livraison rapide chez toi 👇` : 'Tu hésites encore ? Tes articles préférés t\'attendent. Livraison rapide chez toi 👇'
+  if (back.value) return chosen.value[0] && kind.value !== 'products' ? `Tu hésites encore ? ${chosen.value[0].title} t'attend. Livraison rapide chez toi 👇` : 'Tu hésites encore ? Tes articles préférés t\'attendent. Livraison rapide chez toi 👇'
   const end = whatsapp.value ? 'Écris-nous sur WhatsApp 👇' : null
-  if (kind.value === 'product' && chosen.value[0]) {
+  if (kind.value !== 'products' && kind.value !== 'catalog' && chosen.value[0]) {
     const p = chosen.value[0]
     return `✨ ${p.title} est disponible !${p.price ? ` ${money(p.price)}.` : ''} Livraison rapide chez toi. ${end ?? 'Commande ici 👇'}`
   }
   if (kind.value === 'products') return '🛍️ Notre sélection du moment : fais défiler et choisis ! Livraison rapide chez toi' + (end ? `. ${end}` : ' 👇')
-  return '🛍️ Découvre nos nouveautés et nos meilleures ventes. Livraison rapide chez toi 👇'
+  return '🛍️ Découvre nos nouveautés et nos meilleures ventes. Livraison rapide chez toi' + (end ? `. ${end}` : ' 👇')
 }
 const edited = ref(!!props.from)
 // Textes écrits par l'IA : 3 versions pour 1 action (le solde d'actions IA)
@@ -189,7 +204,7 @@ async function writeWithAi() {
   writing.value = true
   error.value = ''
   try {
-    const body = kind.value === 'catalog' ? { kind: 'catalog', collection_id: collection.value } : { kind: kind.value, product_ids: kind.value === 'product' ? [one.value] : many.value }
+    const body = kind.value === 'video' ? (shown.value ? { kind: 'product', product_ids: [shown.value] } : { kind: 'catalog' }) : kind.value === 'catalog' ? { kind: 'catalog', collection_id: collection.value } : { kind: kind.value, product_ids: kind.value === 'product' ? [one.value] : many.value }
     versions.value = (await http.post('/marketing/boost/texts', { ...body, destination: destination.value })).data.data
     if (versions.value[0]) {
       message.value = versions.value[0]
@@ -201,7 +216,7 @@ async function writeWithAi() {
     writing.value = false
   }
 }
-watch([kind, one, goal], () => !edited.value && (message.value = proposeText()), { immediate: !props.from })
+watch([kind, one, shown, goal], () => !edited.value && (message.value = proposeText()), { immediate: !props.from })
 
 // Taille du public estimée par Meta
 watch([zones, age, gender, interests, adAccount, step], async () => {
@@ -234,6 +249,7 @@ const people = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('fr-FR', { maximum
 const canNext = computed(() => {
   if (step.value === 0) return !back.value || !!setup.value?.pixel_id
   if (step.value === 2) return startOk.value
+  if (step.value === 1 && ready.value) return kind.value === 'post' ? !!post.value : !!video.value && !video.value.error
   if (step.value === 1) return kind.value === 'product' ? !!one.value : kind.value === 'products' ? many.value.length >= 2 : catalogReady.value
   return true
 })
@@ -250,7 +266,7 @@ async function launch() {
         ? { audience: source.value, audience_days: since.value, zones: [], age_min: 18, age_max: 65, gender: 'all' }
         : { exclude_buyers: exclude.value && !!setup.value.pixel_id, interests: interests.value, zones: zones.value, age_min: age.value[0], age_max: age.value[1], gender: gender.value }),
       message: message.value, ad_account_id: adAccount.value, page_id: page.value,
-      ...(kind.value === 'catalog' ? { collection_id: collection.value } : { product_ids: kind.value === 'product' ? [one.value] : many.value }),
+      ...(ready.value ? { content_id: kind.value === 'post' ? post.value.id : video.value.id, product_ids: shown.value ? [shown.value] : [] } : kind.value === 'catalog' ? { collection_id: collection.value } : { product_ids: kind.value === 'product' ? [one.value] : many.value }),
     }
     emit('launched', (await http.post('/marketing/boosts', body)).data.data)
   } catch (e) {
@@ -265,6 +281,8 @@ const publicLabel = computed(() => {
   const places = zones.value.length ? setup.value.zones.filter((z) => zones.value.includes(z.key)).map((z) => z.name.replace(' (toutes communes)', '')).join(', ') : 'Côte d\'Ivoire'
   return [`${places} · ${age.value[0]} – ${age.value[1]} ans`, interests.value.map((i) => i.name).join(', '), exclude.value ? 'sans les acheteurs récents' : ''].filter(Boolean).join(' · ')
 })
+// Lancement : la publication choisie, ou la vidéo prête chez Meta ; le texte d'une publication reste le sien
+const contentReady = computed(() => (kind.value === 'post' ? !!post.value : kind.value === 'video' ? !!video.value?.ready : !!message.value.trim()) && (kind.value !== 'video' || !!message.value.trim()))
 const preview = computed(() => chosen.value[0]?.image ?? null)
 </script>
 
@@ -314,17 +332,34 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
             <span class="text-xl" aria-hidden="true">{{ icon }}</span>{{ label }}<span class="text-xs font-semibold text-slate-500">{{ sub }}</span>
           </button>
         </div>
+        <p class="text-sm font-bold">Ou un contenu que vous avez déjà</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button v-for="[k, label, sub, icon] in READY" :key="k" type="button" class="grid justify-items-center gap-0.5 rounded-xl border-2 px-1 py-2.5 text-sm font-extrabold" :class="kind === k ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'" :aria-pressed="kind === k" @click="kind = k">
+            <svg viewBox="0 0 24 24" class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icon" /></svg>{{ label }}<span class="text-xs font-semibold text-slate-500">{{ sub }}</span>
+          </button>
+        </div>
+        <template v-if="kind === 'post'">
+          <label v-if="setup.pages.length > 1" class="block text-sm font-bold">Page Facebook
+            <select v-model="page" class="input mt-1"><option v-for="p in setup.pages" :key="p.id" :value="p.id">{{ p.name }}</option></select>
+          </label>
+          <BoostPosts v-model="post" :page="page" :first="from?.kind === 'post' ? from.content.id : null" />
+        </template>
+      </section>
+      <!-- Gardée ouverte d'un écran à l'autre : l'envoi de la vidéo continue -->
+      <BoostVideo v-if="kind === 'video' && adAccount" v-show="step === 1" v-model="video" :account="adAccount" />
+      <section v-if="step === 1" class="space-y-3">
 
         <template v-if="kind !== 'catalog'">
           <div class="flex items-center justify-between">
-            <p class="text-sm font-bold">{{ kind === 'product' ? 'Quel produit ?' : 'Quels produits ?' }}</p>
+            <p class="text-sm font-bold">{{ ready ? 'Que montre-t-elle ?' : kind === 'product' ? 'Quel produit ?' : 'Quels produits ?' }}</p>
             <span v-if="kind === 'products'" class="text-xs text-slate-500">{{ many.length }} sur 10 max</span>
           </div>
+          <button v-if="ready" type="button" class="w-full rounded-xl border-2 p-3 text-left text-sm" :class="shown === null ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200'" :aria-pressed="shown === null" @click="shown = null"><b class="block">Toute la boutique</b>{{ whatsapp ? 'Aucun article précis.' : 'La pub ouvre la page d\'accueil.' }}</button>
           <input v-model="search" type="search" class="input" placeholder="Chercher un produit" @input="find" />
           <div class="space-y-1.5">
             <button v-for="p in list" :key="p.id" type="button" class="flex w-full items-center gap-2.5 rounded-xl border-2 p-2 text-left"
-              :class="(kind === 'product' ? one === p.id : many.includes(p.id)) ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200'"
-              @click="kind === 'product' ? pickOne(p) : toggle(p)">
+              :class="picked(p) ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200'"
+              @click="kind === 'products' ? toggle(p) : pickOne(p)">
               <img v-if="p.image" :src="p.image" alt="" class="h-12 w-12 shrink-0 rounded-lg object-cover" loading="lazy">
               <span v-else class="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-slate-100" aria-hidden="true">📷</span>
               <span class="min-w-0 flex-1"><b class="block truncate text-sm">{{ p.title }}</b><span class="text-xs text-slate-500">{{ [p.price ? money(p.price) : null, p.sold ? `${p.sold} vendu${p.sold > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') }}</span></span>
@@ -423,8 +458,11 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
       <section v-if="step === 4" class="space-y-3">
         <div class="overflow-hidden rounded-xl border border-slate-200">
           <div class="flex items-center gap-2 p-2.5"><span class="grid h-8 w-8 place-items-center rounded-full bg-slate-900 text-xs font-black text-white">{{ (setup.pages.find((p) => p.id === page)?.name ?? '?').slice(0, 2).toUpperCase() }}</span><span><b class="block text-sm">{{ setup.pages.find((p) => p.id === page)?.name }}</b><span class="text-xs text-slate-500">Sponsorisé</span></span></div>
-          <p class="whitespace-pre-line px-2.5 pb-2.5 text-sm">{{ message }}</p>
+          <p class="whitespace-pre-line px-2.5 pb-2.5 text-sm">{{ kind === 'post' ? post?.message : message }}</p>
           <img v-if="kind === 'product' && preview" :src="preview" alt="" class="aspect-square w-full object-cover">
+          <img v-else-if="kind === 'post' && post" :src="post.picture" alt="" class="max-h-80 w-full object-cover">
+          <video v-else-if="kind === 'video' && video?.url" :src="video.url" class="max-h-80 w-full bg-slate-900 object-contain" controls muted playsinline preload="metadata" />
+          <img v-else-if="kind === 'video' && video?.cover" :src="video.cover" alt="" class="max-h-80 w-full bg-slate-900 object-contain">
           <div v-else-if="kind === 'products'" class="flex gap-2 overflow-x-auto px-2.5 pb-2.5">
             <div v-for="p in chosen" :key="p.id" class="w-[60%] shrink-0 overflow-hidden rounded-lg border border-slate-200">
               <img v-if="p.image" :src="p.image" alt="" class="aspect-square w-full object-cover"><span v-else class="grid aspect-square place-items-center bg-slate-100">📷</span>
@@ -433,6 +471,9 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
           </div>
           <p v-else-if="kind === 'catalog'" class="explain-detail bg-slate-50 p-3">Chacun voit des produits différents de votre catalogue.</p>
         </div>
+        <p v-if="kind === 'post'" class="rounded-xl bg-slate-50 p-3 text-sm"><b class="block">Vos « j'aime » et commentaires restent.</b>Si Meta ne le permet pas, la pub reprend la même photo et le même texte.</p>
+        <p v-if="kind === 'video' && !video?.ready" class="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-900" aria-live="polite">{{ video?.error ? 'La vidéo n\'est pas partie : revenez à « Produit ».' : video?.id ? 'Meta prépare votre vidéo…' : `Envoi de la vidéo : ${video?.percent ?? 0} %` }}</p>
+        <template v-if="kind !== 'post'">
         <div class="flex items-center justify-between gap-2">
           <label class="text-sm font-bold" for="boost-text">Texte de la pub</label>
           <button type="button" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-extrabold text-slate-900" :disabled="writing" @click="writeWithAi">{{ writing ? 'L\'IA écrit…' : '✨ Écrire avec l\'IA' }}</button>
@@ -442,19 +483,20 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         </div>
         <textarea id="boost-text" v-model="message" rows="3" maxlength="600" class="input" @input="edited = true" />
         <p v-if="versions.length" class="explain-detail">3 versions pour 1 action IA. Touchez une version, puis corrigez si besoin.</p>
+        </template>
 
         <div v-if="setup.ad_accounts.filter((a) => a.usable).length > 1 || setup.pages.length > 1" class="grid gap-2 sm:grid-cols-2">
           <label class="text-sm font-bold">Compte publicitaire
             <select v-model="adAccount" class="input mt-1"><option v-for="a in setup.ad_accounts.filter((x) => x.usable)" :key="a.id" :value="a.id">{{ a.name }} ({{ a.currency }})</option></select>
           </label>
-          <label class="text-sm font-bold">Page Facebook
+          <label v-if="kind !== 'post'" class="text-sm font-bold">Page Facebook
             <select v-model="page" class="input mt-1"><option v-for="p in setup.pages" :key="p.id" :value="p.id">{{ p.name }}</option></select>
           </label>
         </div>
 
         <dl class="space-y-1.5 rounded-xl bg-slate-50 p-3 text-sm">
           <div class="flex justify-between gap-3"><dt class="text-slate-500">But</dt><dd class="text-right font-bold">{{ whatsapp ? 'Messages WhatsApp' : back ? 'Faire revenir' : 'Ventes sur la boutique' }}</dd></div>
-          <div class="flex justify-between gap-3"><dt class="text-slate-500">Boost</dt><dd class="text-right font-bold">{{ kind === 'product' ? chosen[0]?.title : kind === 'products' ? `${many.length} produits (carrousel)` : `${collectionName} (${catalogCount} produits)` }}</dd></div>
+          <div class="flex justify-between gap-3"><dt class="text-slate-500">Boost</dt><dd class="text-right font-bold">{{ kind === 'product' ? chosen[0]?.title : ready ? `${kind === 'post' ? 'Publication' : 'Vidéo'} · ${chosen[0]?.title ?? 'toute la boutique'}` : kind === 'products' ? `${many.length} produits (carrousel)` : `${collectionName} (${catalogCount} produits)` }}</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Budget</dt><dd class="text-right font-bold">{{ money(budget) }} / jour · {{ days }} jours</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Départ</dt><dd class="text-right font-bold">{{ startLabel }}</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Public</dt><dd class="text-right font-bold">{{ publicLabel }}</dd></div>
@@ -466,7 +508,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
       <div class="flex gap-2">
         <button v-if="step > 0" type="button" class="btn-secondary px-4" @click="step--">◀</button>
         <button v-if="step < 4" type="button" class="flex-1 rounded-xl bg-emerald-700 py-3 text-base font-black text-white disabled:opacity-50" :disabled="!canNext" @click="step++">Continuer ▶</button>
-        <button v-else type="button" class="flex-1 rounded-xl bg-emerald-700 py-3 text-base font-black text-white disabled:opacity-50" :disabled="busy || !!blocker || !startOk || !message.trim()" @click="launch">{{ busy ? 'Envoi à Meta…' : '🚀 Lancer le boost' }}</button>
+        <button v-else type="button" class="flex-1 rounded-xl bg-emerald-700 py-3 text-base font-black text-white disabled:opacity-50" :disabled="busy || !!blocker || !startOk || !contentReady" @click="launch">{{ busy ? 'Envoi à Meta…' : '🚀 Lancer le boost' }}</button>
       </div>
     </template>
   </div>

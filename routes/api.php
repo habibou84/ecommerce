@@ -682,6 +682,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
                     Route::post('marketing/boost/audience', [BoostAdsController::class, 'audience'])->middleware('throttle:30,1')->name('boost.audience');
                     Route::post('marketing/boost/returning', [BoostAdsController::class, 'returning'])->middleware('throttle:30,1')->name('boost.returning');
                     Route::get('marketing/boost/interests', [BoostAdsController::class, 'interests'])->middleware('throttle:60,1')->name('boost.interests');
+                    Route::get('marketing/boost/posts', [BoostAdsController::class, 'posts'])->middleware('throttle:30,1')->name('boost.posts');
+                    Route::post('marketing/boost/video', [BoostAdsController::class, 'startVideo'])->middleware('throttle:10,1')->name('boost.video.start');
+                    Route::post('marketing/boost/video/part', [BoostAdsController::class, 'sendVideo'])->middleware('throttle:240,1')->name('boost.video.part');
+                    Route::get('marketing/boost/video/{video}', [BoostAdsController::class, 'video'])->whereNumber('video')->middleware('throttle:60,1')->name('boost.video.show');
                     Route::get('marketing/boosts', [BoostAdsController::class, 'index'])->name('boosts.index');
                     Route::post('marketing/boosts', [BoostAdsController::class, 'store'])->middleware('throttle:10,1')->name('boosts.store');
                     Route::post('marketing/boosts/{boost}/action', [BoostAdsController::class, 'action'])->whereNumber('boost')->middleware('throttle:20,1')->name('boosts.action');
