@@ -2,12 +2,15 @@
 
 namespace Tests\Feature\Marketing;
 
+use App\Enums\CancelReason;
+use App\Enums\OrderStatus;
 use App\Models\Boost;
 use App\Models\Collection;
 use App\Models\Order;
 use App\Models\Place;
 use App\Models\Product;
 use App\Models\SocialAccount;
+use App\Models\StockLevel;
 use App\Models\Store;
 use App\Services\Ai\Assistant;
 use App\Services\Billing\Credits;
@@ -194,6 +197,69 @@ class BoostAdsTest extends TestCase
 
         $this->assertSame('9090', $this->sent('/act_5/adcreatives')['instagram_user_id']);
         $this->assertArrayNotHasKey('publisher_platforms', $this->sent('/act_5/adsets')['targeting']);
+    }
+
+    public function test_a_boost_aims_at_paid_sales_once_meta_receives_enough_of_them(): void
+    {
+        $this->fakeMeta();
+        // Pas assez de ventes encaissées envoyées : la pub vise les commandes
+        $this->storeApi($this->store, 'GET', 'marketing/boost/setup')->assertOk()->assertJsonPath('data.goal', ['delivered' => false, 'sent' => 0, 'needed' => 50]);
+
+        StockLevel::query()->update(['on_hand' => 100]);
+        foreach (range(1, 50) as $i) {
+            $this->order([])->forceFill(['delivered_conversion_sent_at' => now()->subDays(3)])->save();
+        }
+        $this->storeApi($this->store, 'GET', 'marketing/boost/setup')->assertOk()->assertJsonPath('data.goal.delivered', true);
+        $this->launch()->assertCreated()->assertJsonPath('data.goal', 'delivered');
+        $this->assertSame(['pixel_id' => '222222', 'custom_event_type' => 'OTHER', 'custom_event_str' => 'PurchaseDelivered'], $this->sent('/act_5/adsets')['promoted_object']);
+
+        // Le catalogue reste sur les commandes
+        $this->launch(['kind' => 'catalog', 'product_ids' => []])->assertCreated()->assertJsonPath('data.goal', 'purchase');
+    }
+
+    public function test_a_boost_falls_back_to_orders_when_meta_refuses_the_paid_sales_event(): void
+    {
+        $tries = [];
+        $this->fakeMeta(['graph.facebook.com/*/act_5/adsets' => function (Request $r) use (&$tries) {
+            $tries[] = $r['promoted_object']['custom_event_type'];
+
+            return $r['promoted_object']['custom_event_type'] === 'OTHER' ? Http::response(['error' => ['message' => 'Invalid parameter']], 400) : Http::response(['id' => 'adset1']);
+        }]);
+        StockLevel::query()->update(['on_hand' => 100]);
+        foreach (range(1, 50) as $i) {
+            $this->order([])->forceFill(['delivered_conversion_sent_at' => now()->subDays(3)])->save();
+        }
+
+        $this->launch()->assertCreated()->assertJsonPath('data.goal', 'purchase')->assertJsonPath('data.status', 'review');
+        $this->assertSame(['OTHER', 'PURCHASE'], $tries);
+    }
+
+    public function test_the_real_outcome_counts_only_delivered_and_paid_orders(): void
+    {
+        $this->fakeMeta();
+        $boost = Boost::find($this->launch()->assertCreated()->json('data.id'));
+        $boost->update(['status' => 'active']);
+        $desk = app(OrderDesk::class);
+        $utm = ['utm_source' => 'facebook', 'utm_content' => $boost->tag()];
+        $confirmed = fn () => $desk->transition($this->order($utm), OrderStatus::Confirmed, $this->store->owner);
+
+        // Trois commandes venues de la pub : une livrée et payée, une annulée, une en cours ; une livrée sans la pub
+        $desk->transition($confirmed(), OrderStatus::Completed, $this->store->owner, ['collect_payment' => true]);
+        $desk->cancel($confirmed(), CancelReason::Other, null, $this->store->owner);
+        $confirmed();
+        $desk->transition($desk->transition($this->order([]), OrderStatus::Confirmed, $this->store->owner), OrderStatus::Completed, $this->store->owner, ['collect_payment' => true]);
+
+        // Sans prix d'achat : pas de bilan
+        $paid = Order::where('status', 'completed')->where('utm->utm_content', $boost->tag())->first();
+        $outcome = $this->storeApi($this->store, 'GET', 'marketing/boosts')->assertOk()->json('data.0.outcome');
+        $this->assertSame(['paid' => 1, 'paid_sales' => $paid->total, 'lost' => 1, 'pending' => 1, 'cost_per_paid' => 8199, 'profit' => null, 'final' => false], $outcome);
+
+        // Prix d'achat connu : marge de la vente encaissée (15 000 − 10 000) moins la pub relue chez Meta (8 199 F) ; définitif une fois tout réglé
+        Order::where('utm->utm_content', $boost->tag())->update(['cost_total' => 10000]);
+        Order::where('utm->utm_content', $boost->tag())->where('status', 'confirmed')->update(['status' => 'returned']);
+        $boost->update(['status' => 'ended']);
+        $outcome = $this->storeApi($this->store, 'GET', 'marketing/boosts')->assertOk()->json('data.0.outcome');
+        $this->assertSame([1, 2, 0, -3199, true], [$outcome['paid'], $outcome['lost'], $outcome['pending'], $outcome['profit'], $outcome['final']]);
     }
 
     public function test_carousel_and_catalog_boosts(): void

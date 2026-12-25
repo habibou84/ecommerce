@@ -27,6 +27,7 @@ use App\Services\Domains\CustomDomains;
 use App\Services\Finance\RecurringExpenses;
 use App\Services\Live\LiveCheckout;
 use App\Services\Live\LiveSales;
+use App\Services\Marketing\Conversions;
 use App\Services\Orders\OrderAlerts;
 use App\Services\Orders\OrderDesk;
 use App\Services\Partners\PartnerReferrals;
@@ -236,6 +237,8 @@ Schedule::command('exports:purge')->dailyAt('04:10');
 
 // Données personnelles gardées le temps utile : reçus de webhooks et paniers abandonnés, effacés après 90 jours
 Schedule::command('model:prune', ['--model' => [PaymentWebhookReceipt::class, CarrierWebhookReceipt::class, Cart::class]])->dailyAt('04:20');
+// Visite du client gardée pour Meta : effacée des commandes annulées, retournées ou de plus de 90 jours
+Schedule::call(fn () => app(Conversions::class)->forgetVisits())->dailyAt('04:25')->name('conversions:forget-visits')->withoutOverlapping();
 
 Artisan::command('billing:run', function (Billing $billing) {
     $counts = $billing->run();

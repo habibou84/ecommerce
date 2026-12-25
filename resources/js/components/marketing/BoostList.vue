@@ -89,7 +89,7 @@ const ICON = { product: '🎯', products: '🎠', catalog: '🗂️' }
         <b class="min-w-0 flex-1 text-sm">{{ ICON[b.kind] }} {{ b.name }}</b>
         <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-extrabold" :class="STATUS[b.status][1]">{{ STATUS[b.status][0] }}{{ b.status === 'active' ? ` · jour ${b.day} sur ${b.days}` : '' }}</span>
       </div>
-      <p class="text-xs text-slate-500">{{ money(b.daily_budget) }} / jour · {{ b.days }} jours</p>
+      <p class="text-xs text-slate-500">{{ money(b.daily_budget) }} / jour · {{ b.days }} jours{{ b.goal === 'delivered' ? ' · vise les ventes encaissées' : '' }}</p>
       <p v-if="b.error && ['refused', 'failed'].includes(b.status)" class="rounded-lg bg-red-50 p-2 text-xs text-red-800">{{ b.error }}</p>
 
       <template v-if="!['failed', 'review'].includes(b.status) || b.spend">
@@ -100,6 +100,17 @@ const ICON = { product: '🎯', products: '🎠', catalog: '🗂️' }
           <div><b class="block font-display text-base tabular-nums">{{ b.orders }}</b><span class="text-xs text-slate-500">commande{{ b.orders > 1 ? 's' : '' }}</span></div>
         </div>
         <p v-if="b.cost_per_order" class="text-xs text-slate-500">{{ money(b.cost_per_order) }} de pub par commande · {{ money(b.sales) }} de ventes</p>
+        <!-- Résultat réel : ce qui a été livré et payé, pas seulement commandé -->
+        <div v-if="b.outcome && (b.outcome.paid || b.outcome.lost)" class="space-y-0.5 rounded-lg bg-slate-50 p-2 text-xs text-slate-700">
+          <p>
+            💰 <b>{{ b.outcome.paid }} vente{{ b.outcome.paid > 1 ? 's' : '' }} encaissée{{ b.outcome.paid > 1 ? 's' : '' }}</b>{{ b.outcome.paid ? ` · ${money(b.outcome.paid_sales)}` : '' }}{{ b.outcome.pending ? ` · ${b.outcome.pending} en cours` : '' }}{{ b.outcome.lost ? ` · ${b.outcome.lost} annulée${b.outcome.lost > 1 ? 's' : ''} ou retournée${b.outcome.lost > 1 ? 's' : ''}` : '' }}
+          </p>
+          <p v-if="b.outcome.cost_per_paid">{{ money(b.outcome.cost_per_paid) }} de pub par vente encaissée</p>
+          <p v-if="b.outcome.profit !== null" class="font-bold" :class="b.outcome.profit >= 0 ? 'text-emerald-700' : 'text-red-700'">
+            {{ b.outcome.final ? 'Bilan' : 'Bilan à ce jour' }} : {{ b.outcome.profit >= 0 ? '+' : '−' }}{{ money(Math.abs(b.outcome.profit)) }} (marge encaissée moins la pub)
+          </p>
+          <p v-else-if="b.outcome.paid" class="text-slate-500">Ajoutez le prix d'achat de vos produits pour voir le bilan.</p>
+        </div>
       </template>
 
       <!-- Conseil : la pub coûte-t-elle plus que la marge ? -->

@@ -18,7 +18,7 @@ class Boost extends Model
 
     protected $fillable = [
         'store_id', 'kind', 'product_ids', 'collection_id', 'name', 'daily_budget', 'days', 'zones', 'age_min', 'age_max', 'gender',
-        'message', 'status', 'ad_account_id', 'currency', 'page_id', 'campaign_id', 'adset_id', 'ad_id', 'product_set_id', 'error', 'spend',
+        'message', 'status', 'ad_account_id', 'currency', 'page_id', 'campaign_id', 'adset_id', 'ad_id', 'product_set_id', 'goal', 'error', 'spend',
         'clicks', 'impressions', 'orders', 'sales', 'billed_orders', 'credits_used', 'ends_at', 'synced_at', 'created_by',
     ];
 
