@@ -165,6 +165,30 @@ class TrackingTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_the_visit_kept_for_meta_is_erased_when_it_is_no_longer_useful(): void
+    {
+        $make = function (string $status, int $days) {
+            $order = app(OrderDesk::class)->create($this->store, [
+                'source' => 'online_store', 'customer_name' => 'Awa', 'customer_phone' => '0506070809', 'delivery_method' => 'pickup',
+                'items' => [['variant_id' => $this->robe->variants[0]->id, 'quantity' => 1]],
+            ], $this->store->owner);
+            $order->forceFill(['conversion_context' => ['ip' => '10.0.0.1'], 'status' => $status, 'created_at' => now()->subDays($days)])->save();
+
+            return $order;
+        };
+        $kept = $make('shipped', 10);
+        $gone = [$make('cancelled', 1), $make('returned', 1), $make('confirmed', 91)];
+        $updated = $gone[0]->fresh()->updated_at;
+
+        $this->travel(5)->minutes();
+        $this->assertSame(3, app(Conversions::class)->forgetVisits());
+        foreach ($gone as $order) {
+            $this->assertNull($order->fresh()->conversion_context);
+        }
+        $this->assertTrue($updated->equalTo($gone[0]->fresh()->updated_at));
+        $this->assertSame(['ip' => '10.0.0.1'], $kept->fresh()->conversion_context);
+    }
+
     public function test_the_pixel_names_items_like_the_catalog(): void
     {
         $this->store->forceFill(['marketing' => ['meta_pixel_id' => '123456789012345']])->save();

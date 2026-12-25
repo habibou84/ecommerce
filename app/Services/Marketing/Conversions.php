@@ -26,6 +26,9 @@ class Conversions
     /** Événement personnalisé « livrée et encaissée » (à choisir chez Meta comme conversion personnalisée) */
     public const DELIVERED = 'PurchaseDelivered';
 
+    /** Jours pendant lesquels la visite du client attend la livraison et l'encaissement */
+    public const VISIT_DAYS = 90;
+
     public static function eventId(Order $order): string
     {
         return 'order-'.$order->id;
@@ -89,6 +92,19 @@ class Conversions
         if ($store->marketingId('meta_pixel_id') !== null && app(MetaAds::class)->conversionsToken($store) !== null) {
             SendDeliveredConversion::dispatch($order->id)->afterCommit();
         }
+    }
+
+    /**
+     * Efface la visite du client (adresse IP, navigateur, cookies du pixel) des commandes où elle ne servira plus :
+     * annulées ou retournées, ou trop anciennes sans avoir été livrées et payées. Renvoie le nombre de commandes.
+     */
+    public function forgetVisits(): int
+    {
+        // Sans toucher à la date de modification des commandes
+        return Order::withoutGlobalScopes()->whereNotNull('conversion_context')
+            ->where(fn ($q) => $q->whereIn('status', [OrderStatus::Cancelled->value, OrderStatus::Returned->value])
+                ->orWhere('created_at', '<', now()->subDays(self::VISIT_DAYS)))
+            ->toBase()->update(['conversion_context' => null]);
     }
 
     /**

@@ -109,7 +109,7 @@ const ICON = { product: '🎯', products: '🎠', catalog: '🗂️' }
           <p v-if="b.outcome.profit !== null" class="font-bold" :class="b.outcome.profit >= 0 ? 'text-emerald-700' : 'text-red-700'">
             {{ b.outcome.final ? 'Bilan' : 'Bilan à ce jour' }} : {{ b.outcome.profit >= 0 ? '+' : '−' }}{{ money(Math.abs(b.outcome.profit)) }} (marge encaissée moins la pub)
           </p>
-          <p v-else-if="b.outcome.paid" class="text-slate-500">Ajoute le prix d'achat de tes produits pour voir le bilan.</p>
+          <p v-else-if="b.outcome.paid" class="text-slate-500">Ajoutez le prix d'achat de vos produits pour voir le bilan.</p>
         </div>
       </template>
 
