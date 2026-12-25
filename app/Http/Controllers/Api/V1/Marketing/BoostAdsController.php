@@ -6,6 +6,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\Boost;
 use App\Services\Marketing\BoostAds;
+use App\Services\Marketing\BoostAudiences;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -27,9 +28,29 @@ class BoostAdsController extends Controller
     {
         $data = $request->validate($this->targetingRules() + ['ad_account_id' => ['required', 'string', 'max:40']]);
         $store = $this->currentStore();
-        $targeting = $this->ads->targeting($store, $data['zones'] ?? [], $data['age_min'], $data['age_max'], $data['gender']);
+        $targeting = $this->ads->targeting($store, $data['zones'] ?? [], $data['age_min'], $data['age_max'], $data['gender'], $data['interests'] ?? []);
 
         return response()->json(['data' => $this->ads->audience($store, $data['ad_account_id'], $targeting)]);
+    }
+
+    /** Personnes à faire revenir : le public est préparé chez Meta, avec sa taille */
+    public function returning(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ad_account_id' => ['required', 'string', 'max:40'],
+            'audience' => ['required', Rule::in(['viewed', 'cart'])],
+            'audience_days' => ['required', 'integer', Rule::in(BoostAudiences::DAYS)],
+        ]);
+
+        return response()->json(['data' => $this->ads->returning($this->currentStore(), $data['ad_account_id'], $data['audience'], (int) $data['audience_days'])]);
+    }
+
+    /** Centres d'intérêt de Meta pour un mot */
+    public function interests(Request $request): JsonResponse
+    {
+        $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:60']], [], ['q' => 'recherche']);
+
+        return response()->json(['data' => $this->ads->interests($this->currentStore(), $data['q'])]);
     }
 
     public function index(): JsonResponse
@@ -52,6 +73,9 @@ class BoostAdsController extends Controller
             'collection_id' => ['nullable', 'integer'],
             'daily_budget' => ['required', 'integer', 'min:500', 'max:1000000'],
             'days' => ['required', 'integer', 'min:1', 'max:60'],
+            'audience' => ['nullable', Rule::in(['viewed', 'cart'])],
+            'audience_days' => ['required_with:audience', 'nullable', 'integer', Rule::in(BoostAudiences::DAYS)],
+            'exclude_buyers' => ['nullable', 'boolean'],
             'starts_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'message' => ['required', 'string', 'max:600'],
             'ad_account_id' => ['required', 'string', 'max:40'],
@@ -122,6 +146,9 @@ class BoostAdsController extends Controller
             'age_min' => ['required', 'integer', 'min:18', 'max:65'],
             'age_max' => ['required', 'integer', 'gte:age_min', 'max:65'],
             'gender' => ['required', Rule::in(['all', 'women', 'men'])],
+            'interests' => ['nullable', 'array', 'max:10'],
+            'interests.*.id' => ['required', 'string', 'regex:/^\d{1,30}$/'],
+            'interests.*.name' => ['required', 'string', 'max:120'],
         ];
     }
 }

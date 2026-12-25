@@ -4,13 +4,14 @@ import http, { errorMessage } from '../../lib/http'
 import { money } from '../../lib/format'
 import { connectFacebookAds } from '../../lib/metaConnect'
 import ExplainMore from '../ExplainMore.vue'
+import BoostInterests from './BoostInterests.vue'
 import BoostAmount from './BoostAmount.vue'
 import BoostCardGuide from './BoostCardGuide.vue'
 
 /**
  * Assistant Boost : la pub Facebook et Instagram créée depuis l'application en 5 écrans. 1. But (vendre sur la
- * boutique, recevoir des messages WhatsApp) ; 2. que booster (un produit, plusieurs en carrousel, le catalogue) ; 3. budget par jour (conseillé ou libre), durée, départ tout de suite ou programmé ; 4. public (lieux livrés, âge, femmes ou
- * hommes) ; 5. aperçu, texte, récapitulatif et lancement. La pub est payée à Meta par la carte du marchand.
+ * boutique, recevoir des messages WhatsApp, faire revenir les visiteurs) ; 2. que booster (un produit, plusieurs en carrousel, le catalogue) ; 3. budget par jour (conseillé ou libre), durée, départ tout de suite ou programmé ; 4. public (lieux livrés, âge, femmes ou
+ * hommes, acheteurs récents exclus, centres d'intérêt ; ou visiteurs à faire revenir) ; 5. aperçu, texte, récapitulatif et lancement. La pub est payée à Meta par la carte du marchand.
  *
  * @prop products  meilleures ventes (id, title, image, price, sold)
  * @prop from      boost à relancer (mêmes réglages), ou null
@@ -29,12 +30,24 @@ const busy = ref(false)
 const step = ref(0)
 const STEPS = ['But', 'Produit', 'Budget', 'Public', 'Lancer']
 
-// But : la pub ouvre la boutique, ou une discussion WhatsApp (un ou plusieurs produits, pas le catalogue)
-const destination = ref(props.from?.destination ?? 'shop')
-const whatsapp = computed(() => destination.value === 'whatsapp')
+// But : la pub ouvre la boutique, ou une discussion WhatsApp (un ou plusieurs produits, pas le catalogue), ou fait
+// revenir sur la boutique ceux qui l'ont déjà visitée
+const goal = ref(props.from?.audience ? 'back' : props.from?.destination ?? 'shop')
+const whatsapp = computed(() => goal.value === 'whatsapp')
+const back = computed(() => goal.value === 'back')
+const destination = computed(() => (whatsapp.value ? 'whatsapp' : 'shop'))
+// Visiteurs à faire revenir (reconnus par le pixel), acheteurs récents exclus, centres d'intérêt
+const source = ref(props.from?.audience ?? 'viewed')
+const since = ref(props.from?.audience_days ?? 30)
+const exclude = ref(props.from?.exclude_buyers ?? false)
+const interests = ref([...(props.from?.interests ?? [])])
+const more = ref(exclude.value || interests.value.length > 0)
+const returning = ref(null) // taille du public à faire revenir
+const measuring = ref(false)
 const GOALS = [
   ['shop', 'Vendre sur ma boutique', 'La pub ouvre votre boutique en ligne.', 'M6 8h12l1 12H5L6 8Zm3 0V6a3 3 0 0 1 6 0v2'],
   ['whatsapp', 'Recevoir des messages WhatsApp', 'La pub ouvre une discussion avec vous.', 'M4 20l1.3-4A8 8 0 1 1 8.4 18.9L4 20Z'],
+  ['back', 'Faire revenir les intéressés', 'Ceux qui ont regardé sans acheter.', 'M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3'],
 ]
 const KINDS = [['product', '🎯', 'Un produit', '1 photo'], ['products', '🎠', 'Plusieurs', '2 à 10'], ['catalog', '🗂️', 'Catalogue', 'tout ou partie']]
 const kind = ref(props.from?.kind ?? 'product')
@@ -138,6 +151,9 @@ onMounted(async () => {
 })
 
 const account = computed(() => setup.value?.ad_accounts.find((a) => a.id === adAccount.value) ?? null)
+// Conditions des publics chez Meta, à accepter une fois sur le compte publicitaire
+const termsUrl = computed(() => `https://business.facebook.com/ads/manage/customaudiences/tos/?act=${adAccount.value.replace('act_', '')}`)
+const termsAsked = computed(() => error.value.includes('conditions des publics'))
 const catalogReady = computed(() => !!setup.value?.catalog_id && !!setup.value?.pixel_id)
 // Ce qui empêche de lancer : dit simplement, avec où le régler
 const blocker = computed(() => {
@@ -156,6 +172,7 @@ const catalogCount = computed(() => (collection.value ? setup.value?.collections
 
 // Texte proposé selon ce qu'on booste (modifiable)
 function proposeText() {
+  if (back.value) return kind.value === 'product' && chosen.value[0] ? `Tu hésites encore ? ${chosen.value[0].title} t'attend. Livraison rapide chez toi 👇` : 'Tu hésites encore ? Tes articles préférés t\'attendent. Livraison rapide chez toi 👇'
   const end = whatsapp.value ? 'Écris-nous sur WhatsApp 👇' : null
   if (kind.value === 'product' && chosen.value[0]) {
     const p = chosen.value[0]
@@ -184,20 +201,38 @@ async function writeWithAi() {
     writing.value = false
   }
 }
-watch([kind, one, destination], () => !edited.value && (message.value = proposeText()), { immediate: !props.from })
+watch([kind, one, goal], () => !edited.value && (message.value = proposeText()), { immediate: !props.from })
 
 // Taille du public estimée par Meta
-watch([zones, age, gender, adAccount, step], async () => {
-  if (step.value !== 3 || !adAccount.value) return
+watch([zones, age, gender, interests, adAccount, step], async () => {
+  if (step.value !== 3 || !adAccount.value || back.value) return
   try {
-    audience.value = (await http.post('/marketing/boost/audience', { ad_account_id: adAccount.value, zones: zones.value, age_min: age.value[0], age_max: age.value[1], gender: gender.value })).data.data
+    audience.value = (await http.post('/marketing/boost/audience', { ad_account_id: adAccount.value, zones: zones.value, age_min: age.value[0], age_max: age.value[1], gender: gender.value, interests: interests.value })).data.data
   } catch {
     audience.value = null
   }
 }, { deep: true })
+// Personnes à faire revenir : public préparé chez Meta dès cet écran (la dernière demande compte)
+let asked = 0
+watch([source, since, adAccount, step], async () => {
+  if (step.value !== 3 || !adAccount.value || !back.value) return
+  const n = ++asked
+  returning.value = null
+  error.value = ''
+  measuring.value = true
+  try {
+    const size = (await http.post('/marketing/boost/returning', { ad_account_id: adAccount.value, audience: source.value, audience_days: since.value })).data.data
+    if (n === asked) returning.value = size
+  } catch (e) {
+    if (n === asked) error.value = errorMessage(e)
+  } finally {
+    if (n === asked) measuring.value = false
+  }
+})
 const people = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} million${n >= 2e6 ? 's' : ''}` : n.toLocaleString('fr-FR'))
 
 const canNext = computed(() => {
+  if (step.value === 0) return !back.value || !!setup.value?.pixel_id
   if (step.value === 2) return startOk.value
   if (step.value === 1) return kind.value === 'product' ? !!one.value : kind.value === 'products' ? many.value.length >= 2 : catalogReady.value
   return true
@@ -211,8 +246,10 @@ async function launch() {
   error.value = ''
   try {
     const body = {
-      kind: kind.value, destination: destination.value, daily_budget: budget.value, days: days.value, starts_at: startsAt.value, zones: zones.value, age_min: age.value[0], age_max: age.value[1],
-      gender: gender.value, message: message.value, ad_account_id: adAccount.value, page_id: page.value,
+      kind: kind.value, destination: destination.value, daily_budget: budget.value, days: days.value, starts_at: startsAt.value, ...(back.value
+        ? { audience: source.value, audience_days: since.value, zones: [], age_min: 18, age_max: 65, gender: 'all' }
+        : { exclude_buyers: exclude.value && !!setup.value.pixel_id, interests: interests.value, zones: zones.value, age_min: age.value[0], age_max: age.value[1], gender: gender.value }),
+      message: message.value, ad_account_id: adAccount.value, page_id: page.value,
       ...(kind.value === 'catalog' ? { collection_id: collection.value } : { product_ids: kind.value === 'product' ? [one.value] : many.value }),
     }
     emit('launched', (await http.post('/marketing/boosts', body)).data.data)
@@ -222,6 +259,12 @@ async function launch() {
     busy.value = false
   }
 }
+const SOURCES = [['viewed', 'Ont vu un produit'], ['cart', 'Panier sans commande']]
+const publicLabel = computed(() => {
+  if (back.value) return `${SOURCES.find(([k]) => k === source.value)[1]}, ${since.value} jours`
+  const places = zones.value.length ? setup.value.zones.filter((z) => zones.value.includes(z.key)).map((z) => z.name.replace(' (toutes communes)', '')).join(', ') : 'Côte d\'Ivoire'
+  return [`${places} · ${age.value[0]} – ${age.value[1]} ans`, interests.value.map((i) => i.name).join(', '), exclude.value ? 'sans les acheteurs récents' : ''].filter(Boolean).join(' · ')
+})
 const preview = computed(() => chosen.value[0]?.image ?? null)
 </script>
 
@@ -236,6 +279,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
     </div>
 
     <p v-if="error" class="rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">{{ error }}</p>
+    <a v-if="termsAsked" :href="termsUrl" target="_blank" rel="noopener" class="btn-secondary w-full">Voir les conditions chez Meta</a>
     <p v-if="!setup && !error" class="p-4 text-center text-sm text-slate-500">Chargement…</p>
 
     <template v-if="setup">
@@ -249,10 +293,12 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
       <!-- 1. But -->
       <section v-if="step === 0" class="space-y-3">
         <h3 class="font-display text-base font-extrabold">Quel est votre but ?</h3>
-        <button v-for="[k, label, sub, icon] in GOALS" :key="k" type="button" class="flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left" :class="destination === k ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200'" :aria-pressed="destination === k" @click="destination = k">
-          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl" :class="destination === k ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'"><svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icon" /></svg></span>
+        <button v-for="[k, label, sub, icon] in GOALS" :key="k" type="button" class="flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left" :class="goal === k ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200'" :aria-pressed="goal === k" @click="goal = k">
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl" :class="goal === k ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'"><svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icon" /></svg></span>
           <span class="min-w-0"><b class="block text-sm">{{ label }}</b><span class="text-sm text-slate-600">{{ sub }}</span></span>
         </button>
+        <p v-if="back && setup.pixel_id" class="rounded-xl bg-slate-50 p-3 text-sm"><b class="block">Meta reconnaît les visiteurs de votre boutique en ligne.</b>Il faut environ 1 000 visiteurs pour que la pub tourne bien.</p>
+        <p v-else-if="back && setup.connected" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Il faut d'abord le pixel, pour reconnaître vos visiteurs. <button type="button" class="font-bold underline" @click="connectFacebook">Connecter mon Facebook</button></p>
         <div v-if="whatsapp" class="space-y-2 rounded-xl bg-slate-50 p-3">
           <p class="text-sm"><b class="block">Les clients écrivent au numéro WhatsApp relié à votre page Facebook.</b>{{ setup.whatsapp ? `Vérifiez que c'est bien le ${setup.whatsapp}.` : 'Reliez aussi ce WhatsApp à Jibiat Marchand pour compter vos commandes.' }}</p>
           <ExplainMore label="Comment relier mon numéro ?">Sur Facebook, passez sur votre page, puis ouvrez Paramètres › Comptes liés › WhatsApp. Entrez votre numéro et le code reçu. Les menus de Facebook peuvent changer un peu.</ExplainMore>
@@ -331,8 +377,24 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         </div>
       </section>
 
+      <!-- 4. Public : visiteurs à faire revenir -->
+      <section v-if="step === 3 && back" class="space-y-3">
+        <h3 class="font-display text-base font-extrabold">Qui voulez-vous faire revenir ?</h3>
+        <div class="flex flex-wrap gap-1.5">
+          <button v-for="[k, label] in SOURCES" :key="k" type="button" class="min-h-11 rounded-full border-2 px-3 text-sm font-bold" :class="source === k ? 'chip-on' : 'border-slate-200'" :aria-pressed="source === k" @click="source = k">{{ label }}</button>
+        </div>
+        <p class="text-sm font-bold">Venus depuis</p>
+        <div class="flex flex-wrap gap-1.5">
+          <button v-for="d in [7, 14, 30]" :key="d" type="button" class="min-h-11 rounded-full border-2 px-3 text-sm font-bold" :class="since === d ? 'chip-on' : 'border-slate-200'" :aria-pressed="since === d" @click="since = d">{{ d }} jours</button>
+        </div>
+        <p class="text-sm">Ceux qui ont acheté en ligne depuis 30 jours ne voient pas la pub.</p>
+        <p v-if="measuring" class="rounded-xl bg-slate-50 p-3 text-sm">Meta compte vos visiteurs…</p>
+        <p v-else-if="returning?.small" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b class="block">Moins de 1 000 personnes, ou comptage en cours.</b>La pub risque de peu tourner. Essayez 30 jours et « Ont vu un produit ».</p>
+        <p v-else-if="returning" class="rounded-xl bg-slate-50 p-3 text-sm">Personnes à faire revenir : <b>{{ people(returning.lower) }} à {{ people(returning.upper) }}</b></p>
+      </section>
+
       <!-- 4. Public -->
-      <section v-if="step === 3" class="space-y-3">
+      <section v-if="step === 3 && !back" class="space-y-3">
         <h3 class="font-display text-base font-extrabold">Qui voit la pub ?</h3>
         <p class="explain-detail">Là où vous livrez. Rien de coché : toute la Côte d'Ivoire.</p>
         <div class="flex flex-wrap gap-1.5">
@@ -345,6 +407,14 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         <p class="text-sm font-bold">Qui</p>
         <div class="flex flex-wrap gap-1.5">
           <button v-for="[g, label] in [['all', 'Tout le monde'], ['women', 'Femmes'], ['men', 'Hommes']]" :key="g" type="button" class="rounded-full border-2 px-3 py-1.5 text-sm font-bold" :class="gender === g ? 'chip-on' : 'border-slate-200'" @click="gender = g">{{ label }}</button>
+        </div>
+        <button type="button" class="flex min-h-11 w-full items-center justify-between rounded-xl border border-field px-3 text-sm font-bold" :aria-expanded="more" @click="more = !more">Plus de choix<span aria-hidden="true">{{ more ? '−' : '+' }}</span></button>
+        <div v-if="more" class="space-y-3">
+          <label v-if="setup.pixel_id" class="flex items-start gap-3 rounded-xl border border-slate-200 p-3">
+            <input v-model="exclude" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-emerald-700">
+            <span class="text-sm"><b class="block">Ne pas montrer à mes acheteurs récents</b>Ceux qui ont acheté sur votre boutique en ligne depuis 30 jours.</span>
+          </label>
+          <BoostInterests v-model="interests" />
         </div>
         <p v-if="audience" class="rounded-xl bg-slate-50 p-2.5 text-sm">👥 Public estimé par Meta : <b>{{ people(audience.lower) }} à {{ people(audience.upper) }}</b> personnes</p>
       </section>
@@ -383,11 +453,11 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         </div>
 
         <dl class="space-y-1.5 rounded-xl bg-slate-50 p-3 text-sm">
-          <div class="flex justify-between gap-3"><dt class="text-slate-500">But</dt><dd class="text-right font-bold">{{ whatsapp ? 'Messages WhatsApp' : 'Ventes sur la boutique' }}</dd></div>
+          <div class="flex justify-between gap-3"><dt class="text-slate-500">But</dt><dd class="text-right font-bold">{{ whatsapp ? 'Messages WhatsApp' : back ? 'Faire revenir' : 'Ventes sur la boutique' }}</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Boost</dt><dd class="text-right font-bold">{{ kind === 'product' ? chosen[0]?.title : kind === 'products' ? `${many.length} produits (carrousel)` : `${collectionName} (${catalogCount} produits)` }}</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Budget</dt><dd class="text-right font-bold">{{ money(budget) }} / jour · {{ days }} jours</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Départ</dt><dd class="text-right font-bold">{{ startLabel }}</dd></div>
-          <div class="flex justify-between gap-3"><dt class="text-slate-500">Public</dt><dd class="text-right font-bold">{{ zones.length ? setup.zones.filter((z) => zones.includes(z.key)).map((z) => z.name.replace(' (toutes communes)', '')).join(', ') : 'Côte d\'Ivoire' }} · {{ age[0] }} – {{ age[1] }} ans</dd></div>
+          <div class="flex justify-between gap-3"><dt class="text-slate-500">Public</dt><dd class="text-right font-bold">{{ publicLabel }}</dd></div>
           <div class="flex justify-between gap-3 border-t border-slate-200 pt-1.5"><dt class="text-slate-500">Payé à Meta (votre carte)</dt><dd class="font-display text-base font-extrabold">{{ money(total) }} max</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Mon solde</dt><dd class="text-right font-bold">{{ setup.fee.counted ? `${setup.fee.weight} commande${setup.fee.weight > 1 ? 's' : ''} retirée${setup.fee.weight > 1 ? 's' : ''} par commande venue du boost` : 'rien de retiré' }}</dd></div>
         </dl>
