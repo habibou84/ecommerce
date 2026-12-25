@@ -680,6 +680,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
                     Route::get('marketing/boost/setup', [BoostAdsController::class, 'setup'])->name('boost.setup');
                     Route::post('marketing/boost/texts', [BoostController::class, 'texts'])->middleware('throttle:20,1')->name('boost.texts');
                     Route::post('marketing/boost/audience', [BoostAdsController::class, 'audience'])->middleware('throttle:30,1')->name('boost.audience');
+                    Route::post('marketing/boost/returning', [BoostAdsController::class, 'returning'])->middleware('throttle:30,1')->name('boost.returning');
+                    Route::get('marketing/boost/interests', [BoostAdsController::class, 'interests'])->middleware('throttle:60,1')->name('boost.interests');
                     Route::get('marketing/boosts', [BoostAdsController::class, 'index'])->name('boosts.index');
                     Route::post('marketing/boosts', [BoostAdsController::class, 'store'])->middleware('throttle:10,1')->name('boosts.store');
                     Route::post('marketing/boosts/{boost}/action', [BoostAdsController::class, 'action'])->whereNumber('boost')->middleware('throttle:20,1')->name('boosts.action');

@@ -23,6 +23,7 @@ class Boost extends Model
         'store_id', 'kind', 'destination', 'product_ids', 'collection_id', 'name', 'daily_budget', 'budget_max', 'days', 'zones', 'age_min', 'age_max', 'gender',
         'message', 'status', 'ad_account_id', 'currency', 'page_id', 'campaign_id', 'adset_id', 'ad_id', 'product_set_id', 'goal', 'error', 'spend',
         'clicks', 'messages', 'impressions', 'orders', 'sales', 'billed_orders', 'credits_used', 'starts_at', 'ends_at', 'synced_at', 'created_by',
+        'audience', 'audience_days', 'exclude_buyers', 'interests',
     ];
 
     protected function casts(): array
@@ -31,6 +32,7 @@ class Boost extends Model
             'product_ids' => 'array', 'zones' => 'array', 'daily_budget' => 'integer', 'budget_max' => 'integer', 'days' => 'integer', 'age_min' => 'integer',
             'age_max' => 'integer', 'spend' => 'integer', 'clicks' => 'integer', 'messages' => 'integer', 'impressions' => 'integer', 'orders' => 'integer',
             'sales' => 'integer', 'billed_orders' => 'integer', 'credits_used' => 'integer', 'starts_at' => 'datetime', 'ends_at' => 'datetime', 'synced_at' => 'datetime',
+            'audience_days' => 'integer', 'exclude_buyers' => 'boolean', 'interests' => 'array',
         ];
     }
 

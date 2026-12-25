@@ -24,6 +24,7 @@ use App\Services\Places\Places;
 use App\Services\Platform\Features;
 use App\Services\WhatsApp\Inbox;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\LiveProductsHavePhotos;
@@ -624,5 +625,69 @@ class BoostAdsTest extends TestCase
         $this->assertNull(app(BoostAds::class)->advice($boost));
         $boost->forceFill(['messages' => 0]);
         $this->assertSame('stop', app(BoostAds::class)->advice($boost)['kind']);
+    }
+
+    public function test_visitors_who_did_not_buy_are_brought_back(): void
+    {
+        $made = [];
+        $this->fakeMeta([
+            'graph.facebook.com/*/act_5/customaudiences*' => function (Request $r) use (&$made) {
+                if ($r->method() === 'GET') {
+                    return Http::response(['data' => $made]);
+                }
+                $made[] = ['id' => 'aud'.(count($made) + 1), 'name' => $r['name']];
+
+                return Http::response(['id' => end($made)['id']]);
+            },
+            'graph.facebook.com/*/aud1?*' => Http::response(['approximate_count_lower_bound' => 1200, 'approximate_count_upper_bound' => 1500]),
+        ]);
+        $ask = ['ad_account_id' => 'act_5', 'audience' => 'cart', 'audience_days' => 14];
+        $this->storeApi($this->store, 'POST', 'marketing/boost/returning', $ask)->assertOk()->assertJsonPath('data', ['lower' => 1200, 'upper' => 1500, 'small' => false]);
+        $rule = json_decode($this->sent('/act_5/customaudiences')['rule'], true)['inclusions']['rules'][0];
+        $this->assertSame([['id' => '222222', 'type' => 'pixel'], 14 * 86400, 'AddToCart'], [$rule['event_sources'][0], $rule['retention_seconds'], $rule['filter']['filters'][0]['value']]);
+        $this->storeApi($this->store, 'POST', 'marketing/boost/returning', ['ad_account_id' => 'act_9'] + $ask)->assertStatus(422);
+
+        // Au lancement : le public déjà préparé est repris, les acheteurs sont exclus, pas de centres d'intérêt
+        $this->launch(['audience' => 'cart', 'audience_days' => 14, 'zones' => [], 'interests' => [['id' => '6003', 'name' => 'Mode']]])->assertCreated()
+            ->assertJsonPath('data.audience', 'cart')->assertJsonPath('data.interests', []);
+        $targeting = $this->sent('/act_5/adsets')['targeting'];
+        $this->assertSame([['id' => 'aud1']], $targeting['custom_audiences']);
+        $this->assertSame([['id' => 'aud2']], $targeting['excluded_custom_audiences']);
+        $this->assertArrayNotHasKey('flexible_spec', $targeting);
+        $this->assertCount(2, $made);
+        $this->assertStringContainsString('acheteurs', $made[1]['name']);
+
+        // Mémoire vidée : le public est retrouvé par son nom, pas créé en double
+        Cache::flush();
+        $this->storeApi($this->store, 'POST', 'marketing/boost/returning', $ask)->assertOk();
+        $this->assertCount(2, $made);
+    }
+
+    public function test_recent_buyers_are_excluded_and_interests_added(): void
+    {
+        $this->fakeMeta([
+            'graph.facebook.com/*/act_5/customaudiences*' => fn (Request $r) => Http::response($r->method() === 'GET' ? ['data' => []] : ['id' => 'aud1']),
+            'graph.facebook.com/*/search?*' => Http::response(['data' => [['id' => '6003', 'name' => 'Mode', 'path' => ['x']]]]),
+        ]);
+        $this->storeApi($this->store, 'GET', 'marketing/boost/interests?q=mode')->assertOk()->assertJsonPath('data', [['id' => '6003', 'name' => 'Mode']]);
+        $this->launch(['exclude_buyers' => true, 'interests' => [['id' => '6003', 'name' => 'Mode']]])->assertCreated()
+            ->assertJsonPath('data.exclude_buyers', true)->assertJsonPath('data.interests.0.name', 'Mode');
+        $targeting = $this->sent('/act_5/adsets')['targeting'];
+        $this->assertSame([['interests' => [['id' => '6003', 'name' => 'Mode']]]], $targeting['flexible_spec']);
+        $this->assertSame([['id' => 'aud1']], $targeting['excluded_custom_audiences']);
+        $this->assertArrayNotHasKey('custom_audiences', $targeting);
+    }
+
+    public function test_a_refused_audience_or_a_missing_pixel_is_explained(): void
+    {
+        $this->fakeMeta(['graph.facebook.com/*/act_5/customaudiences*' => Http::response(['error' => ['message' => 'Terms not accepted']], 400)]);
+        $this->launch(['audience' => 'viewed', 'audience_days' => 30])->assertStatus(422);
+        $this->assertStringContainsString('conditions des publics', Boost::sole()->error);
+        Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), '/act_5/campaigns'));
+
+        $this->store->forceFill(['marketing' => ['meta_business_id' => '111']])->save();
+        $this->launch(['audience' => 'viewed', 'audience_days' => 30])->assertStatus(422);
+        $this->launch(['audience' => 'viewed'])->assertStatus(422);
+        $this->assertSame(1, Boost::count());
     }
 }

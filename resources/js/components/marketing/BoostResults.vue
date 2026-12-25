@@ -57,7 +57,7 @@ function relaunch() {
           <div class="mt-1 h-3 overflow-hidden rounded bg-slate-100" aria-hidden="true"><i class="block h-full rounded" :class="r.clicks === g.top ? 'bg-emerald-700' : 'bg-field'" :style="{ width: `${(r.clicks / g.total) * 100}%` }" /></div>
         </div>
       </section>
-      <button v-if="best" type="button" class="w-full rounded-xl bg-emerald-700 py-3 text-base font-black text-white" @click="relaunch">Relancer pour ce public</button>
+      <button v-if="best && !boost.audience" type="button" class="w-full rounded-xl bg-emerald-700 py-3 text-base font-black text-white" @click="relaunch">Relancer pour ce public</button>
       <p class="explain-detail">Un clic n'est pas encore une vente.</p>
     </template>
   </div>

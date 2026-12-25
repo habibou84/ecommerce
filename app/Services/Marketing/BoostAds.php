@@ -34,6 +34,7 @@ use RuntimeException;
  * collection : Meta choisit les produits pour chacun). Public : communes ou villes livrées (cercle autour de chacune)
  * ou tout le pays, âge, femmes ou hommes. La pub ouvre la boutique ou une discussion WhatsApp (sur le numéro relié à la
  * page Facebook) : le client arrivé par la pub est reconnu dans la conversation, puis sa commande.
+ * Public plus précis (BoostAudiences) : faire revenir les visiteurs, sans les acheteurs récents, centres d'intérêt.
  * Chaque lien porte utm_content « b{id} » : les commandes venues de la pub sont
  * comptées et retirées du solde de la boutique (1 commande chacune, réglable dans la console). Départ tout de suite ou
  * programmé, budget par jour modifiable en cours de route, clics par âge, sexe et emplacement. Conseils : pause si
@@ -92,6 +93,7 @@ class BoostAds
         private readonly MetaAds $meta,
         private readonly Credits $credits,
         private readonly TeamNotifier $notifier,
+        private readonly BoostAudiences $audiences,
     ) {}
 
     private function token(Store $store): string
@@ -258,9 +260,10 @@ class BoostAds
      * Public de la pub pour Meta : cercles autour des lieux choisis (ou tout le pays), âge, sexe.
      *
      * @param  list<string>  $zones
+     * @param  list<array{id: string, name: string}>  $interests
      * @return array<string, mixed>
      */
-    public function targeting(Store $store, array $zones, int $ageMin, int $ageMax, string $gender): array
+    public function targeting(Store $store, array $zones, int $ageMin, int $ageMax, string $gender, array $interests = []): array
     {
         $circles = collect($zones)->filter(fn ($k) => isset(self::LOCATIONS[$k]))->map(fn ($k) => [
             'latitude' => self::LOCATIONS[$k][0], 'longitude' => self::LOCATIONS[$k][1], 'radius' => self::LOCATIONS[$k][2], 'distance_unit' => 'kilometer',
@@ -274,8 +277,56 @@ class BoostAds
         if ($gender !== 'all') {
             $targeting['genders'] = [$gender === 'men' ? 1 : 2];
         }
+        if ($interests !== []) {
+            $targeting['flexible_spec'] = [['interests' => $interests]];
+        }
 
         return $targeting;
+    }
+
+    /**
+     * Personnes à faire revenir : le public est préparé chez Meta dès ce moment, pour se remplir avant le lancement.
+     *
+     * @return array{lower: int, upper: int, small: bool}
+     */
+    public function returning(Store $store, string $adAccount, string $source, int $days): array
+    {
+        $token = $this->token($store);
+        $this->ensureAdAccount($store, $adAccount);
+        try {
+            return $this->audiences->size($token, $this->audiences->id($token, $adAccount, $this->pixel($store), $source, $days));
+        } catch (RuntimeException $e) {
+            throw new BusinessRuleException($this->audienceError($e));
+        }
+    }
+
+    /** @return list<array{id: string, name: string}> */
+    public function interests(Store $store, string $words): array
+    {
+        try {
+            return $this->audiences->interests($this->token($store), $words);
+        } catch (RuntimeException $e) {
+            throw new BusinessRuleException($e->getMessage());
+        }
+    }
+
+    private function ensureAdAccount(Store $store, string $id): void
+    {
+        if (! (collect($this->adAccounts($store))->firstWhere('id', $id)['usable'] ?? false)) {
+            throw new BusinessRuleException('Ce compte publicitaire ne peut pas être utilisé (compte inactif ou devise non prise en charge).');
+        }
+    }
+
+    private function pixel(Store $store): string
+    {
+        return $store->marketingId('meta_pixel_id')
+            ?? throw new BusinessRuleException('Il faut le pixel pour reconnaître vos visiteurs (menu Boost › Connecter mon Facebook).');
+    }
+
+    /** Refus d'un public : le plus courant est une règle de Meta que le marchand doit accepter une fois */
+    private function audienceError(RuntimeException $e): string
+    {
+        return $e->getMessage().' Vérifiez que les conditions des publics de Meta sont acceptées.';
     }
 
     /**
@@ -328,6 +379,13 @@ class BoostAds
             throw new BusinessRuleException('Pour booster le catalogue, branche d\'abord le pixel et le catalogue (menu Boost › Connecter mon Facebook).');
         }
 
+        // Visiteurs à faire revenir et acheteurs à exclure : reconnus par le pixel
+        $audience = $data['audience'] ?? null;
+        $exclude = $audience !== null || ($data['exclude_buyers'] ?? false);
+        if ($exclude) {
+            $this->pixel($store);
+        }
+
         $products = collect();
         if ($data['kind'] !== 'catalog') {
             $products = Product::with('images', 'variants')->whereIn('id', $data['product_ids'])->where('status', 'active')->get()
@@ -353,6 +411,8 @@ class BoostAds
             'name' => Str::limit($name, 180, '…'), 'daily_budget' => $data['daily_budget'], 'days' => $data['days'], 'zones' => $data['zones'] ?: null,
             'age_min' => $data['age_min'], 'age_max' => $data['age_max'], 'gender' => $data['gender'], 'message' => $data['message'],
             'status' => 'review', 'ad_account_id' => $account['id'], 'currency' => $account['currency'], 'page_id' => $data['page_id'], 'starts_at' => $start, 'ends_at' => ($start ?? now())->addDays((int) $data['days']),
+            'audience' => $audience, 'audience_days' => $audience ? ($data['audience_days'] ?? 30) : null, 'exclude_buyers' => $exclude,
+            'interests' => $audience ? null : (($data['interests'] ?? []) ?: null),
             'created_by' => $user->id,
         ]);
 
@@ -386,6 +446,20 @@ class BoostAds
         $whatsapp = $boost->opensWhatsApp();
         $sales = $pixel !== null && ! $whatsapp;
 
+        // Publics de visiteurs avant tout le reste : un refus ne laisse rien chez Meta
+        $this->step = 'public';
+        $targeting = $this->targeting($store, $boost->zones ?? [], $boost->age_min, $boost->age_max, $boost->gender, $boost->interests ?? []);
+        try {
+            if ($boost->audience !== null) {
+                $targeting['custom_audiences'] = [['id' => $this->audiences->id($token, $act, $this->pixel($store), $boost->audience, $boost->audience_days)]];
+            }
+            if ($boost->exclude_buyers) {
+                $targeting['excluded_custom_audiences'] = [['id' => $this->audiences->id($token, $act, $this->pixel($store), 'buyers', BoostAudiences::BUYER_DAYS)]];
+            }
+        } catch (RuntimeException $e) {
+            throw new RuntimeException($this->audienceError($e));
+        }
+
         // Catalogue : un ensemble de produits (en stock ; une collection ou tout)
         $this->step = 'ensemble de produits';
         if ($boost->kind === 'catalog') {
@@ -413,7 +487,7 @@ class BoostAds
             'billing_event' => 'IMPRESSIONS', 'bid_strategy' => 'LOWEST_COST_WITHOUT_CAP',
             'optimization_goal' => $sales ? 'OFFSITE_CONVERSIONS' : 'LINK_CLICKS',
             'start_time' => ($boost->starts_at ?? now())->toIso8601String(), 'end_time' => $boost->ends_at->toIso8601String(),
-            'targeting' => $this->targeting($store, $boost->zones ?? [], $boost->age_min, $boost->age_max, $boost->gender),
+            'targeting' => $targeting,
         ];
         // Instagram demande un compte Instagram lié à la Page ; sans lui (beaucoup de boutiques n'en ont pas), la pub reste sur Facebook
         $instagram = $this->instagramOf($boost->page_id, $token);
@@ -887,6 +961,7 @@ class BoostAds
                 'id' => $p->id, 'title' => $p->title, 'image' => $p->images->first()?->urls()['medium'] ?? null, 'price' => (int) $p->variants->min('price'), 'sold' => 0,
             ])->values()->all() : [],
             'daily_budget' => $boost->daily_budget, 'days' => $boost->days, 'days_left' => $this->daysLeft($boost), 'zones' => $boost->zones ?? [], 'age_min' => $boost->age_min,
+            'audience' => $boost->audience, 'audience_days' => $boost->audience_days, 'exclude_buyers' => $boost->exclude_buyers, 'interests' => $boost->interests ?? [],
             'age_max' => $boost->age_max, 'gender' => $boost->gender, 'message' => $boost->message,
             'ad_account_id' => $boost->ad_account_id, 'page_id' => $boost->page_id, 'goal' => $boost->goal ?? 'purchase',
             'budget_total' => $boost->budgetTotal(), 'spend' => $boost->spend, 'clicks' => $boost->clicks, 'messages' => $boost->messages,
