@@ -3,13 +3,14 @@ import { computed, onMounted, ref, watch } from 'vue'
 import http, { errorMessage } from '../../lib/http'
 import { money } from '../../lib/format'
 import { connectFacebookAds } from '../../lib/metaConnect'
+import ExplainMore from '../ExplainMore.vue'
 import BoostAmount from './BoostAmount.vue'
 import BoostCardGuide from './BoostCardGuide.vue'
 
 /**
- * Assistant Boost : la pub Facebook et Instagram créée depuis l'application en 4 écrans. 1. Que booster (un produit,
- * plusieurs en carrousel, le catalogue) ; 2. budget par jour (conseillé ou libre), durée, départ tout de suite ou programmé ; 3. public (lieux livrés, âge, femmes ou
- * hommes) ; 4. aperçu, texte, récapitulatif et lancement. La pub est payée à Meta par la carte du marchand.
+ * Assistant Boost : la pub Facebook et Instagram créée depuis l'application en 5 écrans. 1. But (vendre sur la
+ * boutique, recevoir des messages WhatsApp) ; 2. que booster (un produit, plusieurs en carrousel, le catalogue) ; 3. budget par jour (conseillé ou libre), durée, départ tout de suite ou programmé ; 4. public (lieux livrés, âge, femmes ou
+ * hommes) ; 5. aperçu, texte, récapitulatif et lancement. La pub est payée à Meta par la carte du marchand.
  *
  * @prop products  meilleures ventes (id, title, image, price, sold)
  * @prop from      boost à relancer (mêmes réglages), ou null
@@ -26,9 +27,18 @@ const setup = ref(null)
 const error = ref('')
 const busy = ref(false)
 const step = ref(0)
-const STEPS = ['Produit', 'Budget', 'Public', 'Lancer']
+const STEPS = ['But', 'Produit', 'Budget', 'Public', 'Lancer']
 
+// But : la pub ouvre la boutique, ou une discussion WhatsApp (un ou plusieurs produits, pas le catalogue)
+const destination = ref(props.from?.destination ?? 'shop')
+const whatsapp = computed(() => destination.value === 'whatsapp')
+const GOALS = [
+  ['shop', 'Vendre sur ma boutique', 'La pub ouvre votre boutique en ligne.', 'M6 8h12l1 12H5L6 8Zm3 0V6a3 3 0 0 1 6 0v2'],
+  ['whatsapp', 'Recevoir des messages WhatsApp', 'La pub ouvre une discussion avec vous.', 'M4 20l1.3-4A8 8 0 1 1 8.4 18.9L4 20Z'],
+]
+const KINDS = [['product', '🎯', 'Un produit', '1 photo'], ['products', '🎠', 'Plusieurs', '2 à 10'], ['catalog', '🗂️', 'Catalogue', 'tout ou partie']]
 const kind = ref(props.from?.kind ?? 'product')
+watch(whatsapp, (on) => on && kind.value === 'catalog' && (kind.value = 'product'))
 const one = ref(props.from?.kind === 'product' ? props.from.product_ids[0] : props.productId ?? props.products[0]?.id ?? null)
 const many = ref(props.from?.kind === 'products' ? [...props.from.product_ids] : props.products.slice(0, 3).map((p) => p.id))
 const collection = ref(props.from?.collection_id ?? null)
@@ -146,11 +156,12 @@ const catalogCount = computed(() => (collection.value ? setup.value?.collections
 
 // Texte proposé selon ce qu'on booste (modifiable)
 function proposeText() {
+  const end = whatsapp.value ? 'Écris-nous sur WhatsApp 👇' : null
   if (kind.value === 'product' && chosen.value[0]) {
     const p = chosen.value[0]
-    return `✨ ${p.title} est disponible !${p.price ? ` ${money(p.price)}.` : ''} Livraison rapide chez toi. Commande ici 👇`
+    return `✨ ${p.title} est disponible !${p.price ? ` ${money(p.price)}.` : ''} Livraison rapide chez toi. ${end ?? 'Commande ici 👇'}`
   }
-  if (kind.value === 'products') return '🛍️ Notre sélection du moment : fais défiler et choisis ! Livraison rapide chez toi 👇'
+  if (kind.value === 'products') return '🛍️ Notre sélection du moment : fais défiler et choisis ! Livraison rapide chez toi' + (end ? `. ${end}` : ' 👇')
   return '🛍️ Découvre nos nouveautés et nos meilleures ventes. Livraison rapide chez toi 👇'
 }
 const edited = ref(!!props.from)
@@ -162,7 +173,7 @@ async function writeWithAi() {
   error.value = ''
   try {
     const body = kind.value === 'catalog' ? { kind: 'catalog', collection_id: collection.value } : { kind: kind.value, product_ids: kind.value === 'product' ? [one.value] : many.value }
-    versions.value = (await http.post('/marketing/boost/texts', body)).data.data
+    versions.value = (await http.post('/marketing/boost/texts', { ...body, destination: destination.value })).data.data
     if (versions.value[0]) {
       message.value = versions.value[0]
       edited.value = true
@@ -173,11 +184,11 @@ async function writeWithAi() {
     writing.value = false
   }
 }
-watch([kind, one], () => !edited.value && (message.value = proposeText()), { immediate: !props.from })
+watch([kind, one, destination], () => !edited.value && (message.value = proposeText()), { immediate: !props.from })
 
 // Taille du public estimée par Meta
 watch([zones, age, gender, adAccount, step], async () => {
-  if (step.value !== 2 || !adAccount.value) return
+  if (step.value !== 3 || !adAccount.value) return
   try {
     audience.value = (await http.post('/marketing/boost/audience', { ad_account_id: adAccount.value, zones: zones.value, age_min: age.value[0], age_max: age.value[1], gender: gender.value })).data.data
   } catch {
@@ -187,8 +198,8 @@ watch([zones, age, gender, adAccount, step], async () => {
 const people = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} million${n >= 2e6 ? 's' : ''}` : n.toLocaleString('fr-FR'))
 
 const canNext = computed(() => {
-  if (step.value === 1) return startOk.value
-  if (step.value === 0) return kind.value === 'product' ? !!one.value : kind.value === 'products' ? many.value.length >= 2 : catalogReady.value
+  if (step.value === 2) return startOk.value
+  if (step.value === 1) return kind.value === 'product' ? !!one.value : kind.value === 'products' ? many.value.length >= 2 : catalogReady.value
   return true
 })
 function toggleZone(key) {
@@ -200,7 +211,7 @@ async function launch() {
   error.value = ''
   try {
     const body = {
-      kind: kind.value, daily_budget: budget.value, days: days.value, starts_at: startsAt.value, zones: zones.value, age_min: age.value[0], age_max: age.value[1],
+      kind: kind.value, destination: destination.value, daily_budget: budget.value, days: days.value, starts_at: startsAt.value, zones: zones.value, age_min: age.value[0], age_max: age.value[1],
       gender: gender.value, message: message.value, ad_account_id: adAccount.value, page_id: page.value,
       ...(kind.value === 'catalog' ? { collection_id: collection.value } : { product_ids: kind.value === 'product' ? [one.value] : many.value }),
     }
@@ -218,7 +229,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
   <BoostCardGuide v-if="guide" :checking="checking" :missing="cardMissing" @check="checkCard" @close="guide = false" />
   <div v-else class="space-y-3">
     <!-- Étapes -->
-    <div class="grid grid-cols-4 gap-1" role="list">
+    <div class="grid grid-cols-5 gap-1" role="list">
       <button v-for="(label, k) in STEPS" :key="label" type="button" role="listitem" class="grid gap-1 text-left text-xs font-bold" :class="k === step ? 'text-slate-900' : 'text-slate-500'" :disabled="k > step" @click="step = k">
         <i class="block h-1.5 rounded-full" :class="k <= step ? 'bg-emerald-700' : 'bg-slate-200'" />{{ label }}
       </button>
@@ -235,11 +246,24 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         <a v-else :href="blocker.href" target="_blank" rel="noopener" class="mt-2 block rounded-xl bg-facebook py-2.5 text-center text-sm font-black text-white">{{ blocker.label }}</a>
       </div>
 
-      <!-- 1. Que booster ? -->
+      <!-- 1. But -->
       <section v-if="step === 0" class="space-y-3">
+        <h3 class="font-display text-base font-extrabold">Quel est votre but ?</h3>
+        <button v-for="[k, label, sub, icon] in GOALS" :key="k" type="button" class="flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left" :class="destination === k ? 'border-emerald-700 bg-emerald-50' : 'border-slate-200'" :aria-pressed="destination === k" @click="destination = k">
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl" :class="destination === k ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'"><svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icon" /></svg></span>
+          <span class="min-w-0"><b class="block text-sm">{{ label }}</b><span class="text-sm text-slate-600">{{ sub }}</span></span>
+        </button>
+        <div v-if="whatsapp" class="space-y-2 rounded-xl bg-slate-50 p-3">
+          <p class="text-sm"><b class="block">Les clients écrivent au numéro WhatsApp relié à votre page Facebook.</b>{{ setup.whatsapp ? `Vérifiez que c'est bien le ${setup.whatsapp}.` : 'Reliez aussi ce WhatsApp à Jibiat Marchand pour compter vos commandes.' }}</p>
+          <ExplainMore label="Comment relier mon numéro ?">Sur Facebook, passez sur votre page, puis ouvrez Paramètres › Comptes liés › WhatsApp. Entrez votre numéro et le code reçu. Les menus de Facebook peuvent changer un peu.</ExplainMore>
+        </div>
+      </section>
+
+      <!-- 2. Que booster ? -->
+      <section v-if="step === 1" class="space-y-3">
         <h3 class="font-display text-base font-extrabold">Que voulez-vous booster ?</h3>
-        <div class="grid grid-cols-3 gap-2">
-          <button v-for="[k, icon, label, sub] in [['product', '🎯', 'Un produit', '1 photo'], ['products', '🎠', 'Plusieurs', '2 à 10'], ['catalog', '🗂️', 'Catalogue', 'tout ou partie']]" :key="k" type="button"
+        <div class="grid gap-2" :class="whatsapp ? 'grid-cols-2' : 'grid-cols-3'">
+          <button v-for="[k, icon, label, sub] in KINDS.filter(([k]) => !whatsapp || k !== 'catalog')" :key="k" type="button"
             class="grid justify-items-center gap-0.5 rounded-xl border-2 px-1 py-2.5 text-sm font-extrabold" :class="kind === k ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'" @click="kind = k">
             <span class="text-xl" aria-hidden="true">{{ icon }}</span>{{ label }}<span class="text-xs font-semibold text-slate-500">{{ sub }}</span>
           </button>
@@ -275,8 +299,8 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         </template>
       </section>
 
-      <!-- 2. Budget -->
-      <section v-if="step === 1" class="space-y-3">
+      <!-- 3. Budget -->
+      <section v-if="step === 2" class="space-y-3">
         <h3 class="font-display text-base font-extrabold">Combien par jour ?</h3>
         <div class="grid grid-cols-3 gap-2">
           <button v-for="(b, k) in setup.budgets" :key="b" type="button" class="rounded-xl border-2 py-2.5 text-sm font-extrabold tabular-nums" :class="budget === b ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-slate-200'" @click="budget = b">
@@ -307,8 +331,8 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         </div>
       </section>
 
-      <!-- 3. Public -->
-      <section v-if="step === 2" class="space-y-3">
+      <!-- 4. Public -->
+      <section v-if="step === 3" class="space-y-3">
         <h3 class="font-display text-base font-extrabold">Qui voit la pub ?</h3>
         <p class="explain-detail">Là où vous livrez. Rien de coché : toute la Côte d'Ivoire.</p>
         <div class="flex flex-wrap gap-1.5">
@@ -325,8 +349,8 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         <p v-if="audience" class="rounded-xl bg-slate-50 p-2.5 text-sm">👥 Public estimé par Meta : <b>{{ people(audience.lower) }} à {{ people(audience.upper) }}</b> personnes</p>
       </section>
 
-      <!-- 4. Aperçu et lancement -->
-      <section v-if="step === 3" class="space-y-3">
+      <!-- 5. Aperçu et lancement -->
+      <section v-if="step === 4" class="space-y-3">
         <div class="overflow-hidden rounded-xl border border-slate-200">
           <div class="flex items-center gap-2 p-2.5"><span class="grid h-8 w-8 place-items-center rounded-full bg-slate-900 text-xs font-black text-white">{{ (setup.pages.find((p) => p.id === page)?.name ?? '?').slice(0, 2).toUpperCase() }}</span><span><b class="block text-sm">{{ setup.pages.find((p) => p.id === page)?.name }}</b><span class="text-xs text-slate-500">Sponsorisé</span></span></div>
           <p class="whitespace-pre-line px-2.5 pb-2.5 text-sm">{{ message }}</p>
@@ -337,7 +361,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
               <p class="truncate p-1.5 text-xs font-bold">{{ p.title }}</p>
             </div>
           </div>
-          <p v-else class="explain-detail bg-slate-50 p-3">Chacun voit des produits différents de votre catalogue.</p>
+          <p v-else-if="kind === 'catalog'" class="explain-detail bg-slate-50 p-3">Chacun voit des produits différents de votre catalogue.</p>
         </div>
         <div class="flex items-center justify-between gap-2">
           <label class="text-sm font-bold" for="boost-text">Texte de la pub</label>
@@ -359,6 +383,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
         </div>
 
         <dl class="space-y-1.5 rounded-xl bg-slate-50 p-3 text-sm">
+          <div class="flex justify-between gap-3"><dt class="text-slate-500">But</dt><dd class="text-right font-bold">{{ whatsapp ? 'Messages WhatsApp' : 'Ventes sur la boutique' }}</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Boost</dt><dd class="text-right font-bold">{{ kind === 'product' ? chosen[0]?.title : kind === 'products' ? `${many.length} produits (carrousel)` : `${collectionName} (${catalogCount} produits)` }}</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Budget</dt><dd class="text-right font-bold">{{ money(budget) }} / jour · {{ days }} jours</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Départ</dt><dd class="text-right font-bold">{{ startLabel }}</dd></div>
@@ -370,7 +395,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
 
       <div class="flex gap-2">
         <button v-if="step > 0" type="button" class="btn-secondary px-4" @click="step--">◀</button>
-        <button v-if="step < 3" type="button" class="flex-1 rounded-xl bg-emerald-700 py-3 text-base font-black text-white disabled:opacity-50" :disabled="!canNext" @click="step++">Continuer ▶</button>
+        <button v-if="step < 4" type="button" class="flex-1 rounded-xl bg-emerald-700 py-3 text-base font-black text-white disabled:opacity-50" :disabled="!canNext" @click="step++">Continuer ▶</button>
         <button v-else type="button" class="flex-1 rounded-xl bg-emerald-700 py-3 text-base font-black text-white disabled:opacity-50" :disabled="busy || !!blocker || !startOk || !message.trim()" @click="launch">{{ busy ? 'Envoi à Meta…' : '🚀 Lancer le boost' }}</button>
       </div>
     </template>

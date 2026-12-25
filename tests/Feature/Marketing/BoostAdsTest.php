@@ -6,12 +6,14 @@ use App\Enums\CancelReason;
 use App\Enums\OrderStatus;
 use App\Models\Boost;
 use App\Models\Collection;
+use App\Models\Conversation;
 use App\Models\Order;
 use App\Models\Place;
 use App\Models\Product;
 use App\Models\SocialAccount;
 use App\Models\StockLevel;
 use App\Models\Store;
+use App\Models\WhatsappLink;
 use App\Services\Ai\Assistant;
 use App\Services\Billing\Credits;
 use App\Services\Catalog\CatalogWriter;
@@ -20,6 +22,7 @@ use App\Services\Marketing\MetaAds;
 use App\Services\Orders\OrderDesk;
 use App\Services\Places\Places;
 use App\Services\Platform\Features;
+use App\Services\WhatsApp\Inbox;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -527,5 +530,99 @@ class BoostAdsTest extends TestCase
         });
         $this->storeApi($this->store, 'POST', 'marketing/boost/texts', ['kind' => 'products', 'product_ids' => [$this->robe->id, $this->sac->id]])
             ->assertOk()->assertJsonPath('data', ['Texte 1', 'Texte 2', 'Texte 3']);
+    }
+
+    private function whatsappBoost(): Boost
+    {
+        return Boost::create(['store_id' => $this->store->id, 'kind' => 'product', 'destination' => 'whatsapp', 'product_ids' => [$this->robe->id], 'name' => 'Robe wax',
+            'daily_budget' => 2500, 'days' => 7, 'message' => 'Robe', 'status' => 'active', 'ad_account_id' => 'act_5', 'currency' => 'EUR', 'page_id' => '444',
+            'campaign_id' => 'camp1', 'adset_id' => 'adset1', 'ad_id' => 'ad1', 'ends_at' => now()->addDays(6)]);
+    }
+
+    public function test_a_whatsapp_boost_opens_a_chat_instead_of_the_shop(): void
+    {
+        $this->fakeMeta();
+        $this->store->forceFill(['marketing' => ['meta_business_id' => '111']])->save(); // sans pixel ni catalogue
+        $this->launch(['destination' => 'whatsapp', 'kind' => 'catalog'])->assertStatus(422);
+        $this->launch(['destination' => 'whatsapp'])->assertCreated()->assertJsonPath('data.destination', 'whatsapp');
+
+        $this->assertSame('OUTCOME_ENGAGEMENT', $this->sent('/act_5/campaigns')['objective']);
+        $adset = $this->sent('/act_5/adsets');
+        $this->assertSame(['CONVERSATIONS', 'WHATSAPP', ['page_id' => '444']], [$adset['optimization_goal'], $adset['destination_type'], $adset['promoted_object']]);
+        $link = $this->sent('/act_5/adcreatives')['object_story_spec']['link_data'];
+        $this->assertSame('https://api.whatsapp.com/send', $link['link']);
+        $this->assertSame(['type' => 'WHATSAPP_MESSAGE', 'value' => ['app_destination' => 'WHATSAPP']], $link['call_to_action']);
+        $this->assertStringContainsString('Robe wax', $link['page_welcome_message']);
+
+        // Carrousel : chaque carte ouvre WhatsApp
+        $this->launch(['destination' => 'whatsapp', 'kind' => 'products', 'product_ids' => [$this->robe->id, $this->sac->id]])->assertCreated();
+        Http::assertSent(fn (Request $r) => count($r['object_story_spec']['link_data']['child_attachments'] ?? []) === 2
+            && collect($r['object_story_spec']['link_data']['child_attachments'])->every(fn ($c) => $c['call_to_action']['type'] === 'WHATSAPP_MESSAGE'));
+    }
+
+    public function test_optional_whatsapp_settings_refused_by_meta_do_not_block_the_ad(): void
+    {
+        WhatsappLink::create(['store_id' => $this->store->id, 'status' => 'connected', 'phone' => '+2250700000001']);
+        $refuse = fn (string $key, string $id) => fn (Request $r) => str_contains($r->body(), $key)
+            ? Http::response(['error' => ['message' => 'Invalid parameter']], 400) : Http::response(['id' => $id]);
+        $this->fakeMeta([
+            'graph.facebook.com/*/act_5/adsets' => $refuse('whatsapp_phone_number', 'adset1'),
+            'graph.facebook.com/*/act_5/adcreatives' => $refuse('page_welcome_message', 'crea1'),
+        ]);
+        $this->storeApi($this->store, 'GET', 'marketing/boost/setup')->assertOk()->assertJsonPath('data.whatsapp', '+2250700000001');
+        $this->launch(['destination' => 'whatsapp'])->assertCreated();
+        $this->assertSame(['adset1', 'ad1'], [Boost::sole()->adset_id, Boost::sole()->ad_id]);
+        Http::assertSent(fn (Request $r) => ($r['promoted_object']['whatsapp_phone_number'] ?? null) === '2250700000001');
+    }
+
+    public function test_a_page_without_whatsapp_number_is_explained(): void
+    {
+        $this->fakeMeta(['graph.facebook.com/*/act_5/adsets' => Http::response(['error' => ['message' => 'Page not linked']], 400)]);
+        $this->launch(['destination' => 'whatsapp'])->assertStatus(422);
+        $this->assertStringContainsString('reliée à votre numéro WhatsApp', Boost::sole()->error);
+        $this->assertSame('failed', Boost::sole()->status);
+    }
+
+    public function test_orders_after_a_whatsapp_ad_are_counted_for_it_and_never_charged_twice(): void
+    {
+        $this->fakeMeta(['graph.facebook.com/*/camp1/insights*' => Http::response(['data' => [['spend' => '12.50', 'clicks' => '312', 'impressions' => '9000',
+            'actions' => [['action_type' => 'link_click', 'value' => '312'], ['action_type' => 'onsite_conversion.messaging_conversation_started_7d', 'value' => '20']]]]])]);
+        app(Credits::class)->update(['paid' => true, 'boost_weight' => 1]);
+        $this->store->forceFill(['order_credits' => 50, 'credits_welcomed_at' => now()])->save();
+        $boost = $this->whatsappBoost();
+        $link = WhatsappLink::create(['store_id' => $this->store->id, 'status' => 'connected', 'phone' => '+2250700000001']);
+        $write = fn (string $id, string $from, ?string $ad) => app(Inbox::class)->receiveLinked($link, ['id' => $id, 'from' => $from, 'kind' => 'text', 'text' => 'Bonjour', 'ad' => $ad]);
+        $write('m1', '+2250506070809', 'ad1');
+        $write('m2', '+2250506070809', null); // la suite de la discussion garde la pub
+        $write('m3', '+2250101010101', 'autre');
+        $this->assertSame([$boost->id, null], Conversation::orderBy('id')->pluck('boost_id')->all());
+
+        $create = fn (string $phone, array $data = []) => app(OrderDesk::class)->create($this->store, $data + [
+            'source' => 'whatsapp', 'customer_name' => 'Fatou', 'customer_phone' => $phone, 'delivery_method' => 'delivery',
+            'shipping_place_id' => Place::whereNull('store_id')->where('name', 'Angré')->value('id'),
+            'items' => [['variant_id' => $this->robe->variants()->value('id'), 'quantity' => 1]],
+        ], $this->store->owner);
+        $this->assertSame('b'.$boost->id, $create('+2250506070809')->utm['utm_content']);
+        $create('+2250506070809', ['credit_channel' => 'recap']); // déjà payante par WhatsApp
+        $this->assertNull($create('+2250101010101')->utm);
+        $this->assertNull($create('+2250506070809', ['source' => 'import'])->utm);
+
+        $boost = app(BoostAds::class)->sync($boost->fresh());
+        $this->assertSame([20, 2, 1], [$boost->messages, $boost->orders, $boost->credits_used]);
+        $this->assertSame(49, (int) $this->store->fresh()->order_credits);
+        $this->assertSame(410, app(BoostAds::class)->present($boost)['cost_per_message']);
+
+        // Plus de 7 jours après la pub : la commande n'est plus rattachée
+        $this->travel(8)->days();
+        $this->assertNull($create('+2250506070809')->utm);
+    }
+
+    public function test_a_whatsapp_boost_with_chats_but_no_order_typed_here_is_not_called_unprofitable(): void
+    {
+        $boost = $this->whatsappBoost()->fresh();
+        $boost->forceFill(['spend' => 6000, 'messages' => 12]);
+        $this->assertNull(app(BoostAds::class)->advice($boost));
+        $boost->forceFill(['messages' => 0]);
+        $this->assertSame('stop', app(BoostAds::class)->advice($boost)['kind']);
     }
 }

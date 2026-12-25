@@ -2,6 +2,7 @@
 
 namespace App\Services\Marketing;
 
+use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\Permission;
 use App\Exceptions\BusinessRuleException;
@@ -13,6 +14,8 @@ use App\Models\Product;
 use App\Models\SocialAccount;
 use App\Models\Store;
 use App\Models\User;
+use App\Models\WhatsappAccount;
+use App\Models\WhatsappLink;
 use App\Notifications\BoostNotice;
 use App\Services\Accounts\TeamNotifier;
 use App\Services\Billing\Credits;
@@ -29,7 +32,9 @@ use RuntimeException;
  * Assistant Boost : la pub Facebook et Instagram créée depuis l'application, sur le compte publicitaire du marchand
  * (payée à Meta par sa carte). Un produit (une photo), plusieurs (carrousel de 2 à 10) ou le catalogue (tout ou une
  * collection : Meta choisit les produits pour chacun). Public : communes ou villes livrées (cercle autour de chacune)
- * ou tout le pays, âge, femmes ou hommes. Chaque lien porte utm_content « b{id} » : les commandes venues de la pub sont
+ * ou tout le pays, âge, femmes ou hommes. La pub ouvre la boutique ou une discussion WhatsApp (sur le numéro relié à la
+ * page Facebook) : le client arrivé par la pub est reconnu dans la conversation, puis sa commande.
+ * Chaque lien porte utm_content « b{id} » : les commandes venues de la pub sont
  * comptées et retirées du solde de la boutique (1 commande chacune, réglable dans la console). Départ tout de suite ou
  * programmé, budget par jour modifiable en cours de route, clics par âge, sexe et emplacement. Conseils : pause si
  * la pub coûte plus que la marge, prolonger si elle rapporte.
@@ -72,6 +77,9 @@ class BoostAds
      * les commandes : en dessous, Meta n'a pas assez d'exemples pour apprendre et la pub se diffuse mal.
      */
     public const DELIVERED_MIN = 50;
+
+    /** Lien d'une pub WhatsApp : Meta y met le numéro relié à la page */
+    private const WHATSAPP_LINK = 'https://api.whatsapp.com/send';
 
     /** Départ programmé : au plus tard dans ce nombre de jours */
     public const START_MAX_DAYS = 60;
@@ -131,11 +139,23 @@ class BoostAds
             'catalog_products' => Product::where('status', 'active')->count(),
             // Ce que la pub cherche : les ventes encaissées dès que la boutique en envoie assez à Meta
             'goal' => ['delivered' => $this->aimsAtDelivered($store), 'sent' => $this->deliveredSent($store), 'needed' => self::DELIVERED_MIN],
+            // Numéro WhatsApp de la boutique dans l'application : celui à relier à la page Facebook
+            'whatsapp' => $this->whatsappNumber($store),
             'budgets' => self::BUDGETS,
             'days' => self::DAYS,
             // Solde : commandes venues des boosts retirées du solde (sauf illimité ou commandes gratuites)
             'fee' => ['counted' => $this->credits->counting($store), 'weight' => $s['boost_weight'], 'orders' => (int) $store->order_credits],
         ];
+    }
+
+    /** Numéro WhatsApp de la boutique relié à l'application (officiel d'abord, sinon par QR code), ou null */
+    private function whatsappNumber(Store $store): ?string
+    {
+        $phone = WhatsappAccount::forStore($store->id)->where('status', 'active')->value('display_phone')
+            ?: WhatsappLink::connectedFor($store->id)?->phone;
+        $digits = preg_replace('/\D/', '', (string) $phone);
+
+        return $digits === '' ? null : '+'.$digits;
     }
 
     /**
@@ -329,7 +349,7 @@ class BoostAds
             default => 'Catalogue · '.($collection?->title ?? 'tout'),
         };
         $boost = Boost::create([
-            'store_id' => $store->id, 'kind' => $data['kind'], 'product_ids' => $products->pluck('id')->all() ?: null, 'collection_id' => $collection?->id,
+            'store_id' => $store->id, 'kind' => $data['kind'], 'destination' => $data['destination'] ?? 'shop', 'product_ids' => $products->pluck('id')->all() ?: null, 'collection_id' => $collection?->id,
             'name' => Str::limit($name, 180, '…'), 'daily_budget' => $data['daily_budget'], 'days' => $data['days'], 'zones' => $data['zones'] ?: null,
             'age_min' => $data['age_min'], 'age_max' => $data['age_max'], 'gender' => $data['gender'], 'message' => $data['message'],
             'status' => 'review', 'ad_account_id' => $account['id'], 'currency' => $account['currency'], 'page_id' => $data['page_id'], 'starts_at' => $start, 'ends_at' => ($start ?? now())->addDays((int) $data['days']),
@@ -346,7 +366,8 @@ class BoostAds
                     // déjà supprimée ou injoignable
                 }
             }
-            $reason = $e->getMessage().($this->step !== '' ? ' (étape : '.$this->step.')' : '');
+            // Pub WhatsApp : le refus le plus courant est une page sans numéro WhatsApp relié
+            $reason = $e->getMessage().($boost->opensWhatsApp() ? ' Vérifiez que votre page Facebook est reliée à votre numéro WhatsApp.' : '').($this->step !== '' ? ' (étape : '.$this->step.')' : '');
             $boost->update(['status' => 'failed', 'error' => Str::limit($reason, 480)]);
             throw new BusinessRuleException('Meta n\'a pas créé la pub : '.$reason);
         }
@@ -362,7 +383,8 @@ class BoostAds
         $act = $boost->ad_account_id;
         $tags = ['utm_source' => 'facebook', 'utm_medium' => 'boost', 'utm_content' => $boost->tag()];
         $link = fn (Product $p) => $store->url('/produits/'.$p->slug).'?'.http_build_query($tags + ['utm_campaign' => 'boost-'.$p->id]);
-        $sales = $pixel !== null;
+        $whatsapp = $boost->opensWhatsApp();
+        $sales = $pixel !== null && ! $whatsapp;
 
         // Catalogue : un ensemble de produits (en stock ; une collection ou tout)
         $this->step = 'ensemble de produits';
@@ -377,7 +399,7 @@ class BoostAds
         }
 
         $this->step = 'campagne';
-        $campaign = ['name' => 'Boost · '.$boost->name, 'objective' => $sales ? 'OUTCOME_SALES' : 'OUTCOME_TRAFFIC', 'status' => 'PAUSED',
+        $campaign = ['name' => 'Boost · '.$boost->name, 'objective' => $whatsapp ? 'OUTCOME_ENGAGEMENT' : ($sales ? 'OUTCOME_SALES' : 'OUTCOME_TRAFFIC'), 'status' => 'PAUSED',
             'special_ad_categories' => [], 'is_adset_budget_sharing_enabled' => false];
         if ($boost->kind === 'catalog') {
             $campaign['promoted_object'] = ['product_catalog_id' => $catalog];
@@ -398,7 +420,9 @@ class BoostAds
         if ($instagram === null) {
             $adset['targeting']['publisher_platforms'] = ['facebook'];
         }
-        if ($boost->kind === 'catalog') {
+        if ($whatsapp) {
+            $adset = ['optimization_goal' => 'CONVERSATIONS', 'destination_type' => 'WHATSAPP', 'promoted_object' => ['page_id' => $boost->page_id]] + $adset;
+        } elseif ($boost->kind === 'catalog') {
             $adset['promoted_object'] = ['product_set_id' => $boost->product_set_id, 'custom_event_type' => 'PURCHASE'];
         } elseif ($sales) {
             $adset['promoted_object'] = ['pixel_id' => $pixel, 'custom_event_type' => 'PURCHASE'];
@@ -415,10 +439,22 @@ class BoostAds
                 Log::info('Boost : Meta refuse de viser les ventes encaissées', ['boost' => $boost->id, 'error' => $e->getMessage()]);
             }
         }
+        // WhatsApp : le numéro de la boutique, quand la page en a plusieurs ; s'il n'est pas accepté, celui de la page
+        $number = $whatsapp ? $this->whatsappNumber($store) : null;
+        if ($number !== null) {
+            $adsetId = $this->attempt($boost, $act.'/adsets', $token, ['promoted_object' => ['page_id' => $boost->page_id, 'whatsapp_phone_number' => ltrim($number, '+')]] + $adset);
+        }
         $boost->update(['adset_id' => $adsetId ?? (string) ($this->graph->graph('POST', $act.'/adsets', $token, $adset)['id'] ?? '')]);
 
         $this->step = 'visuel de la pub';
         $shop = ['type' => 'SHOP_NOW'];
+        $button = fn (string $url) => $shop + ['value' => ['link' => $url]];
+        $home = $store->url('/').'?'.http_build_query($tags + ['utm_campaign' => 'boost-selection']);
+        if ($whatsapp) {
+            $link = fn (Product $p) => self::WHATSAPP_LINK;
+            $home = self::WHATSAPP_LINK;
+            $button = fn (string $url) => ['type' => 'WHATSAPP_MESSAGE', 'value' => ['app_destination' => 'WHATSAPP']];
+        }
         $creative = ['name' => 'Boost '.$boost->id];
         if ($boost->kind === 'catalog') {
             $creative['product_set_id'] = $boost->product_set_id;
@@ -431,28 +467,53 @@ class BoostAds
             $p = $products->first();
             $creative['object_story_spec'] = ['page_id' => $boost->page_id, 'link_data' => [
                 'link' => $link($p), 'message' => $boost->message, 'picture' => $p->images->first()->urls()['large'], 'name' => $p->title,
-                'description' => Money::format((int) $p->variants->min('price')), 'call_to_action' => $shop + ['value' => ['link' => $link($p)]],
+                'description' => Money::format((int) $p->variants->min('price')), 'call_to_action' => $button($link($p)),
             ]];
         } else {
             $creative['object_story_spec'] = ['page_id' => $boost->page_id, 'link_data' => [
-                'link' => $store->url('/').'?'.http_build_query($tags + ['utm_campaign' => 'boost-selection']), 'message' => $boost->message,
+                'link' => $home, 'message' => $boost->message,
                 'multi_share_optimized' => true, 'multi_share_end_card' => false,
                 'child_attachments' => $products->map(fn (Product $p) => [
                     'link' => $link($p), 'picture' => $p->images->first()->urls()['large'], 'name' => Str::limit($p->title, 40, ''),
-                    'description' => Money::format((int) $p->variants->min('price')), 'call_to_action' => $shop + ['value' => ['link' => $link($p)]],
+                    'description' => Money::format((int) $p->variants->min('price')), 'call_to_action' => $button($link($p)),
                 ])->all(),
-            ]];
+            ] + ($whatsapp ? ['call_to_action' => $button('')] : [])];
         }
         if ($instagram !== null) {
             $creative['instagram_user_id'] = $instagram;
         }
-        $creativeId = (string) ($this->graph->graph('POST', $act.'/adcreatives', $token, $creative)['id'] ?? '');
+        $creativeId = null;
+        if ($whatsapp) {
+            // Premier message déjà écrit pour le client : il nomme l'article ; s'il n'est pas accepté, celui de Meta
+            $hello = $boost->kind === 'product' ? 'Bonjour, je suis intéressé(e) par : '.$products->first()->title : 'Bonjour, je voudrais voir vos modèles';
+            $welcome = $creative;
+            $welcome['object_story_spec']['link_data']['page_welcome_message'] = json_encode(['type' => 'VISUAL_EDITOR', 'version' => 2, 'landing_screen_type' => 'welcome_message',
+                'media_type' => 'text', 'text_format' => ['customer_action_type' => 'autofill_message', 'message' => ['autofill_message' => ['content' => $hello], 'text' => 'Bienvenue chez '.$store->name.' !']]]);
+            $creativeId = $this->attempt($boost, $act.'/adcreatives', $token, $welcome);
+        }
+        $creativeId ??= (string) ($this->graph->graph('POST', $act.'/adcreatives', $token, $creative)['id'] ?? '');
         $this->step = 'pub';
         $boost->update(['ad_id' => (string) ($this->graph->graph('POST', $act.'/ads', $token, [
             'name' => 'Boost '.$boost->id, 'adset_id' => $boost->adset_id, 'creative' => ['creative_id' => $creativeId], 'status' => 'ACTIVE',
         ])['id'] ?? '')]);
         $this->step = 'activation';
         $this->graph->graph('POST', $boost->campaign_id, $token, ['status' => 'ACTIVE']);
+    }
+
+    /**
+     * Création avec un réglage facultatif : son identifiant, ou null si Meta refuse (l'appelant crée alors sans lui).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function attempt(Boost $boost, string $path, string $token, array $data): ?string
+    {
+        try {
+            return ((string) ($this->graph->graph('POST', $path, $token, $data)['id'] ?? '')) ?: null;
+        } catch (RuntimeException $e) {
+            Log::info('Boost WhatsApp : réglage facultatif refusé par Meta', ['boost' => $boost->id, 'path' => $path, 'error' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     /**
@@ -675,8 +736,11 @@ class BoostAds
             try {
                 $token = $this->token($store);
                 [$rate] = self::CURRENCIES[$boost->currency] ?? [1];
-                $stats = $this->graph->graph('GET', $boost->campaign_id.'/insights', $token, ['fields' => 'spend,clicks,impressions', 'date_preset' => 'maximum'])['data'][0] ?? [];
+                $stats = $this->graph->graph('GET', $boost->campaign_id.'/insights', $token, ['fields' => 'spend,clicks,impressions'.($boost->opensWhatsApp() ? ',actions' : ''), 'date_preset' => 'maximum'])['data'][0] ?? [];
                 $boost->fill(['spend' => (int) round((float) ($stats['spend'] ?? 0) * $rate), 'clicks' => (int) ($stats['clicks'] ?? 0), 'impressions' => (int) ($stats['impressions'] ?? 0)]);
+                if ($boost->opensWhatsApp()) {
+                    $boost->messages = (int) (collect($stats['actions'] ?? [])->firstWhere('action_type', 'onsite_conversion.messaging_conversation_started_7d')['value'] ?? 0);
+                }
                 if (in_array($boost->status, Boost::LIVE, true) && $boost->ad_id) {
                     $ad = $this->graph->graph('GET', $boost->ad_id, $token, ['fields' => 'effective_status,ad_review_feedback,campaign{effective_status}']);
                     // Supprimé ou archivé chez Meta (la pub ou sa campagne) : le boost est fini, ses chiffres restent
@@ -703,7 +767,8 @@ class BoostAds
             ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Returned->value]);
         $boost->orders = (clone $orders)->count();
         $boost->sales = (int) (clone $orders)->sum('total');
-        $new = max(0, $boost->orders - $boost->billed_orders);
+        // Déjà payantes par ailleurs (live, récap, panier ou modèles WhatsApp) : pas comptées une deuxième fois
+        $new = max(0, (clone $orders)->whereNull('credit_channel')->where('source', '<>', OrderSource::Live->value)->count() - $boost->billed_orders);
         DB::transaction(function () use ($boost, $store, $new) {
             if ($new > 0) {
                 $used = $this->credits->counting($store) ? $new * $this->credits->settings()['boost_weight'] : 0;
@@ -719,7 +784,7 @@ class BoostAds
             match ($boost->status) {
                 'active' => $this->notify($store, 'Ton boost a commencé', '« '.$boost->name.' » est en ligne sur Facebook et Instagram.'),
                 'refused' => $this->notify($store, 'Boost refusé par Meta', '« '.$boost->name.' » : '.$boost->error),
-                'ended' => $this->notify($store, 'Boost terminé', '« '.$boost->name.' » : '.$boost->orders.' commande'.($boost->orders > 1 ? 's' : '').' pour '.Money::format($boost->spend).' de pub.'),
+                'ended' => $this->notify($store, 'Boost terminé', '« '.$boost->name.' » : '.$boost->orders.' commande'.($boost->orders > 1 ? 's' : '').' pour '.Money::format($boost->spend).' de pub.'.($boost->messages > 0 ? ' Discussions WhatsApp ouvertes : '.$boost->messages.'.' : '')),
                 default => null,
             };
         }
@@ -762,6 +827,10 @@ class BoostAds
             return null;
         }
         $margin = $this->margin($boost);
+        // Pub WhatsApp : des clients ont écrit, la vente se fait peut-être sans être saisie ici
+        if ($boost->orders === 0 && $boost->messages > 0) {
+            return null;
+        }
         if ($boost->orders === 0) {
             return ['kind' => 'stop', 'margin' => $margin];
         }
@@ -811,7 +880,7 @@ class BoostAds
     public function present(Boost $boost): array
     {
         return [
-            'id' => $boost->id, 'kind' => $boost->kind, 'name' => $boost->name, 'status' => $boost->status, 'error' => $boost->error,
+            'id' => $boost->id, 'kind' => $boost->kind, 'destination' => $boost->destination, 'name' => $boost->name, 'status' => $boost->status, 'error' => $boost->error,
             'product_ids' => $boost->product_ids ?? [], 'collection_id' => $boost->collection_id,
             // Pour relancer le même boost : produits avec leur photo
             'products' => $boost->product_ids ? Product::with('images', 'variants')->whereIn('id', $boost->product_ids)->get()->map(fn (Product $p) => [
@@ -820,7 +889,8 @@ class BoostAds
             'daily_budget' => $boost->daily_budget, 'days' => $boost->days, 'days_left' => $this->daysLeft($boost), 'zones' => $boost->zones ?? [], 'age_min' => $boost->age_min,
             'age_max' => $boost->age_max, 'gender' => $boost->gender, 'message' => $boost->message,
             'ad_account_id' => $boost->ad_account_id, 'page_id' => $boost->page_id, 'goal' => $boost->goal ?? 'purchase',
-            'budget_total' => $boost->budgetTotal(), 'spend' => $boost->spend, 'clicks' => $boost->clicks,
+            'budget_total' => $boost->budgetTotal(), 'spend' => $boost->spend, 'clicks' => $boost->clicks, 'messages' => $boost->messages,
+            'cost_per_message' => $boost->messages > 0 ? (int) round($boost->spend / $boost->messages) : null,
             'impressions' => $boost->impressions, 'orders' => $boost->orders, 'sales' => $boost->sales, 'credits_used' => $boost->credits_used,
             'cost_per_order' => $boost->orders > 0 ? (int) round($boost->spend / $boost->orders) : null,
             'advice' => $this->advice($boost),

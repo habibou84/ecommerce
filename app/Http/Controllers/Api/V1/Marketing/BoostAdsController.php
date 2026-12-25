@@ -46,6 +46,7 @@ class BoostAdsController extends Controller
     {
         $data = $request->validate($this->targetingRules() + [
             'kind' => ['required', Rule::in(['product', 'products', 'catalog'])],
+            'destination' => ['nullable', Rule::in(['shop', 'whatsapp'])],
             'product_ids' => ['exclude_if:kind,catalog', 'required', 'array', 'min:1', 'max:10'],
             'product_ids.*' => ['integer', 'distinct'],
             'collection_id' => ['nullable', 'integer'],
@@ -56,6 +57,10 @@ class BoostAdsController extends Controller
             'ad_account_id' => ['required', 'string', 'max:40'],
             'page_id' => ['required', 'string', 'max:40'],
         ], [], ['product_ids' => 'produits', 'daily_budget' => 'budget par jour', 'days' => 'durée', 'starts_at' => 'départ', 'message' => 'texte de la pub', 'page_id' => 'page Facebook', 'ad_account_id' => 'compte publicitaire']);
+        $data['destination'] ??= 'shop';
+        if ($data['destination'] === 'whatsapp' && $data['kind'] === 'catalog') {
+            throw new BusinessRuleException('Une pub WhatsApp présente un ou plusieurs produits, pas le catalogue.', 'kind');
+        }
         if ($data['kind'] === 'product') {
             $data['product_ids'] = array_slice($data['product_ids'], 0, 1);
         }

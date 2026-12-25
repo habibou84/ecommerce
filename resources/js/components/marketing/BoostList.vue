@@ -8,7 +8,7 @@ import BoostResults from './BoostResults.vue'
 
 /**
  * Mes boosts : chaque pub créée par l'assistant avec son état (en vérification, programmée, en cours, en pause,
- * refusée, terminée), la dépense, les clics et les commandes venues de la pub ; qui réagit (BoostResults) ; budget par
+ * refusée, terminée), la dépense, les clics (ou les discussions WhatsApp ouvertes) et les commandes venues de la pub ; qui réagit (BoostResults) ; budget par
  * jour modifiable ; pause, reprise, prolongation, arrêt, relance,
  * suppression d'un boost « pas créé » ou terminé (sans dépense ni commande).
  */
@@ -108,7 +108,7 @@ const ICON = { product: '🎯', products: '🎠', catalog: '🗂️' }
         <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-extrabold" :class="STATUS[b.status][1]">{{ STATUS[b.status][0] }}{{ b.status === 'active' ? ` · jour ${b.day} sur ${b.days}` : '' }}</span>
       </div>
       <div class="flex items-center gap-2">
-        <p class="min-w-0 flex-1 text-xs text-slate-500">{{ money(b.daily_budget) }} / jour · {{ b.days }} jours{{ b.goal === 'delivered' ? ' · vise les ventes encaissées' : '' }}</p>
+        <p class="min-w-0 flex-1 text-xs text-slate-500">{{ money(b.daily_budget) }} / jour · {{ b.days }} jours{{ b.destination === 'whatsapp' ? ' · messages WhatsApp' : '' }}{{ b.goal === 'delivered' ? ' · vise les ventes encaissées' : '' }}</p>
         <button v-if="LIVE.includes(b.status) && editing !== b.id" type="button" class="min-h-11 shrink-0 rounded-lg border border-field px-3 text-sm font-bold" @click="edit(b)">Modifier</button>
       </div>
       <p v-if="b.starts_at && new Date(b.starts_at) > new Date()" class="text-sm font-bold">Départ : {{ formatDateTime(b.starts_at) }}</p>
@@ -127,9 +127,11 @@ const ICON = { product: '🎯', products: '🎠', catalog: '🗂️' }
         <div class="h-2 overflow-hidden rounded-full bg-slate-100" :aria-label="`Dépensé : ${money(b.spend)} sur ${money(b.budget_total)}`"><i class="block h-full rounded-full bg-emerald-700" :style="{ width: `${Math.min(100, (b.spend / Math.max(1, b.budget_total)) * 100)}%` }" /></div>
         <div class="grid grid-cols-3 gap-1 text-center">
           <div><b class="block font-display text-base tabular-nums">{{ money(b.spend) }}</b><span class="text-xs text-slate-500">dépensé</span></div>
-          <div><b class="block font-display text-base tabular-nums">{{ b.clicks }}</b><span class="text-xs text-slate-500">clics</span></div>
+          <div v-if="b.destination === 'whatsapp'"><b class="block font-display text-base tabular-nums">{{ b.messages }}</b><span class="text-xs text-slate-500">discussion{{ b.messages > 1 ? 's' : '' }}</span></div>
+          <div v-else><b class="block font-display text-base tabular-nums">{{ b.clicks }}</b><span class="text-xs text-slate-500">clics</span></div>
           <div><b class="block font-display text-base tabular-nums">{{ b.orders }}</b><span class="text-xs text-slate-500">commande{{ b.orders > 1 ? 's' : '' }}</span></div>
         </div>
+        <p v-if="b.cost_per_message" class="text-sm">{{ money(b.cost_per_message) }} de pub par discussion ouverte</p>
         <p v-if="b.cost_per_order" class="text-xs text-slate-500">{{ money(b.cost_per_order) }} de pub par commande · {{ money(b.sales) }} de ventes</p>
         <!-- Résultat réel : ce qui a été livré et payé, pas seulement commandé -->
         <div v-if="b.outcome && (b.outcome.paid || b.outcome.lost)" class="space-y-0.5 rounded-lg bg-slate-50 p-2 text-xs text-slate-700">
