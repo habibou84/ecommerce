@@ -488,7 +488,15 @@ class Credits
             ->latest('billed_at')->get(['id', 'title', 'started_at', 'billed_amount'])
             ->map(fn (LiveSession $l) => ['kind' => 'live', 'label' => $l->title ?: 'Live', 'at' => $l->started_at?->toIso8601String(), 'orders' => -(int) $l->billed_amount]);
         $whatsapp = (int) LiveSessionBill::forStore($store->id)->where('day', '>=', $since->toDateString())->sum('amount');
-        $whatsappOrders = (int) OrderCreditBill::forStore($store->id)->where('day', '>=', $since->toDateString())->sum('amount');
+        $orderBills = OrderCreditBill::forStore($store->id)->where('day', '>=', $since->toDateString())->get(['amount', 'detail']);
+        $whatsappOrders = (int) $orderBills->sum('amount');
+        // Détail par façon de vendre : recap, catalog, models (la vente automatique)
+        $whatsappDetail = [];
+        foreach ($orderBills as $bill) {
+            foreach ($bill->detail ?? [] as $channel => $count) {
+                $whatsappDetail[$channel] = ($whatsappDetail[$channel] ?? 0) + (int) $count;
+            }
+        }
         $boosts = Boost::forStore($store->id)->where('credits_used', '>', 0)->where('updated_at', '>=', $since)->get(['id', 'name', 'credits_used'])
             ->map(fn (Boost $b) => ['kind' => 'boost', 'label' => $b->name, 'at' => null, 'orders' => -(int) $b->credits_used]);
         $ai = AiUsage::where('store_id', $store->id)->where('succeeded', true)->whereNotIn('feature', Assistant::INCLUDED)->where('created_at', '>=', $since)->count();
@@ -512,6 +520,7 @@ class Credits
                 'lives' => $lives->values()->all(),
                 'whatsapp' => $whatsapp,
                 'whatsapp_orders' => $whatsappOrders,
+                'whatsapp_detail' => (object) $whatsappDetail,
                 'boosts' => $boosts->values()->all(),
                 'ai' => $ai,
             ],

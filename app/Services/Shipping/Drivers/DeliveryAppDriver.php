@@ -105,13 +105,60 @@ class DeliveryAppDriver implements CarrierDriver
     }
 
     /**
+     * Arrivages annoncés à l'entreprise (contrat 1.27). Entreprise plus ancienne (404) : null.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function arrivals(CarrierConnection $connection): ?array
+    {
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->get('stock/arrivals', ['per_page' => 30]), allowMissing: true);
+
+        return $response->status() === 404 ? null : array_values((array) $response->json('data', []));
+    }
+
+    /**
+     * Annonce un dépôt (contrat 1.27) : jour, produits déclarés chez l'entreprise et quantités.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function announceArrival(CarrierConnection $connection, array $data): array
+    {
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->post('stock/arrivals', array_filter($data, fn ($v) => $v !== null)), allowMissing: true);
+        if ($response->status() === 404) {
+            throw new CarrierException($connection->name.' ne reçoit pas encore les annonces de dépôt : prévenez-la directement.');
+        }
+
+        return (array) $response->json('data');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    /**
+     * Dépôt encore attendu modifié (contrat 1.27, stock-arrival-update) : jour, note, articles.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function updateArrival(CarrierConnection $connection, string $remoteId, array $data): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $http->patch('stock/arrivals/'.rawurlencode($remoteId), $data))->json('data');
+    }
+
+    public function cancelArrival(CarrierConnection $connection, string $remoteId): array
+    {
+        return (array) $this->send($connection, fn (PendingRequest $http) => $http->post('stock/arrivals/'.rawurlencode($remoteId).'/cancel'))->json('data');
+    }
+
+    /**
      * Derniers mouvements du stock chez l'entreprise (contrat 1.20). Entreprise plus ancienne (404) : null.
      *
      * @return list<array<string, mixed>>|null
      */
-    public function stockMovements(CarrierConnection $connection, int $limit = 50): ?array
+    public function stockMovements(CarrierConnection $connection, int $limit = 50, array $filters = []): ?array
     {
-        $response = $this->send($connection, fn (PendingRequest $http) => $http->get('stock/movements', ['per_page' => $limit]), allowMissing: true);
+        $response = $this->send($connection, fn (PendingRequest $http) => $http->get('stock/movements', ['per_page' => $limit] + $filters), allowMissing: true);
 
         return $response->status() === 404 ? null : array_values((array) $response->json('data', []));
     }

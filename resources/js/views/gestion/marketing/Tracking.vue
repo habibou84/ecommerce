@@ -161,6 +161,13 @@ async function save(extra = {}) {
           <span>{{ data.conversions_sent }} achat(s) envoyé(s) par le serveur ces 30 derniers jours.</span>
           <button type="button" class="text-red-600 underline" @click="save({ remove_capi_token: true })">Retirer le jeton</button>
         </p>
+        <div v-if="data.conversions_ready">
+          <p class="explain-detail">{{ data.delivered_sent }} commande(s) livrée(s) et payée(s) envoyée(s) à Meta ces 30 derniers jours.</p>
+          <ExplainMore>
+            <p>Dans le Gestionnaire d'événements de Meta, créez une conversion personnalisée sur l'événement
+              <span class="font-mono">{{ data.delivered_event }}</span> : vos publicités viseront les ventes réellement payées.</p>
+          </ExplainMore>
+        </div>
       </section>
       <section class="card space-y-4 p-4">
         <h3 class="font-semibold">TikTok</h3>

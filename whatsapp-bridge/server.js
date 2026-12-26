@@ -203,6 +203,7 @@ class Session {
       text: kind === 'location' ? (place.name || place.address || null) : kind === 'document' ? (m.documentMessage?.fileName || m.documentWithCaptionMessage?.message?.documentMessage?.fileName || null) : textOf(m),
       lat: place?.degreesLatitude ?? null,
       lng: place?.degreesLongitude ?? null,
+      ad: adOf(m),
       at: Number(msg.messageTimestamp) || null,
     })
   }
@@ -507,6 +508,12 @@ function phoneOf (msg) {
   // Les comptes récents peuvent arriver sous un identifiant masqué « @lid » : le numéro est alors à côté
   const pn = jid.endsWith('@s.whatsapp.net') ? jid : (msg.key.remoteJidAlt || msg.key.senderPn || msg.key.participantAlt || msg.key.participantPn || '')
   return pn.endsWith('@s.whatsapp.net') ? '+' + pn.split('@')[0].split(':')[0] : null
+}
+
+/** Pub Facebook ou Instagram par laquelle le client arrive (son identifiant chez Meta), ou null */
+function adOf (m) {
+  const ad = Object.values(m).map((part) => part?.contextInfo?.externalAdReply).find((a) => a?.sourceId && a.sourceType === 'ad')
+  return ad ? String(ad.sourceId) : null
 }
 
 function textOf (m) {

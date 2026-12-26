@@ -28,8 +28,8 @@ const todo = computed(() => {
 })
 const tiles = computed(() => [
   props.canMessages && { to: '/gestion/messages', icon: 'telephone', label: 'Conversations', hint: unreadCount.value ? pl(unreadCount.value, 'non lu', 'non lus') : 'Vos clients sur WhatsApp' },
-  props.canManage && { to: '/gestion/whatsapp/ventes', icon: 'panier', label: 'Assistant des ventes', hint: 'Récap, catalogue, modèles', main: true },
-  props.canManage && { to: '/gestion/whatsapp/reponses', icon: 'aide', label: 'Assistant des réponses', hint: 'Réponses, prix, messages' },
+  props.canManage && { to: '/gestion/whatsapp/ventes', icon: 'panier', label: 'Assistant des ventes', hint: 'Vente auto, récap, catalogue', main: true },
+  props.canManage && { to: '/gestion/whatsapp/reponses', icon: 'aide', label: 'Assistant des réponses', hint: 'IA, messages de suivi' },
   props.canManage && { to: '/gestion/marketing/relances', icon: 'partage', label: 'Relances', hint: 'Nouveautés, offres' },
 ].filter(Boolean))
 </script>
@@ -42,6 +42,20 @@ const tiles = computed(() => [
         <Icon :name="t.icon" :size="16" class="shrink-0 text-ocre-700" /><span class="min-w-0 flex-1">{{ t.text }}</span><span class="shrink-0 text-xs font-black text-ocre-700">{{ t.action }} ▸</span>
       </RouterLink>
     </div>
+
+    <!-- Vente automatique (le bot) : en marche, et ce qu'il a fait aujourd'hui -->
+    <RouterLink v-if="canManage && data?.bot" to="/gestion/whatsapp/ventes?onglet=vente-auto" class="card flex items-center gap-3 px-3.5 py-3">
+      <ColorIcon name="whatsapp" :size="36" />
+      <span class="min-w-0 flex-1">
+        <b class="flex items-center gap-2 text-base">Vente automatique
+          <span class="rounded-full px-2 py-0.5 text-xs font-bold" :class="data.bot.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'">{{ data.bot.enabled ? 'en marche' : 'éteint' }}</span>
+        </b>
+        <span class="text-sm text-slate-500">{{ data.bot.enabled
+          ? `Aujourd'hui : ${pl(data.bot.today.served, 'client servi', 'clients servis')} · ${pl(data.bot.today.orders, 'commande', 'commandes')} · ${data.bot.today.handoffs} pour vous`
+          : 'Le bot répond, montre vos articles et prend la commande' }}</span>
+      </span>
+      <Icon name="chevron" :size="16" class="text-slate-400" />
+    </RouterLink>
 
     <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
       <RouterLink v-for="t in tiles" :key="t.to" :to="t.to" class="flex min-h-[112px] flex-col gap-1.5 rounded-[20px] p-3.5 transition active:scale-[.98]"

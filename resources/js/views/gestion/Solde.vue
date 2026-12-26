@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import http, { errorMessage } from '../../lib/http'
 import { money } from '../../lib/format'
@@ -33,6 +33,10 @@ onMounted(async () => {
 
 const date = (iso) => (iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '')
 const STATUS = { paid: 'payé', offered: 'offert', pending: 'en attente' }
+// Commandes WhatsApp hors live, par façon de vendre (« models » : la vente automatique, dont « Nos modèles »)
+const CHANNELS = { recap: 'récap', catalog: 'catalogue', models: 'vente automatique' }
+const whatsappDetail = computed(() => Object.entries(credits.data?.usage?.whatsapp_detail ?? {})
+  .filter(([, n]) => n > 0).map(([k, n]) => `${n} ${CHANNELS[k] ?? k}`).join(' · '))
 // Paiement Wave en attente : rouvrir le panneau Wave dans « Recharger »
 const picker = ref(null)
 function resume(p) {
@@ -75,7 +79,11 @@ function resume(p) {
         <ul class="mt-1 divide-y divide-slate-100 text-sm">
           <li v-for="l in credits.data.usage.lives" :key="`l${l.label}${l.at}`" class="flex items-center gap-2 py-2">🔴 <span class="min-w-0 flex-1 truncate">{{ l.label }} <span class="text-xs text-slate-500">{{ date(l.at) }}</span></span><b class="tabular-nums">−{{ Math.abs(l.orders) }}</b></li>
           <li v-if="credits.data.usage.whatsapp" class="flex items-center gap-2 py-2">💬 <span class="flex-1">Commandes WhatsApp</span><b class="tabular-nums">−{{ credits.data.usage.whatsapp }}</b></li>
-          <li v-if="credits.data.usage.whatsapp_orders" class="flex items-center gap-2 py-2">🧾 <span class="flex-1">Commandes WhatsApp hors live (récap, catalogue, modèles)</span><b class="tabular-nums">−{{ credits.data.usage.whatsapp_orders }}</b></li>
+          <li v-if="credits.data.usage.whatsapp_orders" class="py-2">
+            <span class="flex items-center gap-2">🧾 <span class="flex-1">Commandes WhatsApp hors live</span><b class="tabular-nums">−{{ credits.data.usage.whatsapp_orders }}</b></span>
+            <!-- Détail : récap, catalogue, vente automatique (le bot) -->
+            <span v-if="whatsappDetail" class="block pl-7 text-sm text-slate-500">{{ whatsappDetail }}</span>
+          </li>
           <li v-for="b in credits.data.usage.boosts" :key="`b${b.label}`" class="flex items-center gap-2 py-2">🚀 <span class="min-w-0 flex-1 truncate">Boost {{ b.label }}</span><b class="tabular-nums">−{{ Math.abs(b.orders) }}</b></li>
           <li v-if="credits.data.usage.ai" class="flex items-center gap-2 py-2">✨ <span class="flex-1">Actions IA utilisées</span><b class="tabular-nums">{{ credits.data.usage.ai }}</b></li>
           <li v-if="!credits.data.usage.lives.length && !credits.data.usage.whatsapp && !credits.data.usage.whatsapp_orders && !credits.data.usage.boosts.length && !credits.data.usage.ai" class="py-2 text-slate-500">Rien d'utilisé ce mois-ci.</li>

@@ -13,6 +13,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\Permission;
 use App\Exceptions\BusinessRuleException;
 use App\Jobs\AutoAssignOrder;
+use App\Models\Boost;
 use App\Models\CarrierConnection;
 use App\Models\CarrierRequest;
 use App\Models\Courier;
@@ -35,6 +36,7 @@ use App\Services\Billing\PlanLimits;
 use App\Services\Couriers\CourierDays;
 use App\Services\Customers\CustomerBook;
 use App\Services\Customers\Loyalty;
+use App\Services\Marketing\Conversions;
 use App\Services\Places\DeliveryRates;
 use App\Services\Places\Places;
 use App\Services\Promotions\Pricing;
@@ -85,11 +87,17 @@ class OrderDesk
             $this->limits->ensureOrderQuota($store);
         }
 
-        $order = DB::transaction(function () use ($store, $data, $actor, $actorType) {
+        $order = DB::transaction(function () use ($store, $data, $actor, $actorType, $adopted) {
             // Vente au comptoir : le client peut rester anonyme (pas de numéro)
             $customer = filled($data['customer_phone'] ?? null)
                 ? $this->customers->findOrCreate($store, $data['customer_phone'], $data['customer_name'] ?? null, ['source' => $data['source']])
                 : null;
+
+            // Client arrivé dans WhatsApp par une pub du boost : sa commande est comptée pour cette pub
+            $utm = $data['utm'] ?? null;
+            if ($customer !== null && ! $adopted && $data['source'] !== OrderSource::Import->value && blank($utm['utm_content'] ?? null)) {
+                $utm = ($origin = Boost::originOf($store->id, $customer->phone)) === null ? $utm : $origin + ($utm ?? []);
+            }
 
             $order = new Order(['store_id' => $store->id]);
             $order->fill(Arr::only($data, self::CONTACT_FIELDS));
@@ -100,7 +108,7 @@ class OrderDesk
                 'customer_name' => $data['customer_name'] ?? $customer?->name,
                 'customer_phone' => $customer ? $data['customer_phone'] : null,
                 'source' => OrderSource::from($data['source']),
-                'utm' => $data['utm'] ?? null,
+                'utm' => $utm,
                 'shipping_name' => $data['shipping_name'] ?? $data['customer_name'] ?? $customer?->name,
                 'shipping_phone' => $data['shipping_phone'] ?? ($customer ? $data['customer_phone'] : null),
                 'location_id' => $this->location($store, $data['location_id'] ?? null)->id,
@@ -344,6 +352,10 @@ class OrderDesk
                     'method' => $method,
                     'kind' => $method === PaymentMethod::Cash ? PaymentKind::CodCash : PaymentKind::CodMobile,
                 ], $actor);
+            }
+
+            if ($to === OrderStatus::Completed) {
+                app(Conversions::class)->queueDelivered($order);
             }
 
             if ($order->customer) {
@@ -728,6 +740,9 @@ class OrderDesk
                 default => PaymentStatus::PartiallyPaid,
             },
         ])->save();
+
+        // Livrée et payée : la vente réelle est envoyée à Meta (boutique reliée seulement)
+        app(Conversions::class)->queueDelivered($order);
     }
 
     private function refreshRisk(Order $order): void

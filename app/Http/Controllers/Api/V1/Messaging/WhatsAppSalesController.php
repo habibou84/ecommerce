@@ -10,12 +10,14 @@ use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\LiveSession;
 use App\Models\Order;
+use App\Models\ReplyScenario;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappLink;
 use App\Services\Ai\Assistant;
 use App\Services\Marketing\CatalogFeed;
 use App\Services\Marketing\MetaAds;
 use App\Services\Messaging\AutoReplier;
+use App\Services\Messaging\ReplyBot;
 use App\Services\Places\DeliveryRates;
 use App\Services\Platform\Features;
 use App\Services\WhatsApp\CatalogOrders;
@@ -51,6 +53,9 @@ class WhatsAppSalesController extends Controller
                 'orders_last_30_days' => Order::query()->where('source', OrderSource::Whatsapp->value)
                     ->where('internal_note', 'WhatsApp : commandé depuis les modèles')->where('created_at', '>=', now()->subDays(30))->count(),
             ],
+            // Bot de réponses (fonction de la console) : en marche ou non, et les chiffres du jour ; null si fermé
+            'bot' => ! app(Features::class)->enabled(ReplyBot::FEATURE, $store) ? null
+                : ['enabled' => (bool) ($store->auto_replies['bot'] ?? false), 'today' => app(ReplyBot::class)->today($store)],
             'sent_last_7_days' => ConversationMessage::query()->where('type', 'auto')->where('sent_at', '>=', now()->subDays(7))->count(),
             // « récap » écrit par le marchand depuis son téléphone
             'recap' => [
@@ -102,6 +107,8 @@ class WhatsAppSalesController extends Controller
     {
         $data = $request->validate(['enabled' => ['required', 'boolean']]);
         $this->currentStore()->forceFill(['whatsapp_models' => $data['enabled']])->save();
+        // Le scénario « Nos modèles » du bot suit
+        ReplyScenario::query()->where('kind', 'models')->update(['enabled' => $data['enabled']]);
 
         return $this->show($assistant, $feed);
     }
@@ -148,7 +155,9 @@ class WhatsAppSalesController extends Controller
             'per_hour' => ['required', 'integer', 'min:1', 'max:60'],
         ], ['to.different' => 'Choisissez deux heures différentes.'], ['from' => 'heure de début', 'to' => 'heure de fin', 'per_hour' => 'nombre de réponses par heure']);
 
-        $this->currentStore()->forceFill(['auto_replies' => $data])->save();
+        // Les autres réglages rangés là (le bot de réponses : « bot ») sont gardés
+        $store = $this->currentStore();
+        $store->forceFill(['auto_replies' => array_merge($store->auto_replies ?? [], $data)])->save();
 
         return $this->show($assistant, $feed);
     }

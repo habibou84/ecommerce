@@ -1,8 +1,10 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Alert from '../../../components/Alert.vue'
 import ColorIcon from '../../../components/ColorIcon.vue'
 import Icon from '../../../components/Icon.vue'
+import ReplyBotPanel from '../../../components/ReplyBotPanel.vue'
 import StateBadge from '../../../components/StateBadge.vue'
 import ToggleSwitch from '../../../components/ToggleSwitch.vue'
 import WhatsAppCatalog from '../../../components/WhatsAppCatalog.vue'
@@ -10,9 +12,9 @@ import http, { errorMessage } from '../../../lib/http'
 import { formatDateTime, money } from '../../../lib/format'
 
 /**
- * WhatsApp › Assistant des ventes : les commandes prises dans WhatsApp s'enregistrent toutes seules. Récap écrit par
- * le marchand depuis son téléphone, catalogue WhatsApp (trois étapes, puis commune et récap après un panier), modèles
- * (« modèles » écrit par le client), commandes avec codes sans live, et les dernières commandes WhatsApp.
+ * WhatsApp › Assistant des ventes : les commandes prises dans WhatsApp s'enregistrent toutes seules. Un onglet par
+ * façon de vendre (?onglet=…) : Vente automatique (le bot, dont « Nos modèles »), Récap écrit par le marchand depuis
+ * son téléphone, Catalogue WhatsApp (si la console l'ouvre), Commandes (récentes et commandes avec codes).
  */
 const data = ref(null) // GET /whatsapp/sales
 const error = ref('')
@@ -36,7 +38,7 @@ async function save(key, url, body) {
     busy.value = ''
   }
 }
-const ORIGINS = { recap: 'Récap', catalog: 'Catalogue', models: 'Modèles' }
+const ORIGINS = { recap: 'Récap', catalog: 'Catalogue', models: 'Vente automatique' }
 // Frais de livraison envoyés par le récap et les assistants : « Ils sont justes » quand la boutique les a relus
 async function ratesChecked() {
   busy.value = 'rates'
@@ -57,6 +59,24 @@ const ratesLine = computed(() => {
   return `${d.city ?? 'Votre ville'} : ${money(d.base_fee)}${d.specific ? `, et ${d.specific} prix à part` : ' partout'}`
 })
 const codes = computed(() => data.value?.codes)
+
+// Onglets ; sans le bot (fonction fermée par la console), « Vente automatique » garde l'ancienne carte Modèles
+const route = useRoute()
+const router = useRouter()
+const TABS = computed(() => [
+  { key: 'vente-auto', label: 'Vente automatique', short: 'Vente auto' },
+  { key: 'recap', label: 'Récap', short: 'Récap' },
+  ...(data.value?.catalog ? [{ key: 'catalogue', label: 'Catalogue', short: 'Catalogue' }] : []),
+  { key: 'commandes', label: 'Commandes', short: 'Commandes' },
+])
+const tab = ref(String(route.query.onglet ?? 'vente-auto'))
+watch(() => route.query.onglet, (key) => { if (key) tab.value = String(key) })
+// Onglet inconnu ou fermé (catalogue) : le premier
+watch(TABS, (tabs) => { if (data.value && !tabs.some((t) => t.key === tab.value)) tab.value = tabs[0].key }, { immediate: true })
+function pick(key) {
+  tab.value = key
+  router.replace({ query: { ...route.query, onglet: key } })
+}
 </script>
 
 <template>
@@ -84,9 +104,34 @@ const codes = computed(() => data.value?.codes)
       <RouterLink to="/gestion/livraisons/tarifs" class="link-ink">Modifier</RouterLink>
     </p>
 
-    <div class="grid gap-4 lg:grid-cols-2">
-      <!-- Récap : le marchand écrit « récap » depuis son téléphone quand le client a donné sa commande -->
-      <section class="card space-y-4 p-4 sm:p-5 lg:col-span-2">
+    <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Assistant des ventes">
+      <button v-for="t in TABS" :key="t.key" type="button" role="tab" :aria-selected="tab === t.key"
+              class="shrink-0 rounded-full px-4 py-2 text-sm font-extrabold transition"
+              :class="tab === t.key ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 shadow-soft'" @click="pick(t.key)">
+        <span class="sm:hidden">{{ t.short }}</span><span class="hidden sm:inline">{{ t.label }}</span>
+      </button>
+    </div>
+
+    <!-- Vente automatique : le bot et ses scénarios (dont « Nos modèles ») -->
+    <template v-if="tab === 'vente-auto'">
+      <ReplyBotPanel v-if="data.bot" />
+      <!-- Sans le bot : les modèles seuls, le client écrit « modèles » -->
+      <section v-else-if="data.models" class="card space-y-3 p-4 sm:p-5">
+        <div class="flex items-start gap-3">
+          <ColorIcon name="produit" :size="44" />
+          <div class="min-w-0 flex-1">
+            <h2 class="text-lg font-extrabold">Modèles</h2>
+            <p class="explain-detail">Le client écrit « modèles » : il voit vos catégories et les photos, et ajoute ses articles d'une touche.</p>
+          </div>
+          <ToggleSwitch :model-value="data.models.enabled" :disabled="busy === 'models'" label="Modèles allumés" @update:model-value="save('models', '/whatsapp/models', { enabled: $event })" />
+        </div>
+        <p class="rounded-xl bg-slate-50 p-2.5 text-sm text-slate-600"><b class="text-slate-900">{{ data.models.orders_last_30_days }}</b> commande(s) en 30 jours · les catégories viennent de vos collections.</p>
+      </section>
+    </template>
+
+    <!-- Récap : le marchand écrit « récap » depuis son téléphone quand le client a donné sa commande -->
+    <template v-if="tab === 'recap'">
+      <section class="card space-y-4 p-4 sm:p-5">
         <div class="flex items-start gap-3">
           <ColorIcon name="livre" :size="44" />
           <div class="min-w-0 flex-1">
@@ -163,20 +208,11 @@ const codes = computed(() => data.value?.codes)
           </ul>
         </details>
       </section>
+    </template>
 
-      <!-- Modèles : le client écrit « modèles » -->
-      <section v-if="data.models" class="card space-y-3 p-4 sm:p-5">
-        <div class="flex items-start gap-3">
-          <ColorIcon name="produit" :size="44" />
-          <div class="min-w-0 flex-1">
-            <h2 class="text-lg font-extrabold">Modèles</h2>
-            <p class="explain-detail">Le client écrit « modèles » : il voit vos catégories et les photos, et ajoute ses articles d'une touche.</p>
-          </div>
-          <ToggleSwitch :model-value="data.models.enabled" :disabled="busy === 'models'" label="Modèles allumés" @update:model-value="save('models', '/whatsapp/models', { enabled: $event })" />
-        </div>
-        <p class="rounded-xl bg-slate-50 p-2.5 text-sm text-slate-600"><b class="text-slate-900">{{ data.models.orders_last_30_days }}</b> commande(s) en 30 jours · les catégories viennent de vos collections.</p>
-      </section>
+    <WhatsAppCatalog v-if="tab === 'catalogue' && data.catalog" :data="data" @update="data = $event" />
 
+    <template v-if="tab === 'commandes'">
       <!-- Commandes avec codes sans live (avant dans le menu Live) : seulement si la console les allume -->
       <section v-if="codes" class="card flex flex-wrap items-center gap-3 p-4 sm:p-5">
         <span class="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-slate-100 font-display text-sm font-extrabold text-slate-700" aria-hidden="true">A1</span>
@@ -186,27 +222,25 @@ const codes = computed(() => data.value?.codes)
         </span>
         <RouterLink :to="codes.id ? `/gestion/whatsapp/commandes-codes/${codes.id}` : '/gestion/whatsapp/commandes-codes'" class="btn-brand">{{ codes?.status === 'live' ? 'Voir les commandes' : 'Ouvrir les commandes' }}</RouterLink>
       </section>
-    </div>
 
-    <WhatsAppCatalog v-if="data.catalog" :data="data" @update="data = $event" />
-
-    <!-- Dernières commandes WhatsApp (récap, catalogue, modèles) -->
-    <section id="commandes" class="card p-4 sm:p-5">
-      <h2 class="text-lg font-extrabold">Commandes WhatsApp récentes</h2>
-      <ul class="mt-2 divide-y divide-slate-100">
-        <li v-for="o in data.orders" :key="o.id">
-          <RouterLink :to="`/gestion/commandes/${o.id}`" class="flex items-center gap-3 py-2.5">
-            <span class="min-w-0 flex-1">
-              <b class="block truncate text-base">{{ o.customer ?? o.reference }}</b>
-              <span class="text-xs text-slate-500">{{ o.reference }} · {{ ORIGINS[o.channel] ?? o.channel }} · {{ money(o.total) }}</span>
-            </span>
-            <StateBadge :status="o.status" :label="o.status_label" class="shrink-0" />
-            <Icon name="chevron" :size="16" class="shrink-0 text-slate-400" />
-          </RouterLink>
-        </li>
-        <li v-if="!data.orders.length" class="py-6 text-center text-sm text-slate-500">Pas encore de commande prise dans WhatsApp.</li>
-      </ul>
-    </section>
+      <!-- Dernières commandes WhatsApp (récap, catalogue, modèles) -->
+      <section id="commandes" class="card p-4 sm:p-5">
+        <h2 class="text-lg font-extrabold">Commandes WhatsApp récentes</h2>
+        <ul class="mt-2 divide-y divide-slate-100">
+          <li v-for="o in data.orders" :key="o.id">
+            <RouterLink :to="`/gestion/commandes/${o.id}`" class="flex items-center gap-3 py-2.5">
+              <span class="min-w-0 flex-1">
+                <b class="block truncate text-base">{{ o.customer ?? o.reference }}</b>
+                <span class="text-xs text-slate-500">{{ o.reference }} · {{ ORIGINS[o.channel] ?? o.channel }} · {{ money(o.total) }}</span>
+              </span>
+              <StateBadge :status="o.status" :label="o.status_label" class="shrink-0" />
+              <Icon name="chevron" :size="16" class="shrink-0 text-slate-400" />
+            </RouterLink>
+          </li>
+          <li v-if="!data.orders.length" class="py-6 text-center text-sm text-slate-500">Pas encore de commande prise dans WhatsApp.</li>
+        </ul>
+      </section>
+    </template>
   </div>
   <p v-else-if="!error" class="text-sm text-slate-500">Chargement…</p>
   <Alert v-else>{{ error }}</Alert>

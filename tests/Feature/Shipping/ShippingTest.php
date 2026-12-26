@@ -5,6 +5,9 @@ namespace Tests\Feature\Shipping;
 use App\Enums\OrderStatus;
 use App\Enums\Role;
 use App\Enums\ShipmentStatus;
+use App\Enums\StockLocationType;
+use App\Jobs\AutoAssignOrder;
+use App\Models\CarrierArrival;
 use App\Models\CarrierConnection;
 use App\Models\CarrierPayout;
 use App\Models\CarrierProductMapping;
@@ -16,19 +19,23 @@ use App\Models\Place;
 use App\Models\Product;
 use App\Models\Shipment;
 use App\Models\StockLevel;
+use App\Models\StockLocation;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\Catalog\CatalogWriter;
 use App\Services\Orders\OrderDesk;
 use App\Services\Places\Places;
 use App\Services\Reports\DailyReport;
+use App\Services\Shipping\CarrierArrivals;
 use App\Services\Shipping\CarrierConnections;
 use App\Services\Shipping\CarrierEvents;
+use App\Services\Shipping\DeliveryAdvisor;
 use App\Services\Shipping\Drivers\RemoteShipment;
 use App\Services\Shipping\ShipmentDesk;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
@@ -345,6 +352,31 @@ class ShippingTest extends TestCase
 
         // Page de suivi du client : lien du transporteur
         $this->get($this->storeUrl($this->store, '/suivi/'.$order->tracking_token))->assertOk()->assertSee('Rapide Express')->assertSee('LV-7K2M-QX9P');
+    }
+
+    public function test_an_online_order_delivered_by_the_carrier_is_sent_to_meta_as_a_paid_sale(): void
+    {
+        $this->store->forceFill(['marketing' => ['meta_pixel_id' => '123456789012345'], 'meta_capi_token' => 'EAAB-secret-0123456789abcdefghijklmnopqrstuvwxyz'])->save();
+        $this->stub(['https://graph.facebook.com/*' => Http::response(['events_received' => 1])]);
+        $connection = $this->connect();
+        $order = $this->confirmedOrder();
+        $order->forceFill(['source' => 'online_store', 'conversion_context' => ['fbp' => 'fb.1.1700000000000.42', 'user_agent' => 'Mozilla/5.0 Test']])->save();
+        $this->ship($order, $connection);
+        $delivered = fn (HttpRequest $r) => str_contains($r->url(), 'graph.facebook.com') && $r['data'][0]['event_name'] === 'PurchaseDelivered';
+
+        // En route, puis échec : rien n'est envoyé
+        $this->webhook($connection, 'order.status_changed', ['order' => $this->remoteOrder('picked_up')], 'evt-1')->assertOk();
+        $this->webhook($connection, 'order.status_changed', ['order' => $this->remoteOrder('failed')], 'evt-2')->assertOk();
+        Http::assertNotSent($delivered);
+
+        // Livrée et encaissée par l'entreprise de livraison : la vente part, une seule fois
+        $payload = ['order' => $this->remoteOrder('delivered', ['amounts' => ['collected_amount' => 31500]])];
+        $this->webhook($connection, 'order.status_changed', $payload, 'evt-3')->assertOk();
+        $this->webhook($connection, 'order.status_changed', $payload, 'evt-4')->assertOk();
+        $this->assertCount(1, Http::recorded(fn (HttpRequest $r) => $delivered($r)));
+        Http::assertSent(fn (HttpRequest $r) => $delivered($r) && $r['data'][0]['event_id'] === 'delivered-'.$order->id
+            && $r['data'][0]['custom_data']['value'] === $order->total && $r['data'][0]['user_data']['fbp'] === 'fb.1.1700000000000.42');
+        $this->assertNotNull($order->fresh()->delivered_conversion_sent_at);
     }
 
     public function test_cancel_reject_failure_and_return(): void
@@ -1146,6 +1178,9 @@ class ShippingTest extends TestCase
             ], 'meta' => ['last_page' => 1]]),
         ]);
 
+        // Première visite : aucun entrepôt choisi, la page demande où la boutique dépose
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock")->assertOk()
+            ->assertJsonPath('data.hub', null)->assertJsonPath('data.products', [])->assertJsonPath('data.hubs.0.current', false);
         $locationId = $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/hubs", ['remote_hub_id' => '4'])->assertCreated()->json('data.id');
         $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/hubs", ['remote_hub_id' => '99'])->assertStatus(422);
 
@@ -1155,7 +1190,20 @@ class ShippingTest extends TestCase
             ->assertJsonPath('data.products.0.remote_on_hand', 8)
             ->assertJsonPath('data.products.0.local_on_hand', 0)
             ->assertJsonPath('data.products.0.difference', 8)
-            ->assertJsonPath('data.products.1.variant_id', null);
+            ->assertJsonPath('data.products.1.variant_id', null)
+            ->assertJsonPath('data.hub.name', 'Entrepôt Treichville')->assertJsonPath('data.hub.current', true)
+            ->assertJsonPath('data.products.0.never_deposited', false)->assertJsonPath('data.products.1.never_deposited', true);
+
+        // Le chiffre de l'entreprise fait foi : un geste aligne le stock de la boutique dans l'entrepôt
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/stock/align", ['variant_id' => $this->robe->variants[0]->id])
+            ->assertOk()->assertJsonPath('data.on_hand', 8);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock")->assertJsonPath('data.products.0.local_on_hand', 8)->assertJsonPath('data.products.0.difference', 0);
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/stock/align", ['variant_id' => $this->robe->variants[1]->id])->assertStatus(422);
+
+        // Historique d'un article : seulement cet entrepôt et ce produit
+        $this->stub([self::API.'/stock/movements*' => Http::response(Contract::example('stock-movement-list'))]);
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock/movements?product=55")->assertOk()->assertJsonPath('supported', true);
+        Http::assertSent(fn (HttpRequest $r) => str_starts_with($r->url(), self::API.'/stock/movements') && $r['hub_id'] === '4' && $r['product_id'] === '55');
 
         // Expédition depuis l'entrepôt du transporteur : course préparée chez lui, avec ses identifiants produits
         $order = $this->confirmedOrder();
@@ -1391,6 +1439,7 @@ class ShippingTest extends TestCase
         ]);
 
         // L'entreprise ne connaît pas encore cette référence : proposée à la déclaration
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/hubs", ['remote_hub_id' => '2'])->assertCreated();
         $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/stock")->assertOk()
             ->assertJsonPath('data.products.0.is_low', false)->assertJsonPath('data.to_declare.0.variant_id', $variant->id);
         $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/stock/products", ['variant_id' => $variant->id])->assertCreated()
@@ -1413,6 +1462,76 @@ class ShippingTest extends TestCase
         $notice = DatabaseNotification::all()->firstWhere('data.kind', 'low_stock');
         $this->assertSame('Stock bas chez Rapide Express', $notice->data['title']);
         $this->assertStringContainsString('Robe wax M : 3 disponibles', $notice->data['body']);
+    }
+
+    public function test_the_store_announces_a_drop_off_and_gets_back_the_counted_stock(): void
+    {
+        $connection = $this->connect();
+        $connection->forceFill(['scopes' => [...$connection->scopes, 'stock:read', 'stock:write']])->save();
+        $this->assertContains('stock.arrival_received', CarrierConnections::WEBHOOK_EVENTS);
+        [$s, $m] = $this->robe->variants;
+        $s->forceFill(['sku' => 'ROBE-WAX-S'])->save();
+        $m->forceFill(['sku' => 'ROBE-WAX-M'])->save();
+        CarrierProductMapping::create(['store_id' => $this->store->id, 'connection_id' => $connection->id, 'variant_id' => $s->id, 'remote_product_id' => '31']);
+        $hub = StockLocation::create(['store_id' => $this->store->id, 'name' => 'Entrepôt Cocody', 'type' => StockLocationType::CarrierHub, 'carrier_connection_id' => $connection->id, 'remote_hub_id' => '3', 'is_active' => true, 'priority' => 5]);
+        // Une commande attend du stock (envoi automatique refusé)
+        $waiting = $this->confirmedOrder();
+        app(OrderDesk::class)->log($waiting, 'auto_assignment_failed', ['to' => 'personne', 'error' => DeliveryAdvisor::NO_STOCK], null, 'system');
+        $this->stub([
+            'POST '.self::API.'/products' => Http::response(Contract::example('product-created'), 201),
+            'POST '.self::API.'/stock/arrivals' => Http::response(Contract::example('stock-arrival-announced'), 201),
+            self::API.'/stock/arrivals*' => Http::response(Contract::example('stock-arrival-list')),
+        ]);
+
+        // Quantités proposées : la commande en attente passe en tête
+        $this->storeApi($this->store, 'GET', "carriers/{$connection->id}/arrivals")->assertOk()
+            ->assertJsonPath('waiting_orders.0.id', $waiting->id)->assertJsonPath('suggestions.0.variant_id', $s->id)
+            ->assertJsonPath('suggestions.0.waiting', 2)->assertJsonPath('suggestions.0.declared', true);
+
+        // Annonce : la taille M, inconnue de l'entreprise, y est déclarée d'abord
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/arrivals", [
+            'expected_date' => today()->addDay()->toDateString(), 'note' => 'Je passe vers 10 h',
+            'lines' => [['variant_id' => $s->id, 'quantity' => 20], ['variant_id' => $m->id, 'quantity' => 10]],
+        ])->assertCreated()->assertJsonPath('data.reference', 'ARR-0012')->assertJsonPath('data.status', 'announced');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/products' && $r['sku'] === 'ROBE-WAX-M');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === self::API.'/stock/arrivals'
+            && Contract::validateRequest('POST', '/stock/arrivals', $r->data()) === []
+            && $r['hub_id'] === 3 && $r['lines'] === [['product_id' => 31, 'quantity' => 20], ['product_id' => 32, 'quantity' => 10]]);
+        $this->assertSame('32', CarrierProductMapping::where('variant_id', $m->id)->value('remote_product_id'));
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/arrivals", ['expected_date' => today()->subDay()->toDateString(), 'lines' => [['variant_id' => $s->id, 'quantity' => 1]]])
+            ->assertJsonValidationErrors('expected_date');
+
+        // Dépôt encore attendu : on change le jour et les quantités
+        $this->stub(['PATCH '.self::API.'/stock/arrivals/12' => Http::response(Contract::example('stock-arrival-announced'))]);
+        $local = CarrierArrival::where('remote_id', '12')->sole();
+        $this->storeApi($this->store, 'PATCH', "carriers/{$connection->id}/arrivals/{$local->id}", [
+            'expected_date' => today()->addDays(2)->toDateString(), 'lines' => [['variant_id' => $s->id, 'quantity' => 25]],
+        ])->assertOk()->assertJsonPath('data.status', 'announced');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PATCH' && $r->url() === self::API.'/stock/arrivals/12'
+            && Contract::validateRequest('PATCH', '/stock/arrivals/12', $r->data()) === []
+            && $r['lines'] === [['product_id' => 31, 'quantity' => 25]] && $r['expected_date'] === today()->addDays(2)->toDateString());
+
+        // Pas encore reçu le surlendemain : l'équipe est prévenue une fois
+        $this->travel(2)->days();
+        $this->assertSame(1, app(CarrierArrivals::class)->notifyLate());
+        $this->assertSame(0, app(CarrierArrivals::class)->notifyLate());
+        $this->assertNotNull(DatabaseNotification::all()->firstWhere('data.kind', 'carrier_arrival_late'));
+        $this->travelBack();
+
+        // L'entreprise a compté : le stock de l'entrepôt est mis à jour une seule fois, la commande repart
+        Bus::fake([AutoAssignOrder::class]);
+        $this->contractWebhook($connection, 'webhook-stock-arrival-received')->assertOk();
+        $this->contractWebhook($connection, 'webhook-stock-arrival-received')->assertOk();
+        $level = fn ($variant) => (int) StockLevel::where('location_id', $hub->id)->where('variant_id', $variant->id)->value('on_hand');
+        $this->assertSame([20, 9], [$level($s), $level($m)]);
+        Bus::assertDispatchedTimes(AutoAssignOrder::class, 1);
+        $arrival = CarrierArrival::where('remote_id', '12')->sole();
+        $this->assertSame(['received', 35], [$arrival->status, $arrival->received_total]);
+        $notice = DatabaseNotification::all()->firstWhere('data.kind', 'carrier_arrival_received');
+        $this->assertStringContainsString('Robe wax L : 9 sur 10', $notice->data['body']);
+        $this->assertStringContainsString('1 commande(s)', $notice->data['body']);
+        $this->assertSame("/gestion/livraisons/entreprises/{$connection->id}/stock?onglet=depots", $notice->data['url']);
+        $this->storeApi($this->store, 'POST', "carriers/{$connection->id}/arrivals/{$arrival->id}/cancel")->assertStatus(422);
     }
 
     public function test_the_store_reads_its_delivery_statistics_at_the_carrier(): void

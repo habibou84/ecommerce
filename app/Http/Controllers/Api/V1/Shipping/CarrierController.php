@@ -367,11 +367,23 @@ class CarrierController extends Controller
     /**
      * Derniers mouvements du stock chez l'entreprise : dépôts, retraits, inventaires, courses.
      */
-    public function stockMovements(int $carrier, CarrierStock $stock): JsonResponse
+    public function stockMovements(Request $request, int $carrier, CarrierStock $stock): JsonResponse
     {
-        $movements = $stock->movements(CarrierConnection::findOrFail($carrier));
+        $data = $request->validate(['product' => ['nullable', 'string', 'max:40']]);
+        $movements = $stock->movements(CarrierConnection::findOrFail($carrier), $data['product'] ?? null);
 
         return response()->json(['data' => $movements ?? [], 'supported' => $movements !== null]);
+    }
+
+    /**
+     * Le chiffre de l'entreprise fait foi : le stock de la boutique dans son entrepôt prend ce chiffre.
+     */
+    public function alignStock(Request $request, int $carrier, CarrierStock $stock): JsonResponse
+    {
+        $data = $request->validate(['variant_id' => ['required', 'integer']], [], ['variant_id' => 'article']);
+        $onHand = $stock->align(CarrierConnection::findOrFail($carrier), ProductVariant::findOrFail($data['variant_id']), $request->user());
+
+        return response()->json(['data' => ['variant_id' => (int) $data['variant_id'], 'on_hand' => $onHand]]);
     }
 
     /**

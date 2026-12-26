@@ -58,7 +58,7 @@ class SuggestionsTest extends TestCase
         $tip = $this->at('order_saved');
         $this->assertSame('recap', $tip['key']);
         $this->assertStringContainsString('10 commandes', $tip['detail']);
-        $this->assertSame('/gestion/whatsapp/ventes', $tip['cta']['to']);
+        $this->assertSame('/gestion/whatsapp/ventes?onglet=recap', $tip['cta']['to']);
         // Commandes payantes éteintes : on ne parle pas du solde
         $this->assertNull($tip['cost']);
         $this->assertSame(1, SuggestionState::forStore($this->store->id)->where('key', 'recap')->value('shown_count'));

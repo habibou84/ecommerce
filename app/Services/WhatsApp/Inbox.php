@@ -4,6 +4,7 @@ namespace App\Services\WhatsApp;
 
 use App\Enums\Permission;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Boost;
 use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\Customer;
@@ -16,6 +17,7 @@ use App\Notifications\CustomerMessage;
 use App\Services\Accounts\TeamNotifier;
 use App\Services\Live\LiveSales;
 use App\Services\Messaging\AutoReplier;
+use App\Services\Messaging\ReplyBot;
 use App\Services\Social\MetaSocial;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -125,9 +127,11 @@ class Inbox
 
         // Bouton ou ligne de liste touchés : leur identifiant (ex. « live:place:12 ») accompagne le libellé
         $payload = $message['interactive']['button_reply']['id'] ?? $message['interactive']['list_reply']['id'] ?? $message['button']['payload'] ?? null;
+        // Client arrivé par une pub « Envoyer un message » : la pub (celle d'un boost) dit de quel article il parle
+        $adId = ($message['referral']['source_type'] ?? null) === 'ad' && filled($message['referral']['source_id'] ?? null) ? (string) $message['referral']['source_id'] : null;
 
         return $this->land($account->store_id, '+'.ltrim($from, '+'), $name, $type, $body, $providerId, $sentAt, false,
-            $type === 'image' ? ($message['image']['id'] ?? null) : null, is_string($payload) ? $payload : null);
+            $type === 'image' ? ($message['image']['id'] ?? null) : null, is_string($payload) ? $payload : null, $adId);
     }
 
     /**
@@ -149,7 +153,7 @@ class Inbox
     /**
      * Message d'un client reçu par le WhatsApp relié par QR code (service whatsapp-bridge).
      *
-     * @param  array{id: string, from: string, name?: ?string, kind?: ?string, text?: ?string, lat?: mixed, lng?: mixed, at?: mixed, items?: mixed, total?: mixed}  $event
+     * @param  array{id: string, from: string, name?: ?string, kind?: ?string, text?: ?string, lat?: mixed, lng?: mixed, at?: mixed, items?: mixed, total?: mixed, ad?: ?string}  $event
      */
     public function receiveLinked(WhatsappLink $link, array $event): ?ConversationMessage
     {
@@ -184,7 +188,8 @@ class Inbox
         $sentAt = isset($event['at']) ? Carbon::createFromTimestamp((int) $event['at']) : now();
         $type = in_array($kind, ['text', 'image', 'audio', 'video', 'document', 'location', 'sticker'], true) ? $kind : 'other';
 
-        return $this->land($link->store_id, $from, $event['name'] ?? null, $type, $body, $id, $sentAt, true);
+        return $this->land($link->store_id, $from, $event['name'] ?? null, $type, $body, $id, $sentAt, true,
+            adId: is_string($event['ad'] ?? null) && $event['ad'] !== '' ? $event['ad'] : null);
     }
 
     /**
@@ -256,9 +261,11 @@ class Inbox
     /**
      * @param  ?string  $mediaId  photo reçue par le WhatsApp officiel (identifiant de média de Meta, lu à la demande)
      */
-    private function land(int $storeId, string $phone, ?string $name, string $type, string $body, ?string $providerId, Carbon $sentAt, bool $viaLink, ?string $mediaId = null, ?string $payload = null): ConversationMessage
+    private function land(int $storeId, string $phone, ?string $name, string $type, string $body, ?string $providerId, Carbon $sentAt, bool $viaLink, ?string $mediaId = null, ?string $payload = null, ?string $adId = null): ConversationMessage
     {
-        $received = DB::transaction(function () use ($storeId, $phone, $name, $type, $body, $providerId, $sentAt, $viaLink, $mediaId) {
+        $received = DB::transaction(function () use ($storeId, $phone, $name, $type, $body, $providerId, $sentAt, $viaLink, $mediaId, $adId) {
+            // Pub du boost par laquelle le client arrive : gardée pour lui rattacher sa commande
+            $boostId = $adId === null ? null : Boost::forStore($storeId)->where('ad_id', $adId)->value('id');
             $conversation = Conversation::forStore($storeId)->lockForUpdate()->firstOrNew(['channel' => 'whatsapp', 'contact' => $phone]);
             // Alerte à l'équipe pour un nouveau fil de discussion, pas à chaque message d'une conversation en cours
             $alert = $conversation->unread_count === 0 || $conversation->last_inbound_at === null || $conversation->last_inbound_at->lt($sentAt->copy()->subMinutes(10));
@@ -270,7 +277,7 @@ class Inbox
                 'last_message_at' => $sentAt,
                 'last_inbound_at' => $sentAt,
                 'unread_count' => $conversation->unread_count + 1,
-            ])->forceFill(['via_link' => $viaLink])->save();
+            ] + ($boostId === null ? [] : ['boost_id' => $boostId, 'boost_at' => $sentAt]))->forceFill(['via_link' => $viaLink])->save();
 
             $created = $conversation->messages()->create([
                 'store_id' => $storeId,
@@ -291,8 +298,9 @@ class Inbox
         if ($store) {
             $this->team->notify($store, Permission::OrdersConfirm->value, new CustomerMessage($conversation, $body));
         }
-        // Vente en live : code d'un article (« A3 ») ou quartier attendu ; sinon, réponse automatique habituelle
-        if (! app(LiveSales::class)->fromWhatsApp($conversation, $created, $payload)) {
+        // Vente en live, récap, modèles, prix de livraison ; sinon le bot de réponses (scénarios de la boutique) ;
+        // sinon la réponse automatique de l'assistant IA
+        if (! app(LiveSales::class)->fromWhatsApp($conversation, $created, $payload) && ! app(ReplyBot::class)->handle($conversation, $created, $payload, $adId)) {
             app(AutoReplier::class)->schedule($created);
         }
 

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import Alert from '../../../components/Alert.vue'
 import ColorIcon from '../../../components/ColorIcon.vue'
 import Icon from '../../../components/Icon.vue'
@@ -13,11 +14,14 @@ import { formatDateTime } from '../../../lib/format'
  * le prix de la livraison, et envoie les messages automatiques à chaque étape de la commande ; puis l'historique des
  * messages envoyés. Les assistants se taisent dès que vous répondez, depuis l'application ou votre téléphone.
  */
+const router = useRouter()
 const official = ref(null) // GET /whatsapp
 const sales = ref(null) // GET /whatsapp/sales
 const error = ref('')
 
 onMounted(async () => {
+  // Ancien lien vers le bot (#bot) : il est maintenant dans l'Assistant des ventes
+  if (window.location.hash === '#bot') return router.replace('/gestion/whatsapp/ventes?onglet=vente-auto')
   try {
     const [o, s] = await Promise.all([http.get('/whatsapp'), http.get('/whatsapp/sales')])
     official.value = o.data.data
@@ -44,6 +48,13 @@ const SHORT = { order_confirmation: 'Demande de confirmation', courier_on_the_wa
       <Icon name="help" :size="18" class="mt-0.5 shrink-0" />
       <span>Dès que vous répondez à un client, depuis l'application ou depuis votre téléphone, les assistants se taisent pour lui.</span>
     </p>
+
+    <!-- Le bot de vente est dans l'Assistant des ventes › Vente automatique -->
+    <RouterLink v-if="sales.bot" to="/gestion/whatsapp/ventes?onglet=vente-auto" class="flex items-center gap-3 rounded-2xl bg-emerald-50 p-3 text-sm">
+      <ColorIcon name="whatsapp" :size="36" />
+      <span class="min-w-0 flex-1"><b class="block text-base">Le bot de vente a déménagé</b>Assistant des ventes › Vente automatique</span>
+      <span class="shrink-0 font-black text-emerald-800">Ouvrir ›</span>
+    </RouterLink>
 
     <!-- Réponses automatiques -->
     <WhatsAppAssistant :data="sales" @update="sales = $event" />

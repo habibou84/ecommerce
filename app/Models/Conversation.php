@@ -17,11 +17,11 @@ class Conversation extends Model
     // Meta n'autorise une réponse libre que dans les 24 h qui suivent le dernier message du client
     public const REPLY_WINDOW_HOURS = 24;
 
-    protected $fillable = ['store_id', 'channel', 'contact', 'contact_name', 'customer_id', 'order_id', 'last_preview', 'last_message_at', 'last_inbound_at', 'unread_count'];
+    protected $fillable = ['store_id', 'channel', 'contact', 'contact_name', 'customer_id', 'order_id', 'last_preview', 'last_message_at', 'last_inbound_at', 'unread_count', 'boost_id', 'boost_at'];
 
     protected function casts(): array
     {
-        return ['last_message_at' => 'datetime', 'last_inbound_at' => 'datetime'];
+        return ['last_message_at' => 'datetime', 'last_inbound_at' => 'datetime', 'boost_at' => 'datetime'];
     }
 
     public function messages(): HasMany
@@ -37,6 +37,12 @@ class Conversation extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /** Pub par laquelle le client est arrivé (la dernière) */
+    public function boost(): BelongsTo
+    {
+        return $this->belongsTo(Boost::class);
     }
 
     public function canReply(): bool
