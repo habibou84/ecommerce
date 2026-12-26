@@ -11,7 +11,7 @@
 #   2. bascule : code, dépendances PHP, migrations, nouvelle interface (remplacée d'un coup), caches ;
 #      le mode maintenance n'est activé que s'il y a des migrations, le temps de les appliquer (la base est alors
 #      copiée juste avant) ;
-#   3. redémarrage en douceur des processus, puis vérification que le site répond.
+#   3. vérification que le site répond, ouverture, puis relance des processus de fond (le site ne les attend pas).
 #
 # Si une étape de la bascule échoue, ou si le site ne répond pas, le serveur revient à la version précédente : code,
 # interface, et base de données telle qu'elle était juste avant les migrations. Le script se termine alors en erreur.
@@ -123,8 +123,6 @@ main() {
 
     step "Redémarrage en douceur des processus"
     restart_processes
-    install_supervisor
-    supervisorctl status "$INSTANCE-queue:*" "$INSTANCE-queue-long" || true
 
     step "Vérification du site"
     check_site || fail "le site ne répond pas correctement avec la nouvelle version."
@@ -134,7 +132,13 @@ main() {
         MAINTENANCE_ON=0
     fi
     as_app "rm -rf public/build-prev"
+    # Site ouvert : plus de retour en arrière, il effacerait les commandes reçues depuis (base remise comme avant)
     FINISHED=1
+
+    # Après l'ouverture : l'arrêt d'une tâche longue peut prendre 11 minutes (stopwaitsecs de supervisor.conf), le site
+    # restait en maintenance pendant ce temps. Un échec ici arrête le script en erreur, le site reste en ligne.
+    install_supervisor
+    supervisorctl status "$INSTANCE-queue:*" "$INSTANCE-queue-long" || true
     step "Terminé ($INSTANCE, branche $BRANCH) : $(as_app "git log -1 --format='%h %s'")"
 }
 
