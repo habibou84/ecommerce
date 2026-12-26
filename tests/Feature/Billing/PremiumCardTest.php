@@ -170,7 +170,7 @@ class PremiumCardTest extends TestCase
     public function test_the_formula_chosen_by_the_company_is_applied(): void
     {
         $body = [...$this->request('300'), 'offer' => ['plan' => 'starter', 'free_months' => 3, 'discount_rate' => 0.2]];
-        $this->offer($body)->assertCreated()->assertJsonPath('data.plan', 'Starter')
+        $this->offer($body)->assertCreated()->assertJsonPath('data.plan', 'Standard')
             ->assertJsonPath('data.free_months', 3)->assertJsonPath('data.discount_rate', 0.2);
 
         // Formule inconnue : refusée par le contrat (socle 1.8) ; valeurs hors bornes : ramenées dans les bornes
@@ -249,7 +249,7 @@ class PremiumCardTest extends TestCase
         $second = $this->offer($this->request('131'))->assertCreated()->json('data');
 
         $this->assertSame(['Pro', 6, 0.3, 1], [$first['plan'], $first['free_months'], $first['discount_rate'], $first['number']]);
-        $this->assertSame(['Starter', 3, 0.5, 2], [$second['plan'], $second['free_months'], $second['discount_rate'], $second['number']]);
+        $this->assertSame(['Standard', 3, 0.5, 2], [$second['plan'], $second['free_months'], $second['discount_rate'], $second['number']]);
     }
 
     /**

@@ -68,7 +68,7 @@ class BillingTest extends TestCase
         $this->assertSame(['paid', 'wave'], [$invoice->status, $invoice->method]);
         $sub = $this->store->currentSubscription()->first();
         $this->assertSame([SubscriptionStatus::Active, 'pro'], [$sub->status, $sub->plan->code]);
-        $this->assertTrue($sub->current_period_end->between(now()->addMonth()->subMinute(), now()->addMonth()->addMinute()));
+        $this->assertTrue($sub->current_period_end->between(now()->addDays(30)->subMinute(), now()->addDays(30)->addMinute()));
         $this->assertSame(StoreStatus::Active, $this->store->fresh()->status);
         $this->assertSame(SubscriptionStatus::Cancelled, Subscription::where('status', 'cancelled')->sole()->status);
 
@@ -81,8 +81,8 @@ class BillingTest extends TestCase
         $second = $this->storeApi($this->store, 'POST', 'billing/checkout', ['plan' => 'pro', 'cycle' => 'monthly', 'method' => 'wave'])->json('data.number');
         $this->waveStatus = 'succeeded';
         $this->storeApi($this->store, 'POST', "billing/invoices/{$second}/check")->assertJsonPath('data.status', 'paid');
-        // La période suivante part de la fin de la précédente (un 31, deux mois d'affilée ne tombent pas sur « +2 mois »)
-        $end = now()->addMonth()->addMonth();
+        // La période suivante part de la fin de la précédente : deux fois 30 jours
+        $end = now()->addDays(60);
         $this->assertTrue($sub->fresh()->current_period_end->between($end->copy()->subMinute(), $end->copy()->addMinute()));
 
         $this->storeApi($this->store, 'POST', 'billing/checkout', ['plan' => 'free', 'cycle' => 'monthly', 'method' => 'wave'])->assertStatus(422);
@@ -232,7 +232,7 @@ class BillingTest extends TestCase
         $this->assertNull(Plan::where('code', 'starter')->first()->limit('carrier_connections'));
         $this->storeApi($this->store, 'POST', 'payments/accounts', ['provider' => 'wave', 'credentials' => ['api_key' => 'x', 'webhook_secret' => 'y']])->assertStatus(422);
         $this->storeApi($this->store, 'PUT', 'whatsapp', ['phone_number_id' => '1', 'access_token' => 't', 'app_secret' => 's'])
-            ->assertStatus(422)->assertJsonPath('message', 'WhatsApp automatique : fonction comprise à partir de l\'offre Pro. Changez d\'offre dans Réglages › Abonnement.');
+            ->assertStatus(422)->assertJsonPath('message', 'WhatsApp automatique : fonction comprise à partir de l\'offre Standard. Changez d\'offre dans Réglages › Abonnement.');
 
         $usage = $this->storeApi($this->store, 'GET', 'billing')->json('data.usage');
         $this->assertSame(['used' => 2, 'limit' => 2], array_intersect_key($usage['orders_per_month'], array_flip(['used', 'limit'])));
@@ -259,7 +259,7 @@ class BillingTest extends TestCase
 
         $pro = $this->store->currentSubscription()->first();
         $this->assertSame('pro', $pro->plan->code);
-        $this->assertTrue($pro->current_period_end->between(now()->addMonth()->addDays(6)->subMinute(), now()->addMonth()->addDays(6)->addMinute()));
+        $this->assertTrue($pro->current_period_end->between(now()->addDays(36)->subMinute(), now()->addDays(36)->addMinute()));
         $this->assertSame(SubscriptionStatus::Cancelled, $starter->fresh()->status);
 
         // Plus rien à reporter sur l'offre remplacée ; un essai n'a jamais de crédit

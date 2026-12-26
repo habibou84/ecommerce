@@ -15,6 +15,7 @@ use App\Models\SubscriptionInvoice;
 use App\Models\User;
 use App\Notifications\BillingNotice;
 use App\Services\Accounts\TeamNotifier;
+use App\Services\Live\LiveSales;
 use App\Services\Partners\PartnerReferrals;
 use App\Services\Payments\Gateways\GatewayResult;
 use App\Services\Payments\PaymentDesk;
@@ -103,9 +104,10 @@ class Billing
                 'trial_ends_at' => $subscription->trial_ends_at?->toIso8601String(),
                 'current_period_end' => $subscription->current_period_end?->toIso8601String(),
                 'cancel_at_period_end' => $subscription->cancel_at_period_end,
-                'grace_ends_at' => $subscription->status === SubscriptionStatus::PastDue ? $subscription->current_period_end?->addDays(config('platform.billing.grace_days'))->toIso8601String() : null,
+                'grace_ends_at' => $subscription->status === SubscriptionStatus::PastDue ? $subscription->current_period_end?->addDays(app(Credits::class)->settings()['grace_days'])->toIso8601String() : null,
             ] : null,
             'usage' => $this->limits->usage($store),
+            'trial_orders' => app(Credits::class)->settings()['welcome_orders'],
             'features' => collect(PlanLimits::FEATURES)->map(fn ($label, $key) => ['label' => $label, 'enabled' => $plan->hasFeature($key), 'soon' => in_array($key, PlanLimits::COMING_SOON, true)])->all(),
             'coming_soon' => PlanLimits::COMING_SOON,
             // Fonctions offertes à cette boutique depuis la console, en plus de son offre
@@ -430,7 +432,7 @@ class Billing
         $free = app(FreeAccess::class);
         // Fin de la gratuité générale à sa date : chacun reçoit son délai avant les échéances ci-dessous
         $counts = ['free_ended' => $free->sweep(), 'keys' => app(AccessKeys::class)->sweep(), 'reminded' => 0, 'trials_ended' => 0, 'past_due' => 0, 'downgraded' => 0];
-        $grace = config('platform.billing.grace_days');
+        $grace = app(Credits::class)->settings()['grace_days'];
         $remind = now()->addDays(config('platform.billing.reminder_days'));
 
         $subscriptions = Subscription::whereIn('status', [SubscriptionStatus::Trialing->value, SubscriptionStatus::Active->value, SubscriptionStatus::PastDue->value])
@@ -458,7 +460,8 @@ class Billing
             }
 
             if ($sub->status === SubscriptionStatus::Trialing) {
-                if ($sub->trial_ends_at?->isPast()) {
+                // Essai fini à sa date, ou dès que ses commandes Pro sont toutes utilisées
+                if ($sub->trial_ends_at?->isPast() || ! app(ProOrders::class)->open($store)) {
                     $this->expire($sub, 'Fin de l\'essai', "Votre essai de l'offre {$sub->plan->name} est terminé : votre espace marchand passe à l'offre gratuite. Choisissez une offre pour retrouver toutes les fonctions.");
                     $counts['trials_ended']++;
                 } elseif ($sub->trial_ends_at?->lte($remind) && $this->once($store, 'trial_reminder', $sub->id)) {
@@ -544,6 +547,8 @@ class Billing
 
             if (in_array($invoice->kind, Credits::KINDS, true)) {
                 $until = app(Credits::class)->activate($store, $invoice);
+                app(ProOrders::class)->rearm($store);
+                DB::afterCommit(fn () => rescue(fn () => app(LiveSales::class)->serveWaiting($store->fresh())));
                 $invoice->update(['status' => $status, 'method' => $method ?? $invoice->method, 'raw' => $raw, 'paid_at' => now(),
                     'period_start' => now(), 'period_end' => match ($invoice->kind) {
                         'credits_month', 'live_month' => $store->live_month_until,
@@ -555,16 +560,23 @@ class Billing
                 return $invoice->fresh();
             }
 
-            $months = $status === 'offered' ? (int) ($raw['months'] ?? 1) : ($invoice->billing_cycle === 'yearly' ? 12 : 1);
-            // Paiement à la semaine : 7 jours au lieu d'un mois
-            $period = fn (CarbonImmutable $from) => $status !== 'offered' && $invoice->billing_cycle === 'weekly' ? $from->addWeek() : $from->addMonths($months);
+            // Une période dure 30 jours (7 à la semaine, un an à l'année)
+            $period = fn (CarbonImmutable $from) => match (true) {
+                $status === 'offered' => $from->addDays(30 * (int) ($raw['months'] ?? 1)),
+                $invoice->billing_cycle === 'weekly' => $from->addWeek(),
+                $invoice->billing_cycle === 'yearly' => $from->addYear(),
+                default => $from->addDays(30),
+            };
             $current = $store->currentSubscription()->first();
 
             if ($current && $current->plan_id === $invoice->plan_id && $current->status !== SubscriptionStatus::Trialing) {
-                // Même offre : la nouvelle période commence à la fin de la précédente (paiement anticipé ou en retard)
-                $start = $current->current_period_end && $current->current_period_end->isFuture() ? CarbonImmutable::instance($current->current_period_end) : CarbonImmutable::now();
+                // Même offre : la nouvelle période enchaîne sur la précédente, même payée en retard pendant le délai de
+                // grâce (pas de jours gratuits) ; interrompue depuis plus longtemps, elle repart du paiement
+                $end = $current->current_period_end;
+                $grace = app(Credits::class)->settings()['grace_days'] + 1;
+                $start = $end !== null && $end->copy()->addDays($grace)->isFuture() ? CarbonImmutable::instance($end) : CarbonImmutable::now();
                 $current->update([
-                    'status' => SubscriptionStatus::Active, 'billing_cycle' => $invoice->billing_cycle, 'current_period_end' => $period($start),
+                    'status' => SubscriptionStatus::Active, 'billing_cycle' => $invoice->billing_cycle, 'current_period_start' => $start, 'current_period_end' => $period($start),
                     'cancel_at_period_end' => false,
                 ]);
                 $subscription = $current;
@@ -591,6 +603,7 @@ class Billing
                 $store->forceFill(['status' => StoreStatus::Active])->save();
             }
             $store->forceFill(['billing_notices' => null])->save();
+            DB::afterCommit(fn () => rescue(fn () => app(LiveSales::class)->serveWaiting($store->fresh())));
 
             // Boutique parrainée par une entreprise de livraison : sa part de l'abonnement payé
             if ($status === 'paid') {

@@ -45,6 +45,13 @@ Si PostgreSQL ou Redis sont arrêtés : `service postgresql start; service redis
   (`habibou84/deliverynew`, `mobile/passerelle-wave`) : un changement du protocole (signature des envois, `set_pin`,
   `decide`, `alarms`) se fait dans les deux serveurs.
 
+## Formules et commandes Pro
+- Un seul compteur, `ProOrders` (table `pro_orders`) : live, WhatsApp (récap, catalogue, chatbot) et boost prennent une
+  commande Pro ; saisie à la main et boutique en ligne jamais. Nombre par offre : `plans.limits.pro_orders`, puis packs
+  (`stores.order_credits`). À zéro, live, commandes WhatsApp et chatbot s'arrêtent (`ProOrders::open`).
+- Une nouvelle façon de vendre comptée passe `credit_channel` à `OrderDesk::create` ; rien d'autre à décompter.
+- `PlanSeeder` ne fait que créer les offres manquantes : changer une offre existante se fait dans la console ou par migration.
+
 ## Fonctions et console
 - Une fonction qu'on veut pouvoir allumer, éteindre, offrir ou couper entre au catalogue `Features::FEATURES`
   (`app/Services/Platform/Features.php`) : ouverte à toutes, selon l'offre (`tier` plan) ou sur autorisation (`tier` grant).

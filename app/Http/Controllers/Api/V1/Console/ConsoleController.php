@@ -146,7 +146,8 @@ class ConsoleController extends Controller
             ] : null,
             'usage' => $this->limits->usage($model),
             // Solde : commandes, actions IA, illimité en cours
-            'credits' => ['orders' => (int) $model->order_credits, 'ai' => (int) $model->ai_credits, 'month_until' => app(Credits::class)->coveredUntil($model)?->toIso8601String()],
+            'credits' => array_intersect_key($credits = app(Credits::class)->overview($model), ['used' => 1, 'included' => 1, 'month_until' => 1])
+                + ['left' => $credits['orders'], 'orders' => $credits['extra'], 'ai' => $credits['extra_ai']],
             'revenue_30d' => (int) Order::forStore($model->id)->where('created_at', '>=', $since)->where('status', 'completed')->sum('total'),
             'invoices' => SubscriptionInvoice::forStore($model->id)->with('plan')->latest('id')->limit(20)->get()->map(fn ($i) => $this->billing->presentInvoice($i)),
             'domains' => StoreDomain::where('store_id', $model->id)->get(['hostname', 'is_primary', 'verified_at']),

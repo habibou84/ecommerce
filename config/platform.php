@@ -69,8 +69,7 @@ return [
         'validator_pin' => env('BILLING_VALIDATOR_PIN'),
         // Application Passerelle (téléphone des paiements) : la même que celle de Jibiat, téléchargée chez Jibiat
         'gateway_app_url' => env('BILLING_GATEWAY_APP_URL', 'https://jibiat.com/app/passerelle.apk'),
-        // Jours de grâce après l'échéance avant le retour à l'offre gratuite ; rappel avant l'échéance
-        'grace_days' => (int) env('BILLING_GRACE_DAYS', 7),
+        // Rappel avant l'échéance (le délai de grâce après l'échéance se règle dans la console › Tarifs)
         'reminder_days' => (int) env('BILLING_REMINDER_DAYS', 3),
     ],
 

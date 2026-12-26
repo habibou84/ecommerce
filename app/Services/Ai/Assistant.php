@@ -8,6 +8,7 @@ use App\Models\AiUsage;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\Billing\PlanLimits;
+use App\Services\Billing\ProOrders;
 use App\Services\Catalog\ImageStore;
 use App\Services\Platform\Features;
 use Illuminate\Http\UploadedFile;
@@ -134,7 +135,7 @@ class Assistant
         $limit = $this->limit($store);
         // Quota de l'offre épuisé : les actions IA du solde prennent le relais
         if ($this->overQuota($store, $limit) && (int) $store->fresh()->ai_credits <= 0) {
-            throw new AiQuotaExceededException('Plus d\'actions IA. Recharge ton solde : commandes et IA ensemble.', $this->status($store));
+            throw new AiQuotaExceededException('Plus d\'actions IA. Un pack ou une formule en ajoute, avec des commandes.', $this->status($store));
         }
     }
 
@@ -148,12 +149,7 @@ class Assistant
      */
     private function limit(Store $store): ?int
     {
-        $limits = $this->limits->plan($store)?->limits ?? [];
-        if (! array_key_exists('ai_actions_per_month', $limits)) {
-            return 0;
-        }
-
-        return $limits['ai_actions_per_month'] === null ? null : (int) $limits['ai_actions_per_month'];
+        return app(ProOrders::class)->window($store)['ai'];
     }
 
     private function record(Store $store, ?User $user, string $feature, int $input, int $output, bool $succeeded): void

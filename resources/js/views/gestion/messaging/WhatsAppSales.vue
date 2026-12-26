@@ -83,7 +83,7 @@ function pick(key) {
   <div v-if="data" class="space-y-4 pb-24 sm:pb-0">
     <div>
       <p class="explain">Les commandes prises dans WhatsApp s'enregistrent seules.</p>
-      <p class="explain-detail">Chaque commande confirmée compte 1 commande de votre <RouterLink to="/gestion/mon-offre?onglet=solde" class="link-ink">solde</RouterLink>.</p>
+      <p class="explain-detail">Chaque commande prend 1 <RouterLink to="/gestion/mon-offre?onglet=solde" class="link-ink">commande Pro</RouterLink> ; annulée, elle est rendue.</p>
     </div>
     <Alert v-if="error">{{ error }}</Alert>
 
@@ -204,7 +204,7 @@ function pick(key) {
             <li><b>Le client hésite encore entre plusieurs articles :</b> attendez qu'il ait choisi. Sans article reconnu, rien n'est envoyé au client et vous êtes prévenu.</li>
             <li><b>Le client répond « oui » par écrit au lieu de toucher le bouton :</b> écrivez « confirmé » dans la discussion, la commande est confirmée.</li>
             <li>Pas besoin de demander son nom ni son numéro : WhatsApp les donne déjà.</li>
-            <li>Chaque commande confirmée compte 1 commande de votre solde.</li>
+            <li>Chaque commande prend 1 commande Pro ; annulée, elle est rendue.</li>
           </ul>
         </details>
       </section>

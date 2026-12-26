@@ -15,6 +15,7 @@ use App\Models\ProductVariant;
 use App\Models\ReplyScenario;
 use App\Models\Store;
 use App\Models\VolumePrice;
+use App\Services\Billing\ProOrders;
 use App\Services\Live\LiveCheckout;
 use App\Services\Live\LiveImages;
 use App\Services\Live\LiveSales;
@@ -91,7 +92,7 @@ class ModelsOnWhatsApp
     {
         $store = $conversation->store ?? Store::find($conversation->store_id);
         // Le bot de réponses s'appuie sur les modèles pour « Commander » : allumé, il ouvre aussi la commande ici
-        if ($store === null || ! ($store->whatsapp_models || ReplyBot::on($store)) || $conversation->channel !== 'whatsapp') {
+        if ($store === null || ! ($store->whatsapp_models || ReplyBot::on($store)) || $conversation->channel !== 'whatsapp' || ! app(ProOrders::class)->open($store)) {
             return false;
         }
 

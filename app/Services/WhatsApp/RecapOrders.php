@@ -23,6 +23,7 @@ use App\Services\Accounts\StoreRoles;
 use App\Services\Accounts\TeamNotifier;
 use App\Services\Ai\Assistant;
 use App\Services\Billing\Credits;
+use App\Services\Billing\ProOrders;
 use App\Services\Live\LiveCheckout;
 use App\Services\Live\LiveImages;
 use App\Services\Live\LiveSales;
@@ -209,7 +210,7 @@ class RecapOrders
             return true;
         }
         if (! $this->credits->canRecap($store)) {
-            $this->tell($store, null, 'Récap non envoyé : solde à zéro', "Ton solde de commandes est à zéro : recharge pour envoyer le récap à {$name}. Rien n'a été envoyé au client.", '/gestion/solde');
+            $this->tell($store, null, 'Récap non envoyé : plus de commandes Pro', "Toutes tes commandes Pro sont utilisées : recharge pour envoyer le récap à {$name}. Rien n'a été envoyé au client.", '/gestion/solde');
 
             return true;
         }
@@ -599,14 +600,9 @@ class RecapOrders
     {
         $order = $order->fresh() ?? $order;
         $store = Store::findOrFail($order->store_id);
-        $counted = $order->credit_due ? ' · 1 commande comptée (reste '.max(0, (int) $store->order_credits - $this->countedToday($store)).')' : '';
+        $left = app(ProOrders::class)->left($store);
+        $counted = $left === null ? '' : " · reste {$left} commande".($left > 1 ? 's' : '').' Pro';
         $this->tell($store, $order, '✅ Commande '.$order->reference().' confirmée', 'Confirmée par '.$by.' : '.Money::format((int) $order->total).$counted.'.', null, false);
-    }
-
-    /** Commandes confirmées pas encore retirées du solde (le soir) */
-    private function countedToday(Store $store): int
-    {
-        return Order::forStore($store->id)->where('credit_due', true)->whereNull('credit_billed_at')->count();
     }
 
     /**

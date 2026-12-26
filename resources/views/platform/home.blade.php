@@ -1,22 +1,21 @@
 @extends('layouts.page')
 
 @section('title', 'Jibiat Marchand · Toi, tu fais ton live sur TikTok. Jibiat Marchand enregistre les commandes.')
-@section('description', 'Tu fais ton live sur TikTok, tes clients envoient le code de l\'article sur WhatsApp : Jibiat Marchand répond, garde la pièce, demande le quartier et enregistre la commande. Application gratuite.')
+@section('description', 'Tu fais ton live sur TikTok, tes clients envoient le code de l\'article sur WhatsApp : Jibiat Marchand répond, garde la pièce, demande le quartier et enregistre la commande. Commence gratuitement.')
 
 @php
     $whatsapp = preg_replace('/\D+/', '', (string) config('platform.support_whatsapp'));
     $whatsappUrl = $whatsapp !== '' ? 'https://wa.me/'.$whatsapp.'?text='.rawurlencode('Bonjour, je souhaite en savoir plus sur Jibiat Marchand pour mes lives TikTok.') : null;
-    // Commandes payantes (console › Tarifs) : quand elles sont allumées, on montre ce qui est offert et les packs
-    $credits = app(\App\Services\Billing\Credits::class);
-    $tarifs = $credits->settings();
-    $packs = $credits->packs();
-    $f = fn (int $amount) => number_format($amount, 0, ',', "\u{00A0}")."\u{00A0}F";
+    // Formules et leurs commandes Pro : celles de la console
+    $trialOrders = app(\App\Services\Billing\Credits::class)->settings()['welcome_orders'];
+    $plans = \App\Models\Plan::where('is_public', true)->where('monthly_price', '>', 0)->orderBy('sort')->get();
+    $nb = fn (int $n) => number_format($n, 0, ',', "\u{00A0}");
+    $f = fn (int $amount) => $nb($amount)."\u{00A0}F";
     $tagline = 'Toi, tu fais ton live sur TikTok. Jibiat Marchand enregistre les commandes.';
     $faq = [
         ['Mon live se fait sur Jibiat Marchand ?', 'Non. Ton live se fait sur TikTok, comme d\'habitude, avec tes abonnés. Jibiat Marchand travaille à côté : il enregistre les commandes que tes clients envoient sur WhatsApp et les prépare pour la livraison.'],
-        ['C\'est vraiment gratuit ?', $tarifs['paid']
-            ? 'Oui : stock, livraisons, boutique en ligne et commandes saisies à la main sont gratuits. Seules les commandes prises en live ou par WhatsApp, et celles venues d\'une pub Facebook, se comptent : tes '.$tarifs['welcome_orders'].' premières sont offertes, puis des packs dès '.$f($packs[0]['price']).' les '.$packs[0]['orders'].' commandes, IA incluse. Ou illimité : '.$f($tarifs['month_price']).' pour 30 jours.'
-            : 'Oui : l\'application est gratuite, lives compris. Pas de carte bancaire à donner.'],
+        ['Combien ça coûte ?', 'Les commandes saisies à la main, le stock, les livraisons et la boutique en ligne sont gratuits. Pour le live, WhatsApp automatique, le chatbot et l\'IA, tu essaies d\'abord : '.\App\Support\TrialOffer::days().' jours ou '.$trialOrders.' commandes.'.($plans->isEmpty() ? '' : ' Ensuite, une formule dès '.$f($plans->first()->monthly_price).' les 30 jours.')],
+        ['Et si toutes mes commandes sont utilisées ?', 'Tu es prévenu avant. À zéro, le live arrête de prendre des commandes ; celles déjà prises sont gardées. Tu achètes un pack ou tu changes de formule, et ça repart tout de suite.'],
         ['Quel numéro WhatsApp utiliser ?', 'De préférence un numéro réservé à tes lives. Tu le relies dans l\'application en quelques minutes : c\'est sur ce numéro que tes clients envoient le code des articles.'],
         ['Faut-il un ordinateur ?', 'Non. Tout se fait depuis ton téléphone, en 5 minutes pour commencer.'],
         ['Mes clients paient comment ?', 'À la livraison, en espèces ou mobile money. Pour un client dans une autre ville, il paie avant l\'envoi avec ton lien Wave et tu valides son reçu en un geste.'],
@@ -174,26 +173,14 @@
         <section id="prix" class="scroll-mt-20 bg-slate-50 py-14 sm:py-20">
             <div class="mx-auto max-w-xl px-4">
                 <p class="text-center font-bold text-slate-500">Prix</p>
-                <h2 class="mt-1 text-center text-3xl font-black tracking-tight sm:text-4xl">L'application est gratuite</h2>
+                <h2 class="mt-1 text-center text-3xl font-black tracking-tight sm:text-4xl">Commence gratuitement</h2>
                 <div class="mt-8 divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white text-lg ring-1 ring-slate-200">
-                    <p class="flex justify-between gap-4 p-4"><span>Commandes, stock, livraisons, boutique en ligne</span><b class="shrink-0 text-emerald-700">Gratuit</b></p>
-                    @if ($tarifs['paid'])
-                        <p class="flex justify-between gap-4 p-4"><span>Commandes saisies à la main</span><b class="shrink-0 text-emerald-700">Gratuit</b></p>
-                        <p class="flex justify-between gap-4 p-4"><span>Tes {{ $tarifs['welcome_orders'] }} premières commandes en live, WhatsApp ou pub Facebook</span><b class="shrink-0 text-emerald-700">Offertes</b></p>
-                        @foreach ($packs as $pack)
-                            <p class="flex justify-between gap-4 p-4"><span>Pack de {{ number_format($pack['orders'], 0, ',', "\u{00A0}") }} commandes, IA incluse</span><b class="shrink-0">{{ $f($pack['price']) }}</b></p>
-                        @endforeach
-                        <p class="flex justify-between gap-4 p-4"><span>Illimité 30 jours, IA incluse</span><b class="shrink-0">{{ $f($tarifs['month_price']) }}</b></p>
-                    @else
-                        <p class="flex justify-between gap-4 p-4"><span>Commandes de tes lives TikTok</span><b class="shrink-0 text-emerald-700">Gratuit</b></p>
-                    @endif
+                    <p class="flex justify-between gap-4 p-4"><span>Commandes saisies à la main, stock, livraisons, boutique en ligne</span><b class="shrink-0 text-emerald-700">Gratuit</b></p>
+                    @foreach ($plans as $plan)
+                        <p class="flex justify-between gap-4 p-4"><span><b>{{ $plan->name }}</b> : {{ $plan->limit('pro_orders') === null ? 'commandes illimitées' : $nb($plan->limit('pro_orders')).' commandes' }} en live, WhatsApp et chatbot, IA incluse</span><b class="shrink-0 text-right">{{ $f($plan->monthly_price) }}<span class="block text-sm font-normal text-slate-500">30 jours</span></b></p>
+                    @endforeach
                 </div>
-                <p class="mt-3 text-center text-slate-600">Sans carte bancaire.</p>
-                <div class="mt-8 flex justify-center">
-                    <video class="w-full max-w-[17rem] rounded-[2rem] shadow-2xl ring-1 ring-slate-200" poster="/videos/live/tout-gratuit-v.jpg?v=1" width="720" height="1280" controls playsinline preload="none" aria-label="Vidéo : tout est gratuit">
-                        <source src="/videos/live/tout-gratuit-v.mp4?v=2" type="video/mp4">
-                    </video>
-                </div>
+                <p class="mt-3 text-center text-slate-600">Essai : {{ \App\Support\TrialOffer::days() }} jours ou {{ $trialOrders }} commandes, sans carte bancaire.</p>
             </div>
         </section>
 

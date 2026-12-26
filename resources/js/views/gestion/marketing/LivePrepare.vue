@@ -7,7 +7,7 @@ import Alert from '../../../components/Alert.vue'
 import LiveDeliveryFees from '../../../components/LiveDeliveryFees.vue'
 import LiveItemsPanel from '../../../components/LiveItemsPanel.vue'
 import LivePin from '../../../components/LivePin.vue'
-import { credits, loadCredits, openRecharge } from '../../../lib/credits'
+import { EMPTY, credits, loadCredits, openRecharge } from '../../../lib/credits'
 import SuggestionCard from '../../../components/SuggestionCard.vue'
 import EndLiveSheet from '../../../components/EndLiveSheet.vue'
 import Modal from '../../../components/Modal.vue'
@@ -85,10 +85,10 @@ const startLabel = computed(() => {
 })
 const billingLine = computed(() => {
   const b = billing.value
-  if (!b?.paid) return ''
-  if (b.next === 'covered') return `Illimité jusqu'au ${until(b.month_until)}`
-  if (b.next === 'pay') return `Solde : ${b.orders} commandes · recharge pour ouvrir les commandes`
-  return `Solde : ${b.orders} commandes`
+  if (!b) return ''
+  if (b.next === 'covered') return b.month_until ? `Illimité jusqu'au ${until(b.month_until)}` : ''
+  if (b.next === 'pay') return 'Plus de commandes Pro : rechargez pour ouvrir le live'
+  return `Il vous reste ${b.orders} commande${b.orders > 1 ? 's' : ''} Pro`
 })
 // Live lancé ou terminé ailleurs (fenêtre du live, autre copie de cette page) : la carte se met à jour
 watch(livesVersion, load)
@@ -211,9 +211,9 @@ async function start() {
   error.value = ''
   try {
     const id = draft.value.id
-    // Solde trop bas : recharge (pack ou illimité), payée par PayDunya
-    if (billing.value?.paid && billing.value.next === 'pay') {
-      openRecharge(`Il vous faut au moins ${billing.value.min_orders} commandes dans votre solde pour ouvrir les commandes du live.`)
+    // Plus de commandes Pro : un pack ou une formule
+    if (billing.value?.next === 'pay') {
+      openRecharge(EMPTY)
       busy.value = false
       return
     }
@@ -356,15 +356,15 @@ const bubble = (n) => ['grid h-10 w-10 shrink-0 place-items-center rounded-full 
 
       </template>
 
-      <!-- Solde plus bas que le dernier live : prévenu avant d'ouvrir, sans bloquer -->
-      <SuggestionCard v-if="billing?.paid && !billing.month_until" place="live_prepare" />
+      <!-- Moins de commandes que le dernier live : prévenu avant d'ouvrir -->
+      <SuggestionCard v-if="billing && billing.orders !== null" place="live_prepare" />
 
-      <!-- Solde sur une ligne : seulement quand les commandes sont comptées -->
-      <div v-if="billing?.paid" class="flex items-center gap-3 rounded-2xl bg-white p-3">
+      <!-- Commandes Pro restantes, sur une ligne -->
+      <div v-if="billing" class="flex items-center gap-3 rounded-2xl bg-white p-3">
         <span aria-hidden="true">🧾</span>
         <RouterLink to="/gestion/mon-offre?onglet=solde" class="min-w-0 flex-1">
-          <b class="block font-display text-base font-extrabold tabular-nums">{{ billing.month_until ? 'Illimité' : `${billing.orders} commandes` }} · ✨ {{ billing.ai }} IA</b>
-          <span class="text-sm text-slate-500">1 commande {{ whatsappOpen ? 'avec code' : 'du live' }} = 1 du solde</span>
+          <b class="block font-display text-base font-extrabold tabular-nums">{{ billing.orders === null ? 'Illimité' : `${billing.orders} commandes Pro` }} · ✨ {{ billing.ai ?? 'illimité' }} IA</b>
+          <span class="text-sm text-slate-500">À zéro, {{ whatsappOpen ? 'les codes ne sont plus pris' : 'le live ne prend plus de commandes' }}</span>
         </RouterLink>
         <button type="button" class="shrink-0 rounded-xl bg-slate-100 px-3 py-2 text-sm font-extrabold text-slate-900" @click="openRecharge()">Recharger</button>
       </div>

@@ -106,7 +106,12 @@ class FeaturesTest extends TestCase
         $features = app(Features::class);
 
         // Sans exception : la fonction de base est ouverte à toutes, la fonction d'offre suit l'offre
-        $this->assertSame(['on' => true, 'source' => 'base', 'until' => null, 'reason' => null], $features->stateFor($free, 'live'));
+        $this->assertSame(['on' => true, 'source' => 'base', 'until' => null, 'reason' => null], $features->stateFor($pro, 'live'));
+        // Formule gratuite : pas de live, sauf s'il reste des commandes achetées
+        $this->assertSame('plan', $features->stateFor($free, 'live')['source']);
+        $this->assertFalse($features->enabled('live', $free));
+        $free->forceFill(['order_credits' => 3])->save();
+        $this->assertTrue($features->enabled('live', $free));
         $this->assertSame('plan', $features->stateFor($pro, 'advanced_stats')['source']);
         $this->assertTrue($features->allows($pro, 'advanced_stats'));
         $this->assertFalse($features->allows($free, 'advanced_stats'));
@@ -160,7 +165,8 @@ class FeaturesTest extends TestCase
         // Fiche boutique : chaque fonction, ouverte ou non, et pourquoi
         $list = $console('GET', "stores/{$store->id}/features")->assertOk();
         $this->assertSame(['on' => false, 'source' => 'plan'], array_intersect_key($row($list, 'advanced_stats'), ['on' => 1, 'source' => 1]));
-        $this->assertSame('base', $row($list, 'live')['source']);
+        $this->assertSame('plan', $row($list, 'live')['source']);
+        $this->assertSame('base', $row($list, 'whatsapp_campaigns')['source']);
 
         // Offrir : motif obligatoire, date de fin au choix, noté dans le journal de la boutique
         $console('PUT', "stores/{$store->id}/features/advanced_stats", ['state' => 'on'])->assertStatus(422);
@@ -204,7 +210,7 @@ class FeaturesTest extends TestCase
         $this->logout();
         $this->signInConsole('07 01 02 03 04');
         $back = $console('PUT', "stores/{$store->id}/features/live", ['state' => null])->assertOk();
-        $this->assertSame('base', $row($back, 'live')['source']);
+        $this->assertSame('plan', $row($back, 'live')['source']);
         $this->assertSame(1, AdminAction::where('action', 'feature_reset')->count());
     }
 

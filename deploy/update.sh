@@ -114,7 +114,7 @@ main() {
     whatsapp_bridge_deps
     # Toujours lancé : sans effet s'il n'y a rien à appliquer
     as_app "php artisan migrate --force"
-    # Rôles et offres : à jour avec le code (les prix des offres modifiés dans la console sont conservés)
+    # Rôles à jour avec le code ; offres manquantes créées (celles qui existent gardent les réglages de la console)
     as_app "php artisan db:seed --class=RolesAndPermissionsSeeder --force"
     as_app "php artisan db:seed --class=PlanSeeder --force"
     # Nouvelle interface d'un coup (deux renommages instantanés) ; l'ancienne est gardée pour un retour en arrière

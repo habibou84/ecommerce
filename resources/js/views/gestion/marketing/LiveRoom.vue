@@ -480,8 +480,12 @@ async function redo() {
         <section v-if="live.orders_until" class="rounded-[20px] border-2 border-amber-300 bg-amber-50 p-4">
           <p class="text-sm font-extrabold uppercase tracking-wide text-amber-800">● Live terminé · commandes actives</p>
           <h3 class="mt-1 text-lg font-black">⏳ Commandes actives jusqu'à {{ ordersUntil }}</h3>
-          <p class="mt-1 text-sm text-slate-700">Les clients peuvent encore écrire A1, A2… sur WhatsApp. Ces commandes comptent dans ce live<template v-if="live.billing"> (retirées du solde à l'arrêt)</template>.</p>
+          <p class="mt-1 text-sm text-slate-700">Les clients peuvent encore écrire A1, A2… sur WhatsApp. Ces commandes comptent dans ce live.</p>
           <p class="mt-2 text-sm"><b>{{ live.orders_after ?? 0 }}</b> commande{{ (live.orders_after ?? 0) > 1 ? 's' : '' }} depuis la fin du live<template v-if="live.billing"> · <b>{{ live.billing.orders }}</b> en tout dans ce live</template></p>
+          <div v-if="live.paused" class="mt-2 space-y-2 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">
+            <p>Commandes Pro terminées : les codes ne sont plus pris.</p>
+            <button type="button" class="btn-brand w-full" @click="openRecharge()">Recharger et reprendre</button>
+          </div>
           <button type="button" class="mt-3 block w-full rounded-2xl border-2 border-orange-200 bg-orange-50 py-2.5 font-extrabold text-orange-800 disabled:opacity-60" :disabled="busy" @click="stopOrders">Arrêter les commandes maintenant</button>
         </section>
         <section class="overflow-hidden rounded-[24px] bg-brand-grad p-5 text-white">
@@ -495,15 +499,11 @@ async function redo() {
             <span class="rounded-xl bg-white/15 p-2"><b class="block text-lg">{{ live.summary.sold_out }} / {{ live.items.length }}</b>épuisé{{ live.summary.sold_out > 1 ? 's' : '' }}</span>
           </div>
         </section>
-        <!-- Solde : commandes de ce live retirées à la fermeture -->
+        <!-- Commandes Pro prises par ce live, et ce qu'il reste -->
         <section v-if="live.billing?.billed" class="rounded-[20px] border-2 border-amber-400 bg-amber-50 p-4">
-          <h3 class="font-display text-base font-extrabold">🧾 {{ live.billing.used }} commande{{ live.billing.used > 1 ? 's' : '' }} retirée{{ live.billing.used > 1 ? 's' : '' }} de votre solde</h3>
-          <p class="mt-1 text-xs text-slate-600">Une commande annulée ensuite reste comptée.</p>
-          <p class="mt-2 flex justify-between border-t border-amber-200 pt-2 text-sm"><span>Solde après ce live</span><b :class="live.billing.balance < 0 ? 'text-red-700' : ''">{{ live.billing.balance }} commandes</b></p>
-          <template v-if="live.billing.recharge">
-            <p class="mt-1 text-sm font-bold text-orange-900">Il faut au moins {{ live.billing.min_orders }} commandes pour ouvrir votre prochain live.</p>
-            <button type="button" class="mt-2 block w-full rounded-xl bg-slate-900 py-2.5 text-base font-black text-white" @click="openRecharge()">Recharger</button>
-          </template>
+          <h3 class="font-display text-base font-extrabold">🧾 {{ live.billing.orders }} commande{{ live.billing.orders > 1 ? 's' : '' }} Pro dans ce live</h3>
+          <p v-if="live.billing.left !== null" class="mt-2 flex justify-between border-t border-amber-200 pt-2 text-sm"><span>Il vous reste</span><b :class="live.billing.left ? '' : 'text-red-700'">{{ live.billing.left }} commande{{ live.billing.left > 1 ? 's' : '' }}</b></p>
+          <button v-if="live.billing.low" type="button" class="mt-2 block w-full rounded-xl bg-slate-900 py-2.5 text-base font-black text-white" @click="openRecharge()">Recharger</button>
         </section>
         <section v-if="waitingClients.length" class="card flex flex-wrap items-center gap-3 p-4">
           <ColorIcon name="clients" :size="44" />

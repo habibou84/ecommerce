@@ -114,7 +114,7 @@ class BoostAdsTest extends TestCase
     public function test_one_product_boost_is_created_at_meta_and_followed_with_its_orders(): void
     {
         $this->fakeMeta();
-        app(Credits::class)->update(['paid' => true, 'boost_weight' => 2]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 50, 'credits_welcomed_at' => now()])->save();
 
         // Ce qu'il faut : compte utilisable (actif, devise prise en charge) d'abord, page, public estimé
@@ -122,7 +122,7 @@ class BoostAdsTest extends TestCase
         $this->assertSame(['act_5', 'act_9'], array_column($setup['ad_accounts'], 'id'));
         $this->assertTrue($setup['ad_accounts'][0]['usable'] && $setup['ad_accounts'][0]['card']);
         $this->assertSame('444', $setup['pages'][0]['id']);
-        $this->assertSame(['counted' => true, 'weight' => 2, 'orders' => 50], $setup['fee']);
+        $this->assertSame(['orders' => 50], $setup['fee']);
         $this->storeApi($this->store, 'POST', 'marketing/boost/audience', ['ad_account_id' => 'act_5', 'zones' => ['cocody'], 'age_min' => 18, 'age_max' => 45, 'gender' => 'all'])
             ->assertOk()->assertJsonPath('data', ['lower' => 120000, 'upper' => 150000]);
 
@@ -142,19 +142,19 @@ class BoostAdsTest extends TestCase
         $this->assertStringContainsString('utm_content=b'.$boost['id'], $link['link']);
         $this->assertSame('ACTIVE', $this->sent('/camp1')['status']);
 
-        // Une commande venue de la pub (et une autre sans) : comptée et retirée du solde (2 commandes chacune ici)
+        // Une commande venue de la pub (et une autre sans) : comptée une fois
         $this->order(['utm_source' => 'facebook', 'utm_content' => 'b'.$boost['id']]);
         $this->order(['utm_source' => 'facebook']);
         $this->artisan('boosts:sync')->assertSuccessful();
         $row = $this->storeApi($this->store, 'GET', 'marketing/boosts')->assertOk()->json('data.0');
-        $this->assertSame(['active', 8199, 312, 1, 2], [$row['status'], $row['spend'], $row['clicks'], $row['orders'], $row['credits_used']]);
-        $this->assertSame(48, $this->store->fresh()->order_credits);
+        $this->assertSame(['active', 8199, 312, 1, 1], [$row['status'], $row['spend'], $row['clicks'], $row['orders'], $row['credits_used']]);
+        $this->assertSame(49, $this->store->fresh()->order_credits);
         // 8 199 F de pub pour 1 commande, sans prix d'achat saisi : le conseil demande le prix d'achat
         $this->assertSame(['kind' => 'cost', 'margin' => null], $row['advice']);
         // Relu sans nouvelle commande : rien de plus retiré
         app(BoostAds::class)->sync(Boost::find($boost['id']));
-        $this->assertSame(48, $this->store->fresh()->order_credits);
-        $this->storeApi($this->store, 'GET', 'credits')->assertJsonPath('data.usage.boosts.0.orders', -2);
+        $this->assertSame(49, $this->store->fresh()->order_credits);
+        $this->storeApi($this->store, 'GET', 'credits')->assertJsonPath('data.usage.boost', 1);
 
         // Pause, prolongation de 3 jours, arrêt
         $this->storeApi($this->store, 'POST', "marketing/boosts/{$boost['id']}/action", ['action' => 'pause'])->assertOk();
@@ -173,7 +173,7 @@ class BoostAdsTest extends TestCase
                 ['id' => 'autre', 'name' => 'Autre', 'filter' => '{"color":{"eq":"red"}}'],
                 ['id' => 'set7', 'name' => 'Boost 1 · tout le catalogue', 'filter' => '{"availability":{"eq":"in stock"}}'],
             ]])]);
-        app(Credits::class)->update(['paid' => true, 'boost_weight' => 2]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 50, 'credits_welcomed_at' => now()])->save();
 
         $this->launch(['kind' => 'catalog', 'product_ids' => null])->assertCreated();
@@ -184,7 +184,7 @@ class BoostAdsTest extends TestCase
     public function test_a_page_without_instagram_gets_a_facebook_only_ad(): void
     {
         $this->fakeMeta();
-        app(Credits::class)->update(['paid' => true, 'boost_weight' => 2]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 50, 'credits_welcomed_at' => now()])->save();
 
         $this->launch()->assertCreated();
@@ -196,7 +196,7 @@ class BoostAdsTest extends TestCase
     public function test_a_page_with_instagram_sends_its_account_with_the_ad(): void
     {
         $this->fakeMeta(['graph.facebook.com/*/444?*' => Http::response(['id' => '444', 'instagram_business_account' => ['id' => '9090']])]);
-        app(Credits::class)->update(['paid' => true, 'boost_weight' => 2]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 50, 'credits_welcomed_at' => now()])->save();
 
         $this->launch()->assertCreated();
@@ -417,11 +417,11 @@ class BoostAdsTest extends TestCase
         $this->assertSame(['failed', 'Meta : Page non autorisée (étape : visuel de la pub)'], [Boost::sole()->status, Boost::sole()->error]);
         $this->assertSame('DELETED', $this->sent('/camp1')['status']);
 
-        // Compte publicitaire inactif ou solde vide : refusé avant Meta
+        // Compte publicitaire inactif ou plus de commandes Pro : refusé avant Meta
         $this->launch(['ad_account_id' => 'act_9'])->assertStatus(422);
-        app(Credits::class)->update(['paid' => true]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 0, 'credits_welcomed_at' => now()])->save();
-        $this->launch()->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'solde'));
+        $this->launch()->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'commandes Pro'));
     }
 
     public function test_a_failed_boost_can_be_deleted_but_not_one_with_spend(): void
@@ -442,7 +442,7 @@ class BoostAdsTest extends TestCase
     public function test_a_boost_deleted_at_meta_ends_in_the_app_and_can_then_be_removed_if_it_has_no_activity(): void
     {
         $this->fakeMeta(['graph.facebook.com/*/ad1?*' => Http::response(['effective_status' => 'DELETED'])]);
-        app(Credits::class)->update(['paid' => true, 'boost_weight' => 2]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 50, 'credits_welcomed_at' => now()])->save();
         $id = $this->launch()->assertCreated()->json('data.id');
 
@@ -458,7 +458,7 @@ class BoostAdsTest extends TestCase
     public function test_a_boost_whose_campaign_was_deleted_at_meta_ends_too(): void
     {
         $this->fakeMeta(['graph.facebook.com/*/ad1?*' => Http::response(['effective_status' => 'CAMPAIGN_PAUSED', 'campaign' => ['effective_status' => 'DELETED']])]);
-        app(Credits::class)->update(['paid' => true, 'boost_weight' => 2]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 50, 'credits_welcomed_at' => now()])->save();
         $this->launch()->assertCreated();
 
@@ -590,7 +590,7 @@ class BoostAdsTest extends TestCase
     {
         $this->fakeMeta(['graph.facebook.com/*/camp1/insights*' => Http::response(['data' => [['spend' => '12.50', 'clicks' => '312', 'impressions' => '9000',
             'actions' => [['action_type' => 'link_click', 'value' => '312'], ['action_type' => 'onsite_conversion.messaging_conversation_started_7d', 'value' => '20']]]]])]);
-        app(Credits::class)->update(['paid' => true, 'boost_weight' => 1]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 50, 'credits_welcomed_at' => now()])->save();
         $boost = $this->whatsappBoost();
         $link = WhatsappLink::create(['store_id' => $this->store->id, 'status' => 'connected', 'phone' => '+2250700000001']);
@@ -612,7 +612,8 @@ class BoostAdsTest extends TestCase
 
         $boost = app(BoostAds::class)->sync($boost->fresh());
         $this->assertSame([20, 2, 1], [$boost->messages, $boost->orders, $boost->credits_used]);
-        $this->assertSame(49, (int) $this->store->fresh()->order_credits);
+        // 1 par la pub, 1 par le récap : jamais deux fois la même
+        $this->assertSame(48, (int) $this->store->fresh()->order_credits);
         $this->assertSame(410, app(BoostAds::class)->present($boost)['cost_per_message']);
 
         // Plus de 7 jours après la pub : la commande n'est plus rattachée

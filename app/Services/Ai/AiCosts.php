@@ -5,6 +5,7 @@ namespace App\Services\Ai;
 use App\Models\AiUsage;
 use App\Models\Store;
 use App\Services\Billing\PlanLimits;
+use App\Services\Billing\ProOrders;
 use Carbon\CarbonImmutable;
 
 /**
@@ -39,7 +40,7 @@ class AiCosts
                 'store' => $store ? ['id' => $store->id, 'name' => $store->name] : ['id' => (int) $storeId, 'name' => '(supprimée)'],
                 'plan' => $plan?->name,
                 'plan_price' => $plan?->monthly_price,
-                'quota' => $plan?->limits['ai_actions_per_month'] ?? null,
+                'quota' => $store ? app(ProOrders::class)->window($store)['ai'] : null,
                 'actions' => (int) $lines->sum('actions'),
                 'failures' => (int) $lines->sum('failures'),
                 'input_tokens' => (int) $lines->sum('input_tokens'),

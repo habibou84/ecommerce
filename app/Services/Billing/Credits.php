@@ -3,48 +3,35 @@
 namespace App\Services\Billing;
 
 use App\Enums\CancelReason;
-use App\Enums\Permission;
 use App\Exceptions\BusinessRuleException;
-use App\Models\AiUsage;
-use App\Models\Boost;
 use App\Models\LiveReservation;
 use App\Models\LiveSession;
 use App\Models\LiveSessionBill;
-use App\Models\Order;
-use App\Models\OrderCreditBill;
 use App\Models\PlatformSetting;
+use App\Models\ProOrder;
 use App\Models\Store;
 use App\Models\SubscriptionInvoice;
 use App\Models\User;
-use App\Notifications\CreditsNotice;
-use App\Services\Accounts\TeamNotifier;
-use App\Services\Ai\Assistant;
 use App\Services\Live\LiveSales;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Solde unique de la boutique : des commandes et des actions IA, achetés ensemble. Payantes : les commandes prises en
- * live ou par WhatsApp (récap du marchand, panier du catalogue WhatsApp, modèles), et celles venues d'un boost Meta
- * (1 commande chacune, réglable). Gratuites : la boutique en ligne et la saisie à la main. Deux façons de recharger : un
- * pack (commandes + IA incluse), parmi ceux réglés dans la console (l'un peut être conseillé), ou l'illimité 30 jours
- * (IA incluse). Des commandes et des actions IA sont offertes au départ. Tant que « commandes payantes » est éteint
- * dans la console, rien n'est compté.
+ * Packs de commandes Pro et réglages du compteur. Chaque formule comprend ses commandes Pro et autant d'actions IA
+ * (voir ProOrders, qui compte) ; un abonné qui a tout utilisé achète un pack (commandes et IA), parmi ceux réglés dans
+ * la console. Un pack n'a pas de date de fin et sert après les commandes de la formule.
  *
- * Les commandes d'un live sont retirées à la fin du live (même annulées ensuite, sauf les fausses), celles des
- * commandes WhatsApp chaque soir (hors live : seulement les confirmées, sauf les fausses), celles des boosts à chaque
- * relecture. Le solde peut passer sous zéro après un gros
- * live : le live suivant attend alors une recharge ; un live en cours n'est jamais coupé.
+ * Bilan des lives et des commandes WhatsApp : ici aussi, mais rien n'y est retiré, tout est compté à la commande.
  */
 class Credits
 {
     public const DEFAULTS = [
-        'paid' => false,
-        'month_price' => 7000, 'month_ai' => 1000,
-        'welcome_orders' => 50, 'welcome_ai' => 20,
-        'boost_weight' => 1,
-        'min_orders' => 10,
+        // Commandes Pro (et autant d'actions IA) de l'essai gratuit
+        'welcome_orders' => 50,
+        // Alerte quand il en reste ce nombre
         'alert_at' => 10,
+        // Jours laissés après l'échéance avant le retour à la formule gratuite
+        'grace_days' => 3,
         // Ancien réglage (PayDunya seul) : les recharges suivent désormais le moyen de console › Paiements
         'provider' => 'paydunya',
     ];
@@ -66,8 +53,10 @@ class Credits
     /** Paiements du solde (et anciens paiements des lives et de l'IA, pour l'historique) */
     public const KINDS = ['credits_pack', 'credits_month', 'live_credit', 'live_month', 'live_day', 'ai_pack'];
 
-    /** Un live resté ouvert plus longtemps est fermé (et compté) tout seul */
+    /** Un live resté ouvert plus longtemps est fermé tout seul */
     public const MAX_HOURS = 12;
+
+    public function __construct(private readonly ProOrders $pro, private readonly PlanLimits $limits) {}
 
     /** @return array<string, mixed> */
     private function saved(): array
@@ -81,7 +70,6 @@ class Credits
         $saved = $this->saved();
 
         return collect([...self::DEFAULTS, ...array_intersect_key($saved, self::DEFAULTS)])->map(fn ($v, $k) => match ($k) {
-            'paid' => (bool) $v,
             'provider' => (string) $v,
             default => (int) $v,
         })->all();
@@ -190,44 +178,10 @@ class Credits
         }
     }
 
-    /** Commandes et actions IA offertes au départ, une seule fois par boutique */
-    public function welcome(Store $store): void
-    {
-        if ($store->credits_welcomed_at !== null) {
-            return;
-        }
-        $s = $this->settings();
-        DB::transaction(function () use ($store, $s) {
-            $locked = Store::whereKey($store->id)->lockForUpdate()->firstOrFail();
-            if ($locked->credits_welcomed_at === null) {
-                $locked->forceFill([
-                    'credits_welcomed_at' => now(),
-                    'order_credits' => (int) $locked->order_credits + $s['welcome_orders'],
-                    'ai_credits' => (int) $locked->ai_credits + $s['welcome_ai'],
-                ])->save();
-            }
-        });
-        $store->refresh();
-    }
-
-    /** Illimité 30 jours en cours (ou ancien pass 24 h) : fin la plus lointaine, sinon null */
+    /** Ancien illimité 30 jours (ou pass 24 h) encore en cours : fin la plus lointaine, sinon null */
     public function coveredUntil(Store $store): ?CarbonInterface
     {
-        return collect([$store->live_pass_until, $store->live_month_until])->filter(fn ($at) => $at !== null && $at->isFuture())->sortDesc()->first();
-    }
-
-    /** Ces commandes sont-elles comptées pour cette boutique en ce moment ? */
-    public function counting(Store $store): bool
-    {
-        return $this->settings()['paid'] && $this->coveredUntil($store) === null;
-    }
-
-    /** Retire des commandes du solde (sous verrou ; peut passer sous zéro) */
-    public function debit(Store $store, int $orders): void
-    {
-        if ($orders > 0) {
-            Store::whereKey($store->id)->decrement('order_credits', $orders);
-        }
+        return $this->pro->unlimitedUntil($store);
     }
 
     /**
@@ -245,35 +199,17 @@ class Credits
             ->distinct()->count('order_id');
     }
 
-    /**
-     * Ouvrir les commandes d'un live : illimité en cours, sinon au moins le minimum de commandes dans le solde. Rien
-     * n'est compté quand les commandes payantes sont éteintes.
-     */
+    /** Ouvrir les commandes d'un live : il faut au moins une commande Pro à prendre */
     public function authorize(Store $store, LiveSession $session): void
     {
-        $s = $this->settings();
-        if (! $s['paid']) {
-            $session->forceFill(['billing' => 'free_mode'])->save();
-
-            return;
+        if (! $this->pro->open($store)) {
+            throw new BusinessRuleException(ProOrders::EMPTY, 'payment');
         }
-        $this->welcome($store);
-        DB::transaction(function () use ($store, $session, $s) {
-            $store = Store::whereKey($store->id)->lockForUpdate()->firstOrFail();
-            if ($this->coveredUntil($store) !== null) {
-                $session->forceFill(['billing' => 'month'])->save();
-
-                return;
-            }
-            if ((int) $store->order_credits < $s['min_orders']) {
-                throw new BusinessRuleException('Il te faut au moins '.$s['min_orders'].' commandes dans ton solde pour ouvrir les commandes. Recharge ton solde.', 'payment');
-            }
-            $session->forceFill(['billing' => 'credits'])->save();
-        });
+        $session->forceFill(['billing' => $this->pro->left($store) === null ? 'month' : 'credits'])->save();
     }
 
     /**
-     * Fin du live : ses commandes retirées du solde, une seule fois. Commandes WhatsApp : jour par jour.
+     * Bilan à la fin du live, une seule fois. Commandes WhatsApp : jour par jour.
      */
     public function bill(LiveSession $session): void
     {
@@ -288,19 +224,12 @@ class Credits
                 return;
             }
             $orders = $this->ordersOf($session);
-            $used = 0;
-            if ($session->billing === 'credits') {
-                $store = Store::whereKey($session->store_id)->lockForUpdate()->firstOrFail();
-                $used = $orders;
-                $this->debit($store, $used);
-            }
-            $session->forceFill(['billed_orders' => $orders, 'billed_offered' => 0, 'billed_amount' => $used, 'billed_at' => now()])->save();
+            $session->forceFill(['billed_orders' => $orders, 'billed_offered' => 0, 'billed_amount' => $session->billing === 'credits' ? $orders : 0, 'billed_at' => now()])->save();
         });
     }
 
     /**
-     * Commandes WhatsApp : chaque jour d'ouverture compté le soir venu (commandes du jour retirées du solde) ; à la
-     * fermeture ($closing), aussi le jour en cours, puis les totaux sont gardés sur la session.
+     * Commandes WhatsApp : bilan de chaque jour d'ouverture, fait le soir venu ; à la fermeture ($closing), aussi le jour en cours, puis les totaux sont gardés sur la session.
      */
     public function billWhatsApp(LiveSession $session, bool $closing): void
     {
@@ -336,194 +265,94 @@ class Credits
                 return;
             }
             $orders = $this->ordersOf($session, $day);
-            // Ouvertes pendant l'illimité : comptées comme d'habitude une fois les 30 jours finis
-            $used = $session->billing === 'credits' || ($session->billing === 'month' && $this->coveredUntil($store) === null) ? $orders : 0;
-            $this->debit($store, $used);
+            $used = $session->billing === 'credits' ? $orders : 0;
             LiveSessionBill::create(['store_id' => $store->id, 'live_session_id' => $session->id, 'day' => $day->toDateString(),
                 'orders' => $orders, 'offered' => 0, 'amount' => $used]);
         });
     }
 
-    /**
-     * Commandes WhatsApp en pause : commandes payantes, pas d'illimité, et solde à zéro après les jours déjà comptés.
-     * Les nouveaux codes ne sont plus pris ; recharger relance les commandes.
-     */
+    /** Commandes Pro terminées : ce live (ou ces commandes WhatsApp) n'en prend plus ; une recharge les relance */
     public function paused(LiveSession $session): bool
     {
-        if (! $session->isWhatsApp() || $session->billing === 'free_mode' || ! $this->settings()['paid']) {
-            return false;
-        }
         $store = Store::find($session->store_id);
 
-        return $store !== null && $this->coveredUntil($store) === null && (int) $store->order_credits <= 0;
+        return $store !== null && ! $this->pro->open($store);
     }
 
     /**
-     * Pendant le live (ou après) : commandes prises, solde, solde après le live. Null quand rien n'est compté.
+     * Pendant le live (ou après) : commandes prises, et commandes Pro restantes (null : sans limite).
      *
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
-    public function progress(LiveSession $session): ?array
+    public function progress(LiveSession $session): array
     {
-        if ($session->billing !== 'credits') {
-            return null;
-        }
         $store = Store::findOrFail($session->store_id);
         $billed = $session->billed_at !== null;
         $days = $session->isWhatsApp() ? $session->bills()->get() : collect();
-        $orders = match (true) {
-            $billed => (int) $session->billed_orders,
-            $session->isWhatsApp() => $this->ordersOf($session, now($store->timezone ?: config('app.timezone'))),
-            default => $this->ordersOf($session),
-        };
-        $balance = (int) $store->order_credits;
-        $min = $this->settings()['min_orders'];
+        $left = $this->pro->left($store);
 
         return [
-            'orders' => $orders,
-            'used' => $billed ? (int) $session->billed_amount : $orders,
-            'balance' => $balance,
-            // Pendant : le solde quand ces commandes seront retirées ; après : le solde actuel
-            'after' => $billed ? $balance : $balance - $orders,
-            'recharge' => $billed && $balance < $min,
-            'min_orders' => $min,
+            'orders' => match (true) {
+                $billed => (int) $session->billed_orders,
+                $session->isWhatsApp() => $this->ordersOf($session, now($store->timezone ?: config('app.timezone'))),
+                default => $this->ordersOf($session),
+            },
+            'left' => $left,
+            // Avertissement affiché à l'écran du live
+            'low' => $left !== null && $left <= $this->settings()['alert_at'],
             'billed' => $billed,
             'per_day' => $session->isWhatsApp(),
-            'days' => $days->map(fn (LiveSessionBill $b) => ['day' => $b->day->toDateString(), 'orders' => $b->orders, 'used' => $b->amount])->values()->all(),
+            'days' => $days->map(fn (LiveSessionBill $b) => ['day' => $b->day->toDateString(), 'orders' => $b->orders])->values()->all(),
         ];
     }
 
-    /**
-     * « récap » du marchand : refusé quand les commandes sont comptées et que le solde est vide (un récap déjà envoyé
-     * reste confirmable, même sous zéro).
-     */
+    /** « récap » du marchand : refusé quand il ne reste plus de commandes Pro */
     public function canRecap(Store $store): bool
     {
-        return ! $this->counting($store) || (int) $store->fresh()->order_credits > 0;
+        return $this->pro->open($store);
     }
 
     /**
-     * Commandes WhatsApp hors live (récap, catalogue, modèles) confirmées les jours passés (heure de la boutique) :
-     * retirées du solde, un jour compté par boutique. Les fausses (faux numéro, fraude, doublon) annulées avant ne
-     * comptent pas. Alerte quand le solde passe sous le seuil. Renvoie le nombre de commandes retirées.
-     */
-    public function billOrders(): int
-    {
-        $fake = [CancelReason::WrongNumber->value, CancelReason::Fraud->value, CancelReason::Duplicate->value];
-        $total = 0;
-        $storeIds = Order::withoutGlobalScopes()->where('credit_due', true)->whereNull('credit_billed_at')->whereNotNull('confirmed_at')
-            ->distinct()->pluck('store_id');
-        foreach ($storeIds as $storeId) {
-            $total += DB::transaction(function () use ($storeId, $fake) {
-                $store = Store::whereKey($storeId)->lockForUpdate()->first();
-                if ($store === null) {
-                    return 0;
-                }
-                $tz = $store->timezone ?: config('app.timezone');
-                $today = now($tz)->startOfDay();
-                $orders = Order::withoutGlobalScopes()->where('store_id', $store->id)->where('credit_due', true)->whereNull('credit_billed_at')
-                    ->where('confirmed_at', '<', $today->copy()->utc())->get(['id', 'confirmed_at', 'cancel_reason', 'credit_channel']);
-                if ($orders->isEmpty()) {
-                    return 0;
-                }
-                [$false, $counted] = $orders->partition(fn (Order $o) => $o->cancel_reason !== null && in_array($o->cancel_reason->value, $fake, true));
-                $before = (int) $store->order_credits;
-                foreach ($counted->groupBy(fn (Order $o) => $o->confirmed_at->copy()->setTimezone($tz)->toDateString()) as $day => $group) {
-                    $bill = OrderCreditBill::forStore($store->id)->firstOrNew(['store_id' => $store->id, 'day' => $day]);
-                    $detail = $bill->detail ?? [];
-                    foreach ($group->countBy('credit_channel') as $channel => $count) {
-                        $detail[$channel] = ($detail[$channel] ?? 0) + $count;
-                    }
-                    $bill->fill(['orders' => (int) $bill->orders + $group->count(), 'amount' => (int) $bill->amount + $group->count(), 'detail' => $detail])->save();
-                }
-                $this->debit($store, $counted->count());
-                Order::withoutGlobalScopes()->whereIn('id', $counted->pluck('id'))->update(['credit_billed_at' => now()]);
-                Order::withoutGlobalScopes()->whereIn('id', $false->pluck('id'))->update(['credit_due' => false, 'credit_billed_at' => now()]);
-                $this->alertLow($store, $before, $before - $counted->count());
-
-                return $counted->count();
-            });
-        }
-
-        return $total;
-    }
-
-    /**
-     * Solde passé sous le seuil d'alerte (ou à zéro) : l'équipe est prévenue, une fois par passage.
-     */
-    private function alertLow(Store $store, int $before, int $after): void
-    {
-        $at = $this->settings()['alert_at'];
-        if ($before === $after || $this->coveredUntil($store) !== null) {
-            return;
-        }
-        $title = match (true) {
-            $before > 0 && $after <= 0 => 'Ton solde de commandes est à zéro',
-            $before > $at && $after <= $at => "Il te reste {$after} commande".($after > 1 ? 's' : '').' dans ton solde',
-            default => null,
-        };
-        if ($title !== null) {
-            DB::afterCommit(fn () => app(TeamNotifier::class)->notify($store, Permission::BillingManage->value,
-                new CreditsNotice($store->id, $title, 'Recharge pour continuer à envoyer des récaps et prendre des commandes WhatsApp.')));
-        }
-    }
-
-    /**
-     * Ce que voit la boutique : solde, packs et illimité, ce qui a été utilisé ce mois-ci, paiements.
+     * Ce que voit la boutique : commandes Pro et actions IA restantes, ce que comprend la formule, packs achetés,
+     * commandes de la période par façon de vendre, paiements.
      *
      * @return array<string, mixed>
      */
     public function overview(Store $store): array
     {
-        $s = $this->settings();
-        if ($s['paid']) {
-            $this->welcome($store);
-        }
         $store->refresh();
-        $orders = (int) $store->order_credits;
-        $since = now()->startOfMonth();
+        $window = $this->pro->window($store);
+        $left = $this->pro->left($store);
         $covered = $this->coveredUntil($store);
-
-        $lives = LiveSession::forStore($store->id)->where('billing', 'credits')->where('channel', 'live')->where('billed_at', '>=', $since)
-            ->latest('billed_at')->get(['id', 'title', 'started_at', 'billed_amount'])
-            ->map(fn (LiveSession $l) => ['kind' => 'live', 'label' => $l->title ?: 'Live', 'at' => $l->started_at?->toIso8601String(), 'orders' => -(int) $l->billed_amount]);
-        $whatsapp = (int) LiveSessionBill::forStore($store->id)->where('day', '>=', $since->toDateString())->sum('amount');
-        $orderBills = OrderCreditBill::forStore($store->id)->where('day', '>=', $since->toDateString())->get(['amount', 'detail']);
-        $whatsappOrders = (int) $orderBills->sum('amount');
-        // Détail par façon de vendre : recap, catalog, models (la vente automatique)
-        $whatsappDetail = [];
-        foreach ($orderBills as $bill) {
-            foreach ($bill->detail ?? [] as $channel => $count) {
-                $whatsappDetail[$channel] = ($whatsappDetail[$channel] ?? 0) + (int) $count;
-            }
-        }
-        $boosts = Boost::forStore($store->id)->where('credits_used', '>', 0)->where('updated_at', '>=', $since)->get(['id', 'name', 'credits_used'])
-            ->map(fn (Boost $b) => ['kind' => 'boost', 'label' => $b->name, 'at' => null, 'orders' => -(int) $b->credits_used]);
-        $ai = AiUsage::where('store_id', $store->id)->where('succeeded', true)->whereNotIn('feature', Assistant::INCLUDED)->where('created_at', '>=', $since)->count();
+        $aiUsed = $this->limits->used($store, 'ai_actions_per_month');
+        $channels = ProOrder::where('store_id', $store->id)->whereNull('released_at')->where('created_at', '>=', $window['start'])
+            ->selectRaw('channel, count(*) as n')->groupBy('channel')->pluck('n', 'channel');
 
         return [
-            'paid' => $s['paid'],
-            'orders' => $orders,
-            'ai' => (int) $store->ai_credits,
-            'low' => $s['paid'] && $covered === null && $orders <= $s['alert_at'],
+            'plan' => $this->limits->plan($store)?->name,
+            // Restantes en tout (null : sans limite)
+            'orders' => $left,
+            'ai' => $window['ai'] === null ? null : max(0, $window['ai'] - $aiUsed) + max(0, (int) $store->ai_credits),
+            // Comprises dans la formule pour la période, et déjà utilisées
+            'included' => $window['orders'],
+            'used' => $this->pro->used($store, $window),
+            'ai_included' => $window['ai'],
+            'ai_used' => $aiUsed,
+            'period_end' => $window['end']->toIso8601String(),
+            'trial' => $window['trial'],
+            // Packs achetés, pas encore utilisés
+            'extra' => max(0, (int) $store->order_credits),
+            'extra_ai' => max(0, (int) $store->ai_credits),
+            'low' => $left !== null && $left <= $this->settings()['alert_at'] && ($window['orders'] !== 0 || $left > 0),
             'month_until' => $covered?->toIso8601String(),
             'packs' => $this->packs(),
-            'month' => ['price' => $s['month_price'], 'ai' => $s['month_ai']],
-            'min_orders' => $s['min_orders'],
-            'boost_weight' => $s['boost_weight'],
+            'can_buy' => $this->canBuy($store),
             // Moyen de console › Paiements : lien marchand Wave (numéro qui paie, QR code, « J'ai payé ») ou prestataire
             'manual_payment' => app(BillingSettings::class)->manual(),
             'wave_qr_url' => app(BillingSettings::class)->manual() ? app(BillingSettings::class)->qrUrl() : null,
-            // Le prochain live peut-il s'ouvrir : rien n'est compté, illimité, oui, ou recharge demandée
-            'next' => ! $s['paid'] ? 'free_mode' : ($covered !== null ? 'covered' : ($orders >= $s['min_orders'] ? 'ok' : 'pay')),
-            'usage' => [
-                'lives' => $lives->values()->all(),
-                'whatsapp' => $whatsapp,
-                'whatsapp_orders' => $whatsappOrders,
-                'whatsapp_detail' => (object) $whatsappDetail,
-                'boosts' => $boosts->values()->all(),
-                'ai' => $ai,
-            ],
+            // Le prochain live peut-il s'ouvrir
+            'next' => $left === null ? 'covered' : ($left > 0 ? 'ok' : 'pay'),
+            'usage' => (object) $channels->map(fn ($n) => (int) $n)->all(),
             'payments' => SubscriptionInvoice::forStore($store->id)->whereIn('kind', self::KINDS)->whereIn('status', ['paid', 'offered', 'pending'])
                 ->latest('id')->limit(30)->get()->map(fn (SubscriptionInvoice $i) => [
                     'number' => $i->number, 'kind' => $i->kind, 'label' => self::label($i), 'amount' => $i->amount,
@@ -534,6 +363,14 @@ class Credits
                     'claimed_at' => $i->provider === 'wave_link' ? ($i->raw['claimed_at'] ?? null) : null,
                 ])->all(),
         ];
+    }
+
+    /** Packs réservés aux boutiques qui ont une formule avec des commandes Pro (payée ou offerte, pas l'essai) */
+    public function canBuy(Store $store): bool
+    {
+        $window = $this->pro->window($store);
+
+        return ! $window['trial'] && $window['orders'] !== 0;
     }
 
     public static function label(SubscriptionInvoice $invoice): string
@@ -548,24 +385,21 @@ class Credits
     }
 
     /**
-     * Facture d'un pack affiché (par son id) ou de l'illimité 30 jours, payée par le moyen choisi dans console › Paiements
-     * (lien marchand Wave : $payerPhone, le numéro Wave qui paie).
+     * Facture d'un pack affiché (par son id), payée par le moyen choisi dans console › Paiements (lien marchand Wave :
+     * $payerPhone, le numéro Wave qui paie).
      */
-    public function checkout(Store $store, string $kind, User $user, ?int $pack = null, ?string $payerPhone = null): SubscriptionInvoice
+    public function checkout(Store $store, User $user, ?int $pack = null, ?string $payerPhone = null): SubscriptionInvoice
     {
-        $s = $this->settings();
-        if ($kind === 'month') {
-            $data = ['kind' => 'credits_month', 'billing_cycle' => 'monthly', 'amount' => $s['month_price'], 'ai_actions' => $s['month_ai']];
-        } else {
-            $chosen = $pack === null ? null : collect($this->packs())->firstWhere('index', $pack);
-            if (! $chosen || $chosen['orders'] <= 0) {
-                throw new BusinessRuleException('Choisis un pack.', 'pack');
-            }
-            $data = ['kind' => 'credits_pack', 'billing_cycle' => 'once', 'amount' => $chosen['price'], 'credit_orders' => $chosen['orders'], 'ai_actions' => $chosen['ai']];
+        if (! $this->canBuy($store)) {
+            throw new BusinessRuleException('Choisis d\'abord une formule : les packs s\'ajoutent à un abonnement.', 'plan');
         }
-        $invoice = new SubscriptionInvoice($data);
+        $chosen = $pack === null ? null : collect($this->packs())->firstWhere('index', $pack);
+        if (! $chosen || $chosen['orders'] <= 0) {
+            throw new BusinessRuleException('Choisis un pack.', 'pack');
+        }
+        $data = ['kind' => 'credits_pack', 'billing_cycle' => 'once', 'amount' => $chosen['price'], 'credit_orders' => $chosen['orders'], 'ai_actions' => $chosen['ai']];
 
-        return app(Billing::class)->payCredits($store, $user, $data, self::label($invoice).' · '.$store->name, $payerPhone);
+        return app(Billing::class)->payCredits($store, $user, $data, self::label(new SubscriptionInvoice($data)).' · '.$store->name, $payerPhone);
     }
 
     /**
@@ -581,7 +415,7 @@ class Credits
                 $orders = $invoice->kind === 'credits_pack' ? (int) $invoice->credit_orders : intdiv((int) $invoice->amount, max(1, $this->packs()[0]['unit'] ?? 1));
                 $store->forceFill(['order_credits' => (int) $store->order_credits + $orders, 'ai_credits' => (int) $store->ai_credits + $ai])->save();
 
-                return $orders.' commandes'.($ai ? ' et '.$ai.' actions IA' : '').' ajoutées : solde de '.$store->order_credits.' commandes';
+                return $orders.' commandes'.($ai ? ' et '.$ai.' actions IA' : '').' ajoutées';
             case 'ai_pack':
                 $store->forceFill(['ai_credits' => (int) $store->ai_credits + $ai])->save();
 

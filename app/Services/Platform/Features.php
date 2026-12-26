@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Notifications\FeatureOfferEnding;
 use App\Services\Billing\BillingSettings;
 use App\Services\Billing\PlanLimits;
+use App\Services\Billing\ProOrders;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -166,7 +167,13 @@ class Features
             $this->plans[$store->id] = app(PlanLimits::class)->plan($store);
         }
 
-        return $this->plans[$store->id]?->removes($key) ?? false;
+        if (! ($this->plans[$store->id]?->removes($key) ?? false)) {
+            return false;
+        }
+
+        // Commandes ou actions IA déjà achetées : utilisables jusqu'au bout, même en formule gratuite
+        return $key === 'ai' ? (int) $store->ai_credits <= 0
+            : ! (in_array($key, ProOrders::TOOLS, true) && app(ProOrders::class)->bought($store));
     }
 
     /** La boutique a-t-elle droit à la fonction ? (interrupteur, exception, puis offre) */

@@ -92,7 +92,7 @@ async function redo(live) {
 
     <RouterLink to="/gestion/mon-offre?onglet=solde" class="card flex items-center gap-3 p-4 text-sm">
       <span class="text-2xl" aria-hidden="true">💳</span>
-      <span class="min-w-0 flex-1"><b class="block">Mon solde</b><span class="text-slate-600">Commandes retirées par live, recharges et actions IA.</span></span>
+      <span class="min-w-0 flex-1"><b class="block">Mes commandes Pro</b><span class="text-slate-600">Ce qui est utilisé, packs et actions IA.</span></span>
       <span class="font-bold text-slate-900">Voir ▸</span>
     </RouterLink>
 

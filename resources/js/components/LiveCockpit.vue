@@ -14,6 +14,7 @@ import LiveCopilot from './live/LiveCopilot.vue'
 import LiveMysteryEditor from './live/LiveMysteryEditor.vue'
 import { launch, useLivePlan, useMomentLog } from '../lib/liveShow'
 import { pinChanges, pinCodes, pinSignature } from '../lib/livePin'
+import { openRecharge } from '../lib/credits'
 import { useAuthStore } from '../stores/auth'
 
 /**
@@ -551,19 +552,26 @@ const ago = (iso) => {
     <!-- Commandes ouvertes : durée, montant, menu ⋯, ✕ -->
     <div class="flex items-center gap-2 px-0.5 text-white">
       <span class="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-600" aria-hidden="true" />
-      <b class="whitespace-nowrap text-sm font-black">COMMANDES OUVERTES</b>
+      <b class="whitespace-nowrap text-sm font-black">{{ live.paused ? 'ARRÊTÉ' : 'COMMANDES OUVERTES' }}</b>
       <span class="whitespace-nowrap text-xs font-bold text-slate-400">{{ duration }}</span>
       <b class="ml-auto whitespace-nowrap text-lg font-black">{{ money(live.summary?.amount ?? 0) }}</b>
       <button type="button" class="grid h-9 w-9 place-items-center rounded-full bg-white/15 text-lg font-black text-white" aria-label="Plus" :aria-expanded="menu" @click="menu = !menu">⋯</button>
       <button type="button" class="grid h-9 w-9 place-items-center rounded-full bg-white text-lg font-black text-slate-900" aria-label="Fermer (le live continue)" @click="emit('close')">✕</button>
     </div>
-    <!-- Solde : commandes prises pendant le live et solde quand elles seront retirées -->
+    <!-- Commandes prises, et commandes Pro restantes : prévenu avant la fin, arrêté à zéro -->
     <div v-if="live.billing" class="rounded-xl bg-[#1e2638] px-3 py-2 text-white">
       <div class="flex items-center justify-between text-sm font-extrabold">
         <span>{{ live.billing.orders }} commande{{ live.billing.orders > 1 ? 's' : '' }}</span>
-        <span :class="live.billing.after < 0 ? 'text-amber-300' : 'text-emerald-300'">Solde après le live : {{ live.billing.after }}</span>
+        <span v-if="live.billing.left !== null" :class="live.billing.low ? 'text-amber-300' : 'text-emerald-300'">Reste {{ live.billing.left }} commande{{ live.billing.left > 1 ? 's' : '' }} Pro</span>
       </div>
-      <p v-if="live.billing.after < 0 && !live.billing.billed" class="mt-1.5 rounded-lg bg-amber-400/15 px-2 py-1 text-sm font-bold text-amber-200">⚠️ Solde trop bas : le live continue, rechargez avant le prochain.</p>
+      <div v-if="live.paused" class="mt-1.5 space-y-2 rounded-lg bg-red-600 p-2.5 text-sm font-bold" role="alert">
+        <p>⛔ Commandes Pro terminées : le live ne prend plus de commandes. Celles déjà prises sont gardées.</p>
+        <button type="button" class="w-full rounded-lg bg-white py-2 font-black text-red-700" @click="openRecharge()">Recharger et reprendre</button>
+      </div>
+      <div v-else-if="live.billing.low" class="mt-1.5 flex items-center gap-2 rounded-lg bg-amber-400/15 px-2 py-1.5 text-sm font-bold text-amber-200" role="status">
+        <span class="flex-1">⚠️ À zéro, le live s'arrête de prendre des commandes.</span>
+        <button type="button" class="shrink-0 rounded-lg bg-amber-300 px-3 py-1.5 font-black text-slate-900" @click="openRecharge()">Recharger</button>
+      </div>
     </div>
     <div v-if="menu" class="grid grid-cols-2 gap-1.5 rounded-2xl bg-white p-2 text-sm font-extrabold text-slate-900">
       <button type="button" class="rounded-xl bg-slate-100 py-2.5" @click="menu = false; emit('share')">📤 Lien du live</button>
