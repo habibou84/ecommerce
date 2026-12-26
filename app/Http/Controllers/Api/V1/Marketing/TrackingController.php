@@ -6,6 +6,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Services\Marketing\CatalogFeed;
+use App\Services\Marketing\Conversions;
 use App\Services\Marketing\MetaAds;
 use App\Services\Platform\Features;
 use App\Services\Social\MetaSocial;
@@ -33,6 +34,9 @@ class TrackingController extends Controller
             'has_capi_token' => filled($store->meta_capi_token),
             // Achats envoyés par le serveur ces 30 derniers jours
             'conversions_sent' => Order::where('conversion_sent_at', '>=', now()->subDays(30))->count(),
+            // Commandes livrées et encaissées envoyées sur la même période
+            'delivered_sent' => Order::where('delivered_conversion_sent_at', '>=', now()->subDays(30))->count(),
+            'delivered_event' => Conversions::DELIVERED,
             // Flux du catalogue pour Meta (Facebook, Instagram, WhatsApp) et Google Merchant
             // Catalogue Meta et branchement en un clic : seulement quand la console les a allumés
             'catalog_feed_url' => app(Features::class)->enabled('meta_catalog', $store) ? app(CatalogFeed::class)->url($store) : null,

@@ -7,7 +7,7 @@ namespace App\Notifications;
  */
 class CarrierLowStock extends StoreNotification
 {
-    public function __construct(int $storeId, private readonly string $carrier, private readonly string $product, private readonly int $available)
+    public function __construct(int $storeId, private readonly string $carrier, private readonly string $product, private readonly int $available, private readonly ?int $connectionId = null, private readonly int $waiting = 0)
     {
         parent::__construct($storeId);
     }
@@ -17,8 +17,10 @@ class CarrierLowStock extends StoreNotification
         return [
             'kind' => $this->available <= 0 ? 'out_of_stock' : 'low_stock',
             'title' => ($this->available <= 0 ? 'Rupture de stock chez ' : 'Stock bas chez ').$this->carrier,
-            'body' => $this->product.' : '.max(0, $this->available).' disponible'.($this->available > 1 ? 's' : '').' à l\'entrepôt',
-            'url' => '/gestion/livraisons/entreprises',
+            'body' => $this->product.' : '.max(0, $this->available).' disponible'.($this->available > 1 ? 's' : '').' à l\'entrepôt'
+                .($this->waiting > 0 ? '. '.$this->waiting.' commande'.($this->waiting > 1 ? 's attendent' : ' attend').' ce stock' : '').'. Annoncez un dépôt.',
+            // Ouvre l'annonce du dépôt chez cette entreprise
+            'url' => $this->connectionId ? '/gestion/livraisons/entreprises/'.$this->connectionId.'/depot' : '/gestion/livraisons/entreprises',
         ];
     }
 }

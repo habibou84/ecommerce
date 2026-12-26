@@ -123,6 +123,7 @@ class BoostController extends Controller
             'product_ids' => ['exclude_if:kind,catalog', 'required', 'array', 'min:1', 'max:10'],
             'product_ids.*' => ['integer'],
             'collection_id' => ['nullable', 'integer'],
+            'destination' => ['nullable', Rule::in(['shop', 'whatsapp'])],
         ]);
         $collection = $data['kind'] === 'catalog' && ! empty($data['collection_id']) ? Collection::findOrFail($data['collection_id']) : null;
         $products = match (true) {
@@ -132,6 +133,6 @@ class BoostController extends Controller
         };
         abort_if($products->isEmpty(), 422, 'Aucun produit en ligne à présenter.');
 
-        return response()->json(['data' => $writer->propose($this->currentStore(), $request->user(), $data['kind'], $products, $collection?->title)]);
+        return response()->json(['data' => $writer->propose($this->currentStore(), $request->user(), $data['kind'], $products, $collection?->title, ($data['destination'] ?? 'shop') === 'whatsapp')]);
     }
 }

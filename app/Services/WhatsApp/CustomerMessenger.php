@@ -250,6 +250,66 @@ class CustomerMessenger
         return ($account->template_status['order_expedited'] ?? null) === 'APPROVED' ? $this->forOrder($order, 'order_expedited') : null;
     }
 
+    /**
+     * Commande confiée à une entreprise de livraison : le jour qu'elle a fixé (heure limite, jours de passage) est dit au
+     * client, dans sa conversation (gratuit, sans modèle), s'il a écrit depuis moins de 24 h. null sinon.
+     */
+    public function deliveryDay(Shipment $shipment): ?OutboundMessage
+    {
+        $order = $shipment->order;
+        // Jibiat laisse la date vide pour une livraison le jour même (journée encore ouverte)
+        $day = $shipment->scheduled_date ?? ($shipment->connection?->isApi() ? today() : null);
+        if ($order === null || $day === null) {
+            return null;
+        }
+        $when = match (true) {
+            $day->isToday() => 'aujourd\'hui',
+            $day->isTomorrow() => 'demain ('.$day->locale('fr')->translatedFormat('l j F').')',
+            default => 'le '.$day->locale('fr')->translatedFormat('l j F'),
+        };
+        $name = Str::before((string) ($order->customer_name ?: ''), ' ');
+        $text = trim('Bonjour '.$name).', votre commande '.$order->reference().' est partie chez '.($shipment->connection?->name ?? 'notre entreprise de livraison')
+            .' : livraison prévue '.$when.'. Vous serez appelé avant le passage du livreur.';
+
+        return $this->inConversation($order, 'order_delivery_day', $text);
+    }
+
+    /**
+     * Stock manquant à l'envoi : le client sait que sa commande est bien prise et qu'elle partira un peu plus tard.
+     */
+    public function stockDelay(Order $order): ?OutboundMessage
+    {
+        $name = Str::before((string) ($order->customer_name ?: ''), ' ');
+        $text = trim('Bonjour '.$name).', votre commande '.$order->reference().' est bien prise. Un article arrive dans notre stock : '
+            .'elle partira en livraison dès qu\'il est là, nous vous prévenons.';
+
+        return $this->inConversation($order, 'order_stock_delay', $text);
+    }
+
+    /**
+     * Message dans la conversation du client, seulement s'il a écrit depuis moins de 24 h (sans modèle Meta).
+     */
+    private function inConversation(Order $order, string $event, string $text): ?OutboundMessage
+    {
+        $account = WhatsappAccount::forStore($order->store_id)->first();
+        if ($account === null || $account->status !== 'active' || blank($order->customer_phone)) {
+            return null;
+        }
+        $conversation = Conversation::forStore($order->store_id)->where('channel', 'whatsapp')->where('contact', $order->customer_phone)->first();
+        if (! $conversation?->canReply()) {
+            return null;
+        }
+
+        $message = OutboundMessage::create([
+            'store_id' => $account->store_id, 'channel' => 'whatsapp', 'to_phone' => $order->customer_phone, 'event' => $event,
+            'body' => $text, 'related_type' => 'order', 'related_id' => $order->id, 'status' => 'queued',
+        ]);
+        SendWhatsAppMessage::dispatch($message->id, [], [], $text)->afterCommit();
+        $this->inbox->logAutomatic($account->store_id, $order->customer_phone, '🤖 '.$text);
+
+        return $message;
+    }
+
     private function confirmationText(Order $order): string
     {
         $texts = app(MessageTexts::class);

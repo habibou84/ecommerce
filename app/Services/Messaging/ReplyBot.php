@@ -448,13 +448,13 @@ class ReplyBot
         return ! $earlier && Cache::add(self::key('welcome', $conversation), true, now()->addHours(12));
     }
 
-    /** Article d'une pub du boost (le premier de la pub) */
+    /** Article d'une pub du boost ; une pub de plusieurs articles ne dit pas lequel : le bot suit alors le message */
     private function adProduct(Store $store, string $adId): ?int
     {
         $ids = Boost::forStore($store->id)->where('ad_id', $adId)->value('product_ids');
         $ids = is_string($ids) ? json_decode($ids, true) : $ids;
 
-        return is_array($ids) && isset($ids[0]) ? (int) $ids[0] : null;
+        return is_array($ids) && count($ids) === 1 ? (int) $ids[0] : null;
     }
 
     /**

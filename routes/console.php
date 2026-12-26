@@ -27,6 +27,7 @@ use App\Services\Domains\CustomDomains;
 use App\Services\Finance\RecurringExpenses;
 use App\Services\Live\LiveCheckout;
 use App\Services\Live\LiveSales;
+use App\Services\Marketing\Conversions;
 use App\Services\Orders\OrderAlerts;
 use App\Services\Orders\OrderDesk;
 use App\Services\Partners\PartnerReferrals;
@@ -34,6 +35,7 @@ use App\Services\Places\PlaceLocator;
 use App\Services\Platform\BackupStatus;
 use App\Services\Platform\Features;
 use App\Services\Reports\DailyReport;
+use App\Services\Shipping\CarrierArrivals;
 use App\Services\Shipping\CarrierConnections;
 use App\Services\Shipping\CarrierDirectConnect;
 use App\Services\Shipping\CarrierEvents;
@@ -68,6 +70,8 @@ Artisan::command('shipping:sync', function (CarrierEvents $events) {
 })->purpose('Synchronise les expéditions avec les entreprises de livraison');
 
 Schedule::command('shipping:sync')->everyTenMinutes()->withoutOverlapping()->runInBackground();
+// Arrivages annoncés à une entreprise pour un jour passé, pas encore reçus : l'équipe est prévenue une fois, le matin
+Schedule::call(fn () => app(CarrierArrivals::class)->notifyLate())->dailyAt('07:50')->name('shipping:late-arrivals')->withoutOverlapping();
 // Référentiel des lieux (socle) : nouveaux quartiers ajoutés aux lieux communs
 Schedule::command('places:sync')->hourly()->withoutOverlapping();
 // Connexion directe : demandes en cours relues chez l'entreprise (décision perdue), au plus toutes les 15 minutes
@@ -233,6 +237,8 @@ Schedule::command('exports:purge')->dailyAt('04:10');
 
 // Données personnelles gardées le temps utile : reçus de webhooks et paniers abandonnés, effacés après 90 jours
 Schedule::command('model:prune', ['--model' => [PaymentWebhookReceipt::class, CarrierWebhookReceipt::class, Cart::class]])->dailyAt('04:20');
+// Visite du client gardée pour Meta : effacée des commandes annulées, retournées ou de plus de 90 jours
+Schedule::call(fn () => app(Conversions::class)->forgetVisits())->dailyAt('04:25')->name('conversions:forget-visits')->withoutOverlapping();
 
 Artisan::command('billing:run', function (Billing $billing) {
     $counts = $billing->run();
