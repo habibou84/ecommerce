@@ -183,6 +183,18 @@ class DemoStorage extends Command
 
         $robe = $variants['AM-ROBE-WAX'];
         $sac = $variants['AM-SAC-RAPHIA'];
+        $ensemble = $variants['AM-ENSEMBLE'];
+        // Pub « messages WhatsApp » (vidéo du Boost WhatsApp) : discussions ouvertes et commandes prises par la vente automatique
+        $boost = (new Boost)->forceFill([
+            'store_id' => $store->id, 'kind' => 'product', 'destination' => 'whatsapp', 'product_ids' => [$ensemble->product_id],
+            'name' => $ensemble->product->title, 'daily_budget' => 2500, 'days' => 7,
+            'message' => '✨ '.$ensemble->product->title.' : écris-nous sur WhatsApp, on te répond tout de suite 👇',
+            'status' => 'active', 'ad_account_id' => 'act_demo', 'page_id' => 'demo', 'spend' => 10000, 'clicks' => 61, 'messages' => 46,
+            'impressions' => 12800, 'orders' => 9, 'sales' => 9 * 18000, 'ends_at' => now()->addDays(3),
+            'synced_at' => now()->addYears(5), 'created_by' => $owner->id,
+        ]);
+        $boost->save();
+        $boost->forceFill(['created_at' => now()->subDays(4)])->saveQuietly();
         foreach ([
             [$robe, 'active', 2000, 10, 14000, 512, 18400, 8, 8 * 16500, now()->addDays(3), now()->subDays(7)],
             [$sac, 'ended', 1000, 7, 7000, 230, 9100, 4, 4 * 9500, now()->subDays(2), now()->subDays(9)],
