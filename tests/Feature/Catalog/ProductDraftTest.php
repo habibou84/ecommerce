@@ -61,14 +61,14 @@ class ProductDraftTest extends TestCase
 
         // Action comptée, consommation notée ; rien n'est créé
         $this->assertSame([1, 1200, 300], [AiUsage::forStore($this->store->id)->count(), AiUsage::forStore($this->store->id)->value('input_tokens'), AiUsage::forStore($this->store->id)->value('output_tokens')]);
-        $this->storeApi($this->store, 'GET', 'auth/me')->assertJsonPath('data.ai', ['enabled' => true, 'used' => 1, 'limit' => 300, 'credits' => 100]);
+        $this->storeApi($this->store, 'GET', 'auth/me')->assertJsonPath('data.ai', ['enabled' => true, 'used' => 1, 'limit' => 50, 'credits' => 100]);
         $this->storeApi($this->store, 'GET', 'products')->assertJsonPath('meta.total', 0);
     }
 
     public function test_the_monthly_quota_of_the_plan(): void
     {
         // Chaque offre comprend des actions par mois (réglables dans la console)
-        $this->assertSame([10, 50, 300, 1000], Plan::orderBy('sort')->get()->map(fn (Plan $p) => $p->limits['ai_actions_per_month'])->all());
+        $this->assertSame([0, 300, 1000, 3000], Plan::orderBy('sort')->get()->map(fn (Plan $p) => $p->limits['ai_actions_per_month'])->all());
         $this->store->forceFill(['ai_credits' => 0])->save();
         $plan = Plan::where('code', 'pro')->first();
         $plan->update(['limits' => ['ai_actions_per_month' => 1] + $plan->limits]);
@@ -78,7 +78,7 @@ class ProductDraftTest extends TestCase
         // Plus rien : message rouge et état de l'assistant pour ouvrir la fenêtre de recharge
         $this->draft()->assertOk();
         $this->draft()->assertStatus(422)
-            ->assertJsonPath('message', "Plus d'actions IA. Recharge ton solde : commandes et IA ensemble.")
+            ->assertJsonPath('message', "Plus d'actions IA. Un pack ou une formule en ajoute, avec des commandes.")
             ->assertJsonPath('code', 'ai_quota')
             ->assertJsonPath('ai', ['enabled' => true, 'used' => 1, 'limit' => 1, 'credits' => 0]);
         $this->assertCount(1, $this->ai->calls);
@@ -96,7 +96,7 @@ class ProductDraftTest extends TestCase
 
         // Offre sans actions comprises (réglée à 0 dans la console) : l'assistant marche avec les actions IA du solde
         $plan->update(['limits' => ['ai_actions_per_month' => 0] + $plan->limits]);
-        $this->draft()->assertStatus(422)->assertJsonPath('message', "Plus d'actions IA. Recharge ton solde : commandes et IA ensemble.");
+        $this->draft()->assertStatus(422)->assertJsonPath('message', "Plus d'actions IA. Un pack ou une formule en ajoute, avec des commandes.");
     }
 
     public function test_failures_are_explained_and_not_counted(): void

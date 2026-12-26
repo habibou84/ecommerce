@@ -3,7 +3,7 @@
 namespace App\Notifications;
 
 /**
- * Solde de commandes : bientôt vide ou à zéro (commandes WhatsApp comptées le soir).
+ * Commandes Pro : bientôt terminées, ou terminées (voir ProOrders::warn).
  */
 class CreditsNotice extends StoreNotification
 {

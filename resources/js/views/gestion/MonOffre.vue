@@ -4,14 +4,15 @@ import { useRoute, useRouter } from 'vue-router'
 import Billing from './Billing.vue'
 import Solde from './Solde.vue'
 import Materiel from './Materiel.vue'
+import ProMeter from '../../components/credits/ProMeter.vue'
 import { credits, loadCredits, openRecharge } from '../../lib/credits'
 import { offerState } from '../../lib/offre'
 import { useAuthStore } from '../../stores/auth'
 
 /**
- * Mon offre Jibiat : tout ce que le marchand paie à Jibiat Marchand au même endroit. En haut, l'offre et le solde ;
- * puis ce qui est payant ; puis trois onglets qui reprennent les écrans existants : Offre (abonnement, clé d'accès,
- * factures), Solde (commandes et IA, recharges), Matériel. Les anciennes adresses (/abonnement, /solde, /materiel)
+ * Mon offre Jibiat : tout ce que le marchand paie à Jibiat Marchand au même endroit. En haut, l'offre et son
+ * compteur de commandes Pro ; puis trois onglets qui reprennent les écrans existants : Offre (abonnement, clé d'accès,
+ * factures), Commandes et IA (compteur, packs), Matériel. Les anciennes adresses (/abonnement, /solde, /materiel)
  * mènent ici, sur le bon onglet, avec leurs paramètres (retour de paiement, clé d'accès).
  */
 const auth = useAuthStore()
@@ -20,7 +21,7 @@ const router = useRouter()
 
 const TABS = computed(() => [
   ...(auth.can('billing.manage') ? [{ key: 'offre', label: 'Offre' }] : []),
-  { key: 'solde', label: 'Solde' },
+  { key: 'solde', label: 'Commandes et IA' },
   ...(auth.can('billing.manage') && auth.profile?.materiel ? [{ key: 'materiel', label: 'Matériel' }] : []),
 ])
 const valid = (key) => TABS.value.some((t) => t.key === key)
@@ -46,39 +47,30 @@ function changePlan() {
 
 <template>
   <div class="mx-auto max-w-3xl space-y-4">
-    <!-- L'offre et le solde, en un coup d'œil -->
-    <section class="rounded-[22px] bg-brand-grad p-4 text-white">
-      <div class="grid grid-cols-2 gap-3">
-        <div class="min-w-0">
-          <p class="text-xs font-semibold opacity-90">Mon abonnement</p>
-          <p class="font-display text-2xl font-extrabold leading-tight">{{ state.plan }}</p>
-          <p class="text-xs opacity-90">{{ state.detail }}</p>
-        </div>
-        <div class="min-w-0 border-l border-white/30 pl-3">
-          <p class="text-xs font-semibold opacity-90">Mon solde</p>
-          <template v-if="state.orders !== null">
-            <p class="font-display text-2xl font-extrabold leading-tight tabular-nums"><span aria-hidden="true">🧾 </span>{{ state.orders }}<span class="sr-only"> commandes</span></p>
-            <p class="text-xs opacity-90"><span aria-hidden="true">✨ </span>{{ state.ai }} actions IA</p>
-          </template>
-          <template v-else>
-            <p class="font-display text-2xl font-extrabold leading-tight">Gratuit</p>
-            <p class="text-xs opacity-90">Rien n'est compté pour l'instant</p>
-          </template>
-        </div>
+    <!-- L'offre et son compteur, en un coup d'œil -->
+    <section class="space-y-3 rounded-[22px] bg-brand-grad p-4 text-white">
+      <div>
+        <p class="text-xs font-semibold opacity-90">Mon offre</p>
+        <p class="font-display text-2xl font-extrabold leading-tight">{{ state.plan }}</p>
+        <p class="text-xs opacity-90">{{ state.detail }}</p>
       </div>
-      <div class="mt-3 grid grid-cols-2 gap-2">
-        <button v-if="auth.can('billing.manage')" type="button" class="rounded-xl bg-white py-2.5 text-sm font-extrabold text-emerald-800" @click="changePlan">Changer d'offre</button>
-        <button v-if="state.orders !== null" type="button" class="rounded-xl bg-white/20 py-2.5 text-sm font-extrabold text-white" :class="auth.can('billing.manage') ? '' : 'col-span-2'" @click="openRecharge()">Recharger</button>
+      <ProMeter v-if="state.orders !== null" :data="credits.data" light class="border-t border-white/30 pt-3" />
+      <p v-else-if="credits.data" class="border-t border-white/30 pt-3 text-sm">Saisie à la main et boutique en ligne. Le live, le chatbot, WhatsApp automatique et l'IA s'ouvrent avec une formule.</p>
+      <p v-if="state.soldeLevel === 'red'" class="rounded-xl bg-white p-2.5 text-sm font-bold text-red-700">Commandes Pro terminées : le live, les commandes WhatsApp et le chatbot sont arrêtés.</p>
+      <div v-if="auth.can('billing.manage')" class="grid grid-cols-2 gap-2">
+        <button type="button" class="rounded-xl bg-white py-2.5 text-sm font-extrabold text-emerald-800" :class="credits.data?.can_buy ? '' : 'col-span-2'" @click="changePlan">{{ credits.data?.can_buy ? 'Changer d\'offre' : 'Choisir une formule' }}</button>
+        <button v-if="credits.data?.can_buy" type="button" class="rounded-xl bg-white/20 py-2.5 text-sm font-extrabold text-white" @click="openRecharge()">Acheter un pack</button>
       </div>
     </section>
 
-    <!-- Ce qui est payant, et ce qui ne l'est pas -->
+    <!-- Comment ça marche -->
     <details class="card px-4">
-      <summary class="flex cursor-pointer items-center justify-between py-3 text-sm font-extrabold">Qu'est-ce qui est payant ?<span class="text-slate-400" aria-hidden="true">›</span></summary>
+      <summary class="flex cursor-pointer items-center justify-between py-3 text-sm font-extrabold">Comment ça marche ?<span class="text-slate-400" aria-hidden="true">›</span></summary>
       <ul class="space-y-2 pb-4 text-sm text-slate-700">
-        <li><b class="text-emerald-800">Gratuit :</b> la boutique en ligne et les commandes saisies à la main.</li>
-        <li><b class="text-sky-800">L'abonnement</b> débloque des fonctions : nom de domaine, WhatsApp automatique, équipe…</li>
-        <li><b class="text-ocre-800">Le solde</b> se consomme : 1 commande prise en live, par WhatsApp ou venue d'un boost = 1 en moins. Les actions de l'assistant IA aussi.</li>
+        <li><b class="text-emerald-800">Jamais comptées :</b> les commandes saisies à la main et celles de la boutique en ligne.</li>
+        <li><b class="text-sky-800">Votre formule</b> comprend des commandes Pro (live, WhatsApp, chatbot, boost) et autant d'actions IA, pour chaque période de 30 jours.</li>
+        <li><b class="text-ocre-800">À zéro</b>, le live, les commandes WhatsApp et le chatbot s'arrêtent. Un pack ou une formule supérieure les relance tout de suite. Vous êtes prévenu avant.</li>
+        <li>Une commande annulée est rendue.</li>
         <li v-if="auth.profile?.materiel"><b class="text-violet-800">Le matériel</b> s'achète une fois : étiquettes, imprimantes, équipement de live.</li>
       </ul>
     </details>

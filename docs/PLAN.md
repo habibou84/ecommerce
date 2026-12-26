@@ -141,7 +141,7 @@ Une commande produit une ou plusieurs **expéditions**. Chaque expédition chois
 ### 3.10 Équipe, compte et plateforme
 - **[MVP]** Rôles et permissions (propriétaire, gestionnaire, agent de confirmation, préparateur, livreur, caissier), journal d'activité.
 - **[MVP]** Un compte peut posséder **plusieurs boutiques**.
-- **[V1]** Abonnements SaaS (gratuit limité, Starter, Pro, Business) avec quotas (commandes / mois, produits, livreurs, membres d'équipe), paiement par mobile money, période d'essai.
+- **[V1]** Abonnements SaaS (gratuit limité, Standard, Pro, Premium) avec quotas (commandes / mois, produits, livreurs, membres d'équipe), paiement par mobile money, période d'essai.
 - **[V1]** Console super administrateur : boutiques, abonnements, impersonation encadrée (sessions de support comme dans Delivery App), statistiques.
 - **[V1]** API publique et webhooks **du marchand** (pour ses propres intégrations).
 - **[V2]** Caisse (point de vente) pour boutique physique, mode hors ligne.
@@ -531,19 +531,26 @@ Caisse pour boutique physique, catalogue Meta / WhatsApp, prise de commande par 
 
 | Offre | Pour qui | Contenu indicatif |
 |---|---|---|
-| **Gratuit** | Démarrer | 30 commandes / mois, 20 produits, sous-domaine, 1 livreur |
-| **Starter** | Petit vendeur réseaux sociaux | Commandes illimitées, 3 membres, 5 livreurs, 1 transporteur connecté, paiement en ligne (1 compte) |
-| **Pro** | Boutique établie | Domaine personnalisé, WhatsApp API, transporteurs et comptes de paiement illimités, statistiques avancées |
-| **Business** | Plusieurs boutiques / entrepôts | Jusqu'à 3 boutiques sous un seul abonnement, API marchand (bientôt), support prioritaire |
+| **Gratuit** | Démarrer | Saisie à la main et boutique en ligne (60 commandes / mois), sans live, chatbot, WhatsApp automatique ni IA |
+| **Standard** (`starter`) | Petit vendeur réseaux sociaux | 300 commandes Pro et 300 actions IA par 30 jours, tous les outils de vente, saisie à la main illimitée |
+| **Pro** | Boutique établie | 1 000 commandes Pro et 1 000 actions IA, domaine personnalisé, statistiques avancées |
+| **Premium** (`business`) | Plusieurs boutiques / entrepôts | 3 000 commandes Pro et 3 000 actions IA, jusqu'à 3 boutiques sous un seul abonnement |
+
+Compteur unique (`ProOrders`, table `pro_orders`) :
+- **Commande Pro** : prise en live, par WhatsApp (récap, catalogue, chatbot) ou venue d'un boost. Saisie à la main et boutique en ligne : jamais comptées. Nombre réglé par offre dans la console (`limits.pro_orders`).
+- Comptée à la création de la commande ; la place est gardée dès la réservation du client, donc jamais sous zéro ; rendue si la commande est annulée. La formule d'abord, puis les packs achetés (`stores.order_credits`, sans date de fin, réservés aux boutiques qui ont une formule).
+- Alertes à 80 %, au seuil de la console (10), puis à zéro : le live, les commandes WhatsApp et le chatbot s'arrêtent tout de suite, et repartent dès le paiement.
+- Période de 30 jours depuis le début de l'abonnement (7 jours et quota au prorata à la semaine). Essai : sa durée ou ses commandes (50), au premier atteint. Sans renouvellement : 3 jours de grâce, puis Gratuit.
+- `PlanSeeder` crée les offres manquantes et ne modifie jamais une offre existante : tout se règle dans la console.
 
 Règles des offres :
-- **Plusieurs boutiques** (« Mes boutiques », réservé au propriétaire) : créer une autre boutique depuis la gestion avec le même compte, voir les chiffres du jour de toutes ses boutiques et passer de l'une à l'autre. Avec l'offre Business, les boutiques rattachées (même propriétaire, 3 au plus avec la principale) ont l'offre de la boutique principale sans paiement séparé ; leur propre essai s'arrête et un abonnement payé en cours n'est plus renouvelé. Si l'abonnement Business s'arrête, chaque boutique reprend sa propre offre.
-- **Une seule adresse pour plusieurs boutiques** (offre Business) : les boutiques créées depuis « Mes boutiques » (ou rattachées à l'abonnement commun) n'ont pas d'adresse propre. Elles sont hébergées à l'adresse de la boutique principale (`stores.host_store_id`, `stores.path`) :
+- **Plusieurs boutiques** (« Mes boutiques », réservé au propriétaire) : créer une autre boutique depuis la gestion avec le même compte, voir les chiffres du jour de toutes ses boutiques et passer de l'une à l'autre. Avec l'offre Premium, les boutiques rattachées (même propriétaire, 3 au plus avec la principale) ont l'offre de la boutique principale sans paiement séparé ; leur propre essai s'arrête et un abonnement payé en cours n'est plus renouvelé. Si l'abonnement Premium s'arrête, chaque boutique reprend sa propre offre.
+- **Une seule adresse pour plusieurs boutiques** (offre Premium) : les boutiques créées depuis « Mes boutiques » (ou rattachées à l'abonnement commun) n'ont pas d'adresse propre. Elles sont hébergées à l'adresse de la boutique principale (`stores.host_store_id`, `stores.path`) :
   - *gestion* : même adresse et même session ; un sélecteur en haut de l'écran choisit la boutique (en-tête `X-Store-Id`, mémorisé sur l'appareil ; lien `?boutique=ID` depuis une notification) ; « Toutes les boutiques » ouvre les chiffres communs ; une personne qui ne travaille que pour une boutique hébergée se connecte à l'adresse et arrive sur elle ;
   - *boutique en ligne* : page `{adresse}/{nom}` (ex. `ballstyle.jibiat-marchand.com/kids`) servie comme une boutique à part (liens et redirections préfixés, panier propre) ; la boutique principale reste à la racine ; le nom de la page se change dans Réglages › Ma boutique ;
   - une boutique rattachée quitte son ancienne adresse, qui redirige vers sa page ; retirée de l'abonnement commun, elle retrouve sa propre adresse ; un nom de domaine s'ajoute à la boutique principale et sert aussi ses pages.
 - **Équipe sur plusieurs boutiques** : l'invitation propose les autres boutiques de l'adresse (celles dont on gère l'équipe), avec le même rôle ou un rôle par boutique ; un seul lien, la personne rejoint toutes les boutiques cochées (`store_invitations.extra_stores`). La page Équipe montre les boutiques de chacun ; le bouton « Boutiques » ajoute, change le rôle ou retire une boutique sans nouvelle invitation (jamais le propriétaire, jamais le rôle de propriétaire). Un livreur ajouté peut travailler aussi pour d'autres boutiques (partagé tout de suite s'il a un compte, sinon en acceptant l'invitation).
-- **Espace commun aux boutiques** (« Mes boutiques », propriétaire, abonnement Business) :
+- **Espace commun aux boutiques** (« Mes boutiques », propriétaire, abonnement Premium) :
   - *Statistiques* de la période pour l'ensemble et boutique par boutique (taux recalculés sur l'ensemble, bénéfice), chiffre d'affaires livré jour par jour, produits les plus vendus toutes boutiques confondues.
   - *Caisse* : argent chez les livreurs, les entreprises de livraison et les clients à crédit, paie à verser, entrées et sorties de la période, par boutique et au total.
   - *Rapport du soir* : option « un seul rapport pour mes boutiques » (une ligne par boutique, puis le total).

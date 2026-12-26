@@ -21,6 +21,7 @@ use App\Models\WhatsappAccount;
 use App\Models\WhatsappLink;
 use App\Services\Ai\Assistant;
 use App\Services\Billing\Credits;
+use App\Services\Billing\ProOrders;
 use App\Services\Orders\OrderDesk;
 use App\Services\Places\PlaceMatcher;
 use App\Services\Places\Places;
@@ -237,7 +238,7 @@ class LiveSales
             // Commandes encore actives : le live sera compté quand elles s'arrêtent (une seule fois)
             return $session->refresh();
         }
-        // Commandes payantes : les commandes du live retirées du solde
+        // Bilan du live : ses commandes (déjà comptées une à une)
         app(Credits::class)->bill($session);
 
         return $session->refresh();
@@ -277,7 +278,9 @@ class LiveSales
             return $current;
         }
 
-        return LiveSession::forStore($storeId)->where('status', 'ended')->where('channel', 'live')->where('orders_until', '>', now())->latest('ended_at')->first();
+        $extended = LiveSession::forStore($storeId)->where('status', 'ended')->where('channel', 'live')->where('orders_until', '>', now())->latest('ended_at')->first();
+
+        return $extended?->takesOrders() ? $extended : null;
     }
 
     /**
@@ -445,9 +448,7 @@ class LiveSales
     public function reserve(LiveItem $item, array $customer, string $source): LiveReservation
     {
         $session = $item->session;
-        if (! $session->takesOrders()) {
-            throw new BusinessRuleException($session->isWhatsApp() ? 'Les commandes WhatsApp ne sont pas ouvertes.' : 'Ce live n\'est pas en cours.');
-        }
+        $this->ensureOpen($session);
         $phone = PhoneNumber::normalize($customer['phone'] ?? null);
         if ($source === 'page' && $phone !== null) {
             $this->pageLimits($session, collect([$item]), [$item->id => 1], $phone);
@@ -455,6 +456,7 @@ class LiveSales
         $placeId = isset($customer['place_id']) ? $this->places->forStore($session->store)->firstWhere('id', (int) $customer['place_id'])?->id : null;
 
         $reservation = DB::transaction(function () use ($item, $session, $customer, $source, $phone, $placeId) {
+            $this->ensureRoom($session, $phone);
             LiveItem::forStore($item->store_id)->lockForUpdate()->find($item->id);
             if ($phone !== null) {
                 $mine = LiveReservation::forStore($item->store_id)->where('live_item_id', $item->id)->where('customer_phone', $phone)
@@ -488,6 +490,36 @@ class LiveSales
         }
 
         return $reservation->fresh(['item', 'order']);
+    }
+
+    private function ensureOpen(LiveSession $session): void
+    {
+        if ($session->takesOrders()) {
+            return;
+        }
+        throw new BusinessRuleException(match (true) {
+            app(Credits::class)->paused($session) => ProOrders::CLOSED,
+            $session->isWhatsApp() => 'Les commandes WhatsApp ne sont pas ouvertes.',
+            default => 'Ce live n\'est pas en cours.',
+        });
+    }
+
+    /** Une place dans les commandes Pro pour ce client (deux clients ne prennent pas la dernière) */
+    private function ensureRoom(LiveSession $session, ?string $phone): void
+    {
+        if (! app(ProOrders::class)->hasRoomFor($session, $phone)) {
+            throw new BusinessRuleException(ProOrders::CLOSED);
+        }
+    }
+
+    /**
+     * Pack ou formule payé : les clients en liste d'attente sont servis si des pièces sont disponibles.
+     */
+    public function serveWaiting(Store $store): void
+    {
+        $session = self::ordering($store->id);
+        $session?->items()->whereIn('id', LiveReservation::forStore($store->id)->where('live_session_id', $session->id)->where('status', 'waiting')->select('live_item_id'))
+            ->get()->each(fn (LiveItem $item) => $this->promote($item));
     }
 
     /** Pièces de l'article déjà demandées par ce numéro (gardées, en attente, ou dans la commande pas encore partie) */
@@ -542,9 +574,7 @@ class LiveSales
      */
     public function reserveLines(LiveSession $session, array $lines, array $customer, string $source): Collection
     {
-        if (! $session->takesOrders()) {
-            throw new BusinessRuleException($session->isWhatsApp() ? 'Les commandes WhatsApp ne sont pas ouvertes.' : 'Ce live n\'est pas en cours.');
-        }
+        $this->ensureOpen($session);
         $items = LiveItem::forStore($session->store_id)->where('live_session_id', $session->id)->whereIn('id', array_keys($lines))->orderBy('position')->get();
         if ($items->count() !== count($lines)) {
             throw new BusinessRuleException('Un des articles n\'est plus proposé dans ce live : rechargez la page.');
@@ -562,6 +592,7 @@ class LiveSales
         $complete = $phone !== null && ($placeId !== null || filled($customer['address'] ?? null));
 
         $created = DB::transaction(function () use ($session, $items, $lines, $customer, $source, $phone, $placeId, $complete) {
+            $this->ensureRoom($session, $phone);
             LiveItem::forStore($session->store_id)->whereIn('id', $items->pluck('id'))->lockForUpdate()->get();
             $created = collect();
             foreach ($items as $item) {
@@ -687,7 +718,8 @@ class LiveSales
     {
         while ($this->remaining($item) > 0) {
             $next = LiveReservation::forStore($item->store_id)->where('live_item_id', $item->id)->where('status', 'waiting')->oldest('id')->first();
-            if ($next === null) {
+            // Commandes Pro terminées : la liste d'attente attend la recharge
+            if ($next === null || ! DB::transaction(fn () => app(ProOrders::class)->hasRoomFor($item->session, $next->customer_phone))) {
                 return;
             }
             $complete = $next->shipping_place_id !== null || $next->shipping_address !== null;
@@ -812,7 +844,7 @@ class LiveSales
             return false;
         }
         if (Cache::add('live-ended-code:'.$conversation->id, 1, 3600)) {
-            $this->reply($conversation, ($last->isWhatsApp() ? 'Les commandes sont fermées pour le moment 🙏' : 'Ce live est terminé 🙏')
+            $this->reply($conversation, ($last->isWhatsApp() || $last->status === 'live' || $last->extended() ? 'Les commandes sont fermées pour le moment 🙏' : 'Ce live est terminé 🙏')
                 .' Tu peux commander sur notre boutique : '.rtrim($conversation->store->url('/'), '/')."\nOu écris-nous ici, on te répond.");
         }
 
@@ -1381,7 +1413,7 @@ class LiveSales
             // Commandes WhatsApp sans live : heure de fermeture (null : jusqu'à « Fermer »), en pause si crédit vide
             'channel' => $session->channel,
             'closes_at' => $session->isWhatsApp() && $session->status === 'live' ? $session->orders_until?->toIso8601String() : null,
-            'paused' => $session->isWhatsApp() && $session->status === 'live' && app(Credits::class)->paused($session),
+            'paused' => ($session->status === 'live' || $session->extended()) && app(Credits::class)->paused($session),
             'orders_after' => $team && $session->status === 'ended' && $session->orders_until !== null ? $this->ordersAfter($session) : null,
             // « Préparer un live » : photo à épingler publiée (étape 3)
             'pin_ready' => $session->pin_ready_at !== null,
@@ -1619,6 +1651,8 @@ class LiveSales
                     'internal_note' => "Live « {$session->title} » : {$codes}",
                     // Une ligne par article, une pièce par réservation
                     'items' => $lines,
+                    // Sa place dans les commandes Pro est gardée depuis la réservation
+                    'credit_held' => true,
                 ], null, 'customer');
         } catch (BusinessRuleException|QuotaExceededException $e) {
             // Commande impossible (stock, quota…) : la réservation reste avec son quartier ; l'équipe voit pourquoi

@@ -11,7 +11,7 @@ import { formatDate, formatDateTime, money } from '../../lib/format'
 const props = defineProps({ id: { type: String, required: true } })
 
 // Onglets de la fiche : l'onglet ouvert est gardé dans l'adresse (?onglet=fonctions)
-const TABS = [['resume', 'Résumé'], ['abonnement', 'Abonnement et solde'], ['fonctions', 'Fonctions'], ['support', 'Support'], ['journal', 'Journal']]
+const TABS = [['resume', 'Résumé'], ['abonnement', 'Abonnement et commandes'], ['fonctions', 'Fonctions'], ['support', 'Support'], ['journal', 'Journal']]
 const route = useRoute()
 const router = useRouter()
 const tab = computed(() => (TABS.some(([key]) => key === route.query.onglet) ? route.query.onglet : 'resume'))
@@ -20,7 +20,7 @@ const store = ref(null)
 const error = ref('')
 const modal = ref(null) // suspend | trial | offer | support
 const form = reactive({ reason: '', days: 14, plan: 'pro', months: 1, minutes: 30, creditOrders: 100, creditAi: 100 })
-const PLAN_NAMES = { starter: 'Starter', pro: 'Pro', business: 'Business' }
+const PLAN_NAMES = { starter: 'Standard', pro: 'Pro', business: 'Premium' }
 const busy = ref(false)
 const ACTIONS = { suspend: 'Suspension', reactivate: 'Réactivation', extend_trial: 'Essai prolongé', offer: 'Mois offerts', support_session: 'Session de support', free_forever: 'Gratuit à vie', free_forever_removed: 'Gratuit à vie retiré', whatsapp_qr_on: 'WhatsApp par QR code autorisé', whatsapp_qr_off: 'WhatsApp par QR code coupé', feature_offered: 'Fonction offerte', feature_cut: 'Fonction coupée', feature_reset: 'Fonction revenue à la règle générale' }
 const QR_STATUS = { none: 'pas relié', pending: 'en attente du téléphone', connected: 'relié', disconnected: 'déconnecté' }
@@ -44,15 +44,15 @@ function open(name) {
   modal.value = name
 }
 
-// Solde offert : des commandes, des actions IA, ou 30 jours d'illimité
+// Offert : des commandes Pro ou des actions IA
 const creditsDone = ref('')
 async function offerCredits(payload) {
   busy.value = true
   error.value = ''
   try {
     const { data } = await http.post(`/console/stores/${props.id}/credits`, payload)
-    creditsDone.value = payload.month ? `Illimité jusqu'au ${new Date(data.data.month_until).toLocaleDateString('fr-FR')}` : `Solde : ${data.data.orders} commandes · ${data.data.ai} IA`
-    store.value.credits = { orders: data.data.orders, ai: data.data.ai, month_until: data.data.month_until }
+    creditsDone.value = `Offert. Packs de la boutique : ${data.data.extra} commandes · ${data.data.extra_ai} IA`
+    store.value.credits = { ...store.value.credits, left: data.data.orders, orders: data.data.extra, ai: data.data.extra_ai, month_until: data.data.month_until }
     modal.value = null
   } catch (e) {
     error.value = errorMessage(e)
@@ -151,9 +151,11 @@ async function endSession(id) {
         <p v-else class="text-slate-500">Offre gratuite</p>
       </section>
       <section v-if="store.credits" class="card space-y-1 p-4 text-sm">
-        <h3 class="mb-1 font-semibold">🧾 Solde</h3>
-        <p class="flex justify-between"><span>Commandes (live, WhatsApp, boost)</span><b :class="store.credits.orders < 0 ? 'text-red-700' : ''">{{ store.credits.orders }}</b></p>
-        <p class="flex justify-between"><span>Actions IA</span><b>{{ store.credits.ai }}</b></p>
+        <h3 class="mb-1 font-semibold">🧾 Commandes Pro et IA</h3>
+        <p class="flex justify-between"><span>Commandes Pro de la formule</span><b>{{ store.credits.used }} / {{ store.credits.included ?? '∞' }}</b></p>
+        <p class="flex justify-between"><span>Commandes en pack</span><b>{{ store.credits.orders }}</b></p>
+        <p class="flex justify-between"><span>Restantes en tout</span><b :class="store.credits.left === 0 ? 'text-red-700' : ''">{{ store.credits.left ?? '∞' }}</b></p>
+        <p class="flex justify-between"><span>Actions IA en pack</span><b>{{ store.credits.ai }}</b></p>
         <p v-if="store.credits.month_until" class="text-emerald-700">Illimité jusqu'au {{ formatDateTime(store.credits.month_until) }}</p>
       </section>
       <section class="card p-4 text-sm">
@@ -210,21 +212,20 @@ async function endSession(id) {
     <Modal v-if="modal === 'offer'" title="Offrir des mois d'abonnement" @close="modal = null">
       <form class="space-y-4" @submit.prevent="act('offer', { plan: form.plan, months: Number(form.months) })">
         <Alert v-if="error">{{ error }}</Alert>
-        <Field id="offer-plan" label="Offre"><select id="offer-plan" v-model="form.plan" class="input"><option value="starter">Starter</option><option value="pro">Pro</option><option value="business">Business</option></select></Field>
+        <Field id="offer-plan" label="Offre"><select id="offer-plan" v-model="form.plan" class="input"><option value="starter">Standard</option><option value="pro">Pro</option><option value="business">Premium</option></select></Field>
         <Field id="offer-months" label="Mois"><input id="offer-months" v-model="form.months" type="number" min="1" max="24" class="input w-32" /></Field>
         <button class="btn-brand w-full" :disabled="busy">Offrir</button>
       </form>
     </Modal>
-    <Modal v-if="modal === 'credits'" title="Offrir au solde" @close="modal = null">
+    <Modal v-if="modal === 'credits'" title="Offrir des commandes" @close="modal = null">
       <div class="space-y-4">
         <Alert v-if="error">{{ error }}</Alert>
-        <p class="explain-detail">Ajouté au solde de la boutique : des commandes (live, WhatsApp, boost), des actions IA, ou 30 jours d'illimité.</p>
+        <p class="explain-detail">En plus de sa formule, sans date de fin : des commandes Pro (live, WhatsApp, chatbot, boost) ou des actions IA.</p>
         <form class="grid grid-cols-2 gap-2" @submit.prevent="offerCredits({ orders: form.creditOrders || null, ai: form.creditAi || null })">
           <label class="text-sm font-semibold">Commandes<input v-model.number="form.creditOrders" type="number" min="0" max="100000" class="input mt-1" /></label>
           <label class="text-sm font-semibold">Actions IA<input v-model.number="form.creditAi" type="number" min="0" max="100000" class="input mt-1" /></label>
           <button class="btn-brand col-span-2" :disabled="busy">Offrir</button>
         </form>
-        <button type="button" class="btn-secondary w-full" :disabled="busy" @click="offerCredits({ month: true })">Offrir 30 jours d'illimité</button>
       </div>
     </Modal>
     <Modal v-if="modal === 'free'" title="Gratuit à vie" @close="modal = null">

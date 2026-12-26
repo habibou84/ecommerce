@@ -197,7 +197,7 @@ function proposeText() {
   return '🛍️ Découvre nos nouveautés et nos meilleures ventes. Livraison rapide chez toi' + (end ? `. ${end}` : ' 👇')
 }
 const edited = ref(!!props.from)
-// Textes écrits par l'IA : 3 versions pour 1 action (le solde d'actions IA)
+// Textes écrits par l'IA : 3 versions pour 1 action (actions IA)
 const versions = ref([])
 const writing = ref(false)
 async function writeWithAi() {
@@ -501,7 +501,7 @@ const preview = computed(() => chosen.value[0]?.image ?? null)
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Départ</dt><dd class="text-right font-bold">{{ startLabel }}</dd></div>
           <div class="flex justify-between gap-3"><dt class="text-slate-500">Public</dt><dd class="text-right font-bold">{{ publicLabel }}</dd></div>
           <div class="flex justify-between gap-3 border-t border-slate-200 pt-1.5"><dt class="text-slate-500">Payé à Meta (votre carte)</dt><dd class="font-display text-base font-extrabold">{{ money(total) }} max</dd></div>
-          <div class="flex justify-between gap-3"><dt class="text-slate-500">Mon solde</dt><dd class="text-right font-bold">{{ setup.fee.counted ? `${setup.fee.weight} commande${setup.fee.weight > 1 ? 's' : ''} retirée${setup.fee.weight > 1 ? 's' : ''} par commande venue du boost` : 'rien de retiré' }}</dd></div>
+          <div class="flex justify-between gap-3"><dt class="text-slate-500">Commandes Pro</dt><dd class="text-right font-bold">1 par commande venue du boost{{ setup.fee.orders === null ? '' : ` · reste ${setup.fee.orders}` }}</dd></div>
         </dl>
       </section>
 

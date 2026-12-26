@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Alert from '../../../components/Alert.vue'
 import LiveItemsPanel from '../../../components/LiveItemsPanel.vue'
-import { credits, loadCredits, openRecharge } from '../../../lib/credits'
+import { EMPTY, credits, loadCredits, openRecharge } from '../../../lib/credits'
 import http, { errorMessage } from '../../../lib/http'
 import { formatDateTime, money } from '../../../lib/format'
 import { livesChanged } from '../../../lib/fullscreen'
@@ -11,7 +11,7 @@ import { livesChanged } from '../../../lib/fullscreen'
 /**
  * Commandes WhatsApp sans live : les clients envoient le code (A1, A2…) ou « LISTE » sur WhatsApp et la commande
  * s'enregistre, comme pendant un live, sans TikTok. Préparer (articles, durée), ouvert (pièces, commandes, fermer),
- * bilan. Les commandes de chaque jour sont retirées du solde le soir.
+ * bilan. Chaque commande prend une commande Pro.
  */
 const props = defineProps({ id: { type: [String, Number], default: null } })
 const router = useRouter()
@@ -62,8 +62,8 @@ function saved(state) {
 }
 
 async function open() {
-  if (billing.value?.paid && billing.value.next === 'pay') {
-    openRecharge(`Il vous faut au moins ${billing.value.min_orders} commandes dans votre solde pour ouvrir les commandes WhatsApp.`)
+  if (billing.value?.next === 'pay') {
+    openRecharge(EMPTY)
     return
   }
   busy.value = true
@@ -119,7 +119,7 @@ const products = computed(() => {
   }
   return Object.values(groups)
 })
-// Commandes du jour (retirées du solde chaque soir), sinon toutes celles de ces commandes WhatsApp
+// Commandes du jour (session ouverte plusieurs jours), sinon toutes celles de ces commandes WhatsApp
 const todayOrders = computed(() => session.value?.billing?.orders ?? session.value?.summary?.orders ?? 0)
 const recent = computed(() => (session.value?.reservations ?? []).filter((r) => r.status !== 'cancelled').slice(0, 8))
 const pieces = computed(() => products.value.reduce((s, p) => s + p.quantity - p.remaining, 0))
@@ -172,11 +172,11 @@ async function share() {
           <button v-for="[h, label] in DURATIONS" :key="label" type="button" class="rounded-xl py-2 text-sm font-bold" :class="hours === h ? 'chip-on' : 'border border-field'" @click="hours = h">{{ label }}</button>
         </div>
       </section>
-      <section v-if="billing?.paid" class="card bg-slate-50 p-4 text-sm text-slate-600">
-        <h3 class="font-extrabold text-slate-900">3 · Mon solde</h3>
-        <p class="mt-1">Chaque commande prise par WhatsApp compte pour 1, retirée du solde chaque soir.</p>
-        <p v-if="billing.month_until" class="mt-1 font-semibold text-emerald-800">Illimité en cours : rien à compter.</p>
-        <p v-else class="mt-1">Solde : <b>{{ billing.orders }} commandes</b> · <RouterLink to="/gestion/mon-offre?onglet=solde" class="link-ink font-bold">Recharger</RouterLink></p>
+      <section v-if="billing" class="card bg-slate-50 p-4 text-sm text-slate-600">
+        <h3 class="font-extrabold text-slate-900">3 · Mes commandes Pro</h3>
+        <p class="mt-1">Chaque commande prise par WhatsApp prend 1 commande Pro. À zéro, les codes ne sont plus pris.</p>
+        <p v-if="billing.orders === null" class="mt-1 font-semibold text-emerald-800">Commandes illimitées en ce moment.</p>
+        <p v-else class="mt-1">Il vous reste <b>{{ billing.orders }}</b> · <RouterLink to="/gestion/mon-offre?onglet=solde" class="link-ink font-bold">Recharger</RouterLink></p>
       </section>
       <button type="button" class="btn-brand w-full py-3 text-base" :disabled="busy || !session || !products.length" @click="open">💬 Ouvrir les commandes</button>
     </template>
@@ -192,7 +192,7 @@ async function share() {
         </p>
       </section>
       <section v-if="session.paused" class="card space-y-2 border-orange-300 bg-orange-50 p-4 text-sm text-orange-900">
-        <b class="block">Solde vide : les nouveaux codes ne sont plus pris.</b>
+        <b class="block">Commandes Pro terminées : les nouveaux codes ne sont plus pris.</b>
         <p>Les commandes déjà enregistrées restent. Rechargez pour reprendre.</p>
         <button type="button" class="btn-brand w-full" @click="openRecharge()">Recharger</button>
       </section>
@@ -222,8 +222,8 @@ async function share() {
         </ul>
       </section>
       <section v-if="session.billing?.per_day && session.billing.days?.length" class="card p-4 text-sm">
-        <h3 class="font-extrabold">🧾 Retiré du solde chaque soir</h3>
-        <p v-for="d in session.billing.days" :key="d.day" class="mt-1">{{ dayLabel(d.day) }} : {{ d.orders }} commande{{ d.orders > 1 ? 's' : '' }}{{ d.used ? ` · −${d.used} au solde` : '' }}</p>
+        <h3 class="font-extrabold">🧾 Jour par jour</h3>
+        <p v-for="d in session.billing.days" :key="d.day" class="mt-1">{{ dayLabel(d.day) }} : {{ d.orders }} commande{{ d.orders > 1 ? 's' : '' }}</p>
       </section>
       <p v-if="copied" class="text-center text-sm font-bold text-emerald-700">Liste copiée : collez-la dans votre statut ou vos groupes.</p>
       <div class="grid grid-cols-2 gap-2">
@@ -246,7 +246,7 @@ async function share() {
       </section>
       <section v-if="session.billing?.days?.length" class="card p-4 text-sm">
         <h3 class="font-extrabold">🧾 Jours comptés</h3>
-        <p v-for="d in session.billing.days" :key="d.day" class="mt-1">{{ dayLabel(d.day) }} : {{ d.orders }} commande{{ d.orders > 1 ? 's' : '' }}{{ d.used ? ` · −${d.used} au solde` : '' }}</p>
+        <p v-for="d in session.billing.days" :key="d.day" class="mt-1">{{ dayLabel(d.day) }} : {{ d.orders }} commande{{ d.orders > 1 ? 's' : '' }}</p>
       </section>
       <section class="card p-4">
         <h3 class="font-extrabold">Et maintenant ?</h3>

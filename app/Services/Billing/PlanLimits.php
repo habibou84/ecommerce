@@ -33,7 +33,8 @@ class PlanLimits
         'carrier_connections' => 'entreprises de livraison connectées',
         'payment_accounts' => 'comptes de paiement en ligne',
         'stores' => 'boutiques sous cet abonnement',
-        'ai_actions_per_month' => 'actions de l\'assistant IA par mois',
+        'pro_orders' => 'commandes Pro',
+        'ai_actions_per_month' => 'actions de l\'assistant IA',
     ];
 
     public const FEATURES = [
@@ -149,7 +150,7 @@ class PlanLimits
             if ($count >= (int) ceil($max * self::ORDERS_WARNING) && ($notices['orders_quota_warning'] ?? null) !== $month) {
                 $store->forceFill(['billing_notices' => ['orders_quota_warning' => $month] + $notices])->save();
                 app(TeamNotifier::class)->notify($store, 'orders.view', new BillingNotice($store->id, 'Limite de commandes bientôt atteinte',
-                    "{$count} commandes sur {$max} ce mois-ci avec l'offre {$this->plan($store)->name}. Au-delà, les nouvelles commandes seront refusées jusqu'au mois prochain : passez à l'offre Starter pour des commandes illimitées."));
+                    "{$count} commandes sur {$max} ce mois-ci avec l'offre {$this->plan($store)->name}. Au-delà, les nouvelles commandes seront refusées jusqu'au mois prochain : passez à une offre payante pour des commandes illimitées."));
             }
 
             return;
@@ -158,7 +159,7 @@ class PlanLimits
         if (($notices['orders_quota'] ?? null) !== $month) {
             $store->forceFill(['billing_notices' => ['orders_quota' => $month] + $notices])->save();
             app(TeamNotifier::class)->notify($store, 'orders.view', new BillingNotice($store->id, 'Limite de commandes atteinte',
-                "Votre offre {$this->plan($store)->name} est limitée à {$max} commandes par mois : les nouvelles commandes sont refusées jusqu'au mois prochain. Passez à l'offre Starter pour des commandes illimitées."));
+                "Votre offre {$this->plan($store)->name} est limitée à {$max} commandes par mois : les nouvelles commandes sont refusées jusqu'au mois prochain. Passez à une offre payante pour des commandes illimitées."));
         }
 
         throw new QuotaExceededException("Votre offre {$this->plan($store)->name} est limitée à {$max} commandes par mois. Passez à une offre supérieure pour continuer à recevoir des commandes.");
@@ -172,8 +173,14 @@ class PlanLimits
     public function usage(Store $store): array
     {
         $plan = $this->plan($store);
+        // Commandes Pro et actions IA : celles de la période (essai, semaine), pas celles du mois entier
+        $window = app(ProOrders::class)->window($store);
 
-        return collect(self::LABELS)->map(fn ($label, $key) => ['label' => $label, 'used' => $this->used($store, $key), 'limit' => $plan?->limit($key)])->all();
+        return collect(self::LABELS)->map(fn ($label, $key) => ['label' => $label, 'used' => $this->used($store, $key), 'limit' => match ($key) {
+            'pro_orders' => $window['orders'],
+            'ai_actions_per_month' => $window['ai'],
+            default => $plan?->limit($key),
+        }])->all();
     }
 
     public function used(Store $store, string $limit): int
@@ -195,7 +202,8 @@ class PlanLimits
             // La boutique elle-même et celles que son abonnement couvre
             'stores' => 1 + Store::where('billing_store_id', $store->id)->count(),
             'ai_actions_per_month' => AiUsage::forStore($store->id)->where('succeeded', true)->whereNotIn('feature', Assistant::INCLUDED)
-                ->where('created_at', '>=', CarbonImmutable::now($store->timezone)->startOfMonth()->utc())->count(),
+                ->where('created_at', '>=', app(ProOrders::class)->window($store)['start'])->count(),
+            'pro_orders' => app(ProOrders::class)->used($store),
             default => 0,
         };
     }

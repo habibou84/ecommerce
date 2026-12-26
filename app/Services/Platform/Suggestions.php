@@ -10,7 +10,7 @@ use App\Models\Store;
 use App\Models\SuggestionState;
 use App\Models\User;
 use App\Services\Accounts\StoreRoles;
-use App\Services\Billing\Credits;
+use App\Services\Billing\ProOrders;
 
 /**
  * Suggestions « Bon à savoir » : un service qui rendrait la vie plus simple, proposé à l'endroit où il sert, juste
@@ -38,7 +38,7 @@ class Suggestions
     /** Suggestions dites à chaque fois (elles préviennent, elles ne font pas découvrir un service) */
     private const WARNINGS = ['low_balance'];
 
-    public function __construct(private readonly Credits $credits, private readonly StoreRoles $roles) {}
+    public function __construct(private readonly ProOrders $pro, private readonly StoreRoles $roles) {}
 
     /**
      * La suggestion à montrer à cet endroit, ou null. La montrer la compte comme vue.
@@ -104,7 +104,6 @@ class Suggestions
         if ($typed < self::MANUAL_ORDERS) {
             return null;
         }
-        $counted = $this->credits->counting($store);
 
         return [
             'tone' => 'info',
@@ -116,7 +115,7 @@ class Suggestions
                 'Quand elle a fini de choisir, vous écrivez « récap ». Elle reçoit le récapitulatif : articles, livraison, total.',
                 'Dès que c\'est confirmé, la commande est enregistrée ici. Vous n\'avez rien à saisir.',
             ],
-            'cost' => $counted ? '1 commande confirmée = 1 commande de votre solde.' : null,
+            'cost' => '1 commande confirmée = 1 commande Pro.',
             'cta' => ['label' => 'Découvrir Récap', 'to' => '/gestion/whatsapp/ventes?onglet=recap'],
             'audio' => $this->audio('recap'),
         ];
@@ -129,29 +128,27 @@ class Suggestions
      */
     private function lowBalance(Store $store): ?array
     {
-        if (! $this->credits->counting($store)) {
-            return null;
-        }
         $last = (int) LiveSession::forStore($store->id)->where('channel', 'live')->whereNotNull('billed_at')->where('billed_orders', '>', 0)
             ->latest('billed_at')->value('billed_orders');
-        $orders = (int) $store->fresh()->order_credits;
-        if ($last === 0 || $orders >= $last) {
+        $orders = $this->pro->left($store);
+        if ($last === 0 || $orders === null || $orders >= $last) {
             return null;
         }
-        $left = $orders > 0 ? "Il vous reste {$orders} commande".($orders > 1 ? 's' : '') : 'Votre solde est vide';
+        $left = $orders > 0 ? "Il vous reste {$orders} commande".($orders > 1 ? 's' : '').' Pro' : 'Toutes vos commandes Pro sont utilisées';
 
         return [
             'tone' => 'attention',
             'kicker' => 'Avant de commencer',
-            'title' => 'Votre solde est un peu juste pour ce live.',
-            'detail' => "{$left}. Votre dernier live en a pris {$last}. Un live en cours n'est jamais coupé.",
+            'title' => 'Il vous reste peu de commandes pour ce live.',
+            'detail' => "{$left}. Votre dernier live en a pris {$last}. À zéro, le live ne prend plus de commandes.",
             'more' => [
-                'Les commandes d\'un live sont retirées du solde à la fin du live.',
-                'Si le solde passe sous zéro, le live suivant attend une recharge.',
+                'Chaque client qui réserve prend une commande.',
+                'Vous êtes prévenu avant la fin ; un pack payé relance les commandes tout de suite.',
             ],
             'cost' => null,
             'cta' => ['label' => 'Recharger', 'action' => 'recharge'],
-            'audio' => $this->audio('solde-bas'),
+            // L'ancien message vocal dit qu'un live n'est jamais coupé : il ne sert plus
+            'audio' => null,
         ];
     }
 

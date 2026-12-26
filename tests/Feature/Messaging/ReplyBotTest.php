@@ -7,7 +7,6 @@ use App\Models\Collection;
 use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\Order;
-use App\Models\OrderCreditBill;
 use App\Models\Place;
 use App\Models\Product;
 use App\Models\ReplyScenario;
@@ -301,7 +300,7 @@ class ReplyBotTest extends TestCase
 
     public function test_an_order_taken_by_the_bot_is_counted_like_the_other_whatsapp_orders(): void
     {
-        app(Credits::class)->update(['paid' => true, 'welcome_orders' => 0, 'welcome_ai' => 0]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 10])->save();
 
         // Prix → « Commander » → taille → terminer → quartier → « Je confirme »
@@ -316,14 +315,21 @@ class ReplyBotTest extends TestCase
         $this->tap('live:confirm:'.$order->id, '✅ Je confirme');
         $order->refresh();
         $this->assertSame('confirmed', $order->status->value);
-        $this->assertTrue($order->credit_due);
-        $this->assertSame(10, $this->store->fresh()->order_credits);
-
-        // Le soir : 1 commande retirée du solde, comptée « vente automatique » (canal models)
-        $this->travel(1)->days();
-        app(Credits::class)->billOrders();
+        // Comptée une fois, « chatbot » (canal models)
         $this->assertSame(9, $this->store->fresh()->order_credits);
-        $this->assertEquals(['models' => 1], OrderCreditBill::sole()->detail);
-        $this->storeApi($this->store, 'GET', 'credits')->assertOk()->assertJsonPath('data.usage.whatsapp_detail.models', 1);
+        $this->storeApi($this->store, 'GET', 'credits')->assertOk()->assertJsonPath('data.usage.models', 1);
+    }
+
+    public function test_the_bot_stops_when_there_are_no_orders_left(): void
+    {
+        app(Credits::class)->update(['welcome_orders' => 0]);
+        $this->store->forceFill(['order_credits' => 0])->save();
+        $this->text('la robe wax c\'est combien ?');
+        $this->assertSame([], $this->sent());
+
+        // Un pack arrive : il répond de nouveau
+        $this->store->forceFill(['order_credits' => 5])->save();
+        $this->text('la robe wax c\'est combien ?');
+        $this->assertNotSame([], $this->sent());
     }
 }

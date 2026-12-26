@@ -4,10 +4,10 @@ namespace Tests\Feature;
 
 use App\Enums\Role;
 use App\Enums\StoreStatus;
+use App\Models\Plan;
 use App\Models\SlugHistory;
 use App\Models\StoreDomain;
 use App\Models\StoreInvitation;
-use App\Services\Billing\Credits;
 use App\Support\StartSteps;
 use App\Support\Tenancy;
 use App\Support\TrialOffer;
@@ -35,16 +35,15 @@ class TenancyTest extends TestCase
             ->assertDontSee('Essai gratuit');
     }
 
-    public function test_prices_show_only_when_paid_orders_are_on(): void
+    public function test_the_presentation_page_shows_the_plans_of_the_console(): void
     {
-        $this->get($this->platformUrl())->assertOk()->assertSee('application est gratuite')->assertDontSee('IA incluse');
-
-        app(Credits::class)->update(['paid' => true]);
+        Plan::where('code', 'pro')->update(['monthly_price' => 13000]);
         $this->get($this->platformUrl())->assertOk()
             ->assertSee('Commandes saisies à la main')
-            ->assertSee('Tes 50 premières commandes en live, WhatsApp ou pub Facebook')
-            ->assertSee('Pack de 100 commandes, IA incluse')->assertSee("2\u{00A0}500\u{00A0}F", false)
-            ->assertSee("7\u{00A0}000\u{00A0}F", false);
+            ->assertSee('300 commandes en live, WhatsApp et chatbot, IA incluse')->assertSee("3\u{00A0}500\u{00A0}F", false)
+            ->assertSee("1\u{00A0}000 commandes", false)->assertSee("13\u{00A0}000\u{00A0}F", false)
+            ->assertSee('jours ou 50 commandes, sans carte bancaire')
+            ->assertDontSee('application est gratuite')->assertDontSee('tout-gratuit-v.mp4', false);
     }
 
     public function test_the_trial_is_announced_in_days_when_it_is_not_whole_months(): void
@@ -225,7 +224,6 @@ class TenancyTest extends TestCase
 
     public function test_home_page_shows_the_everything_free_video(): void
     {
-        $this->get($this->platformUrl())->assertOk()->assertSee('/videos/live/tout-gratuit-v.mp4', false);
         $this->assertFileExists(public_path('videos/live/tout-gratuit-v.mp4'));
         $this->assertFileExists(public_path('videos/live/tout-gratuit-v.jpg'));
         $this->get($this->platformUrl('/video/live/tout-gratuit-v'))->assertOk()->assertSee('tout est gratuit');

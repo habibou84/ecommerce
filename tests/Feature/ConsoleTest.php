@@ -159,7 +159,7 @@ class ConsoleTest extends TestCase
         $this->assertTrue($this->store->currentSubscription()->first()->trial_ends_at->equalTo($end->addDays(10)));
 
         $this->console('POST', "stores/{$this->store->id}/offer", ['plan' => 'business', 'months' => 3])->assertOk()
-            ->assertJsonPath('data.plan', 'Business')->assertJsonPath('data.invoices.0.status', 'offered')->assertJsonPath('data.invoices.0.amount', 0);
+            ->assertJsonPath('data.plan', 'Premium')->assertJsonPath('data.invoices.0.status', 'offered')->assertJsonPath('data.invoices.0.amount', 0);
         $this->assertSame([SubscriptionStatus::Active, StoreStatus::Active], [$this->store->currentSubscription()->first()->status, $this->store->fresh()->status]);
 
         $plans = $this->console('GET', 'plans')->assertOk();
@@ -227,7 +227,7 @@ class ConsoleTest extends TestCase
             ->assertJsonPath('data.total.actions', 3)->assertJsonPath('data.total.failures', 1)
             ->assertJsonPath('data.total.cost', 4680)
             ->assertJsonPath('data.stores.0.store.name', 'Awa Mode')->assertJsonPath('data.stores.0.cost', 3780)
-            ->assertJsonPath('data.stores.0.quota', 300)
+            ->assertJsonPath('data.stores.0.quota', 50)
             ->assertJsonPath('data.stores.1.store.name', 'Kids')->assertJsonPath('data.stores.1.cost', 900);
 
         $this->console('GET', 'ai-usage?month='.$now->copy()->subMonthNoOverflow()->format('Y-m'))->assertJsonPath('data.total.cost', 21600);

@@ -62,7 +62,7 @@ class WhatsAppOrdersTest extends TestCase
     public function test_open_for_seven_days_counted_each_day_then_closed_on_time(): void
     {
         $credits = app(Credits::class);
-        $credits->update(['paid' => true, 'welcome_orders' => 0, 'welcome_ai' => 0]);
+        $credits->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 100])->save();
         $this->travelTo(now('Africa/Abidjan')->setTime(10, 0));
         $id = $this->open(168);
@@ -72,10 +72,10 @@ class WhatsAppOrdersTest extends TestCase
         $this->storeApi($this->store, 'GET', "lives/{$id}")->assertJsonPath('data.channel', 'whatsapp')->assertJsonPath('data.paused', false)
             ->assertJsonPath('data.closes_at', $session->orders_until->toIso8601String());
 
-        // Jour 1 : 14 commandes ; pas fermé au bout de 12 h comme un live ; retirées du solde le soir
+        // Jour 1 : 14 commandes ; pas fermé au bout de 12 h comme un live ; comptées une à une
         $this->orders($id, 14);
         $this->storeApi($this->store, 'GET', "lives/{$id}")->assertJsonPath('data.billing.orders', 14)->assertJsonPath('data.billing.per_day', true)
-            ->assertJsonPath('data.billing.after', 86);
+            ->assertJsonPath('data.billing.left', 86);
         $this->travel(15)->hours();
         $credits->closeStale();
         $this->assertSame('live', LiveSession::find($id)->status);
@@ -102,15 +102,13 @@ class WhatsAppOrdersTest extends TestCase
     public function test_paused_when_the_balance_runs_out_and_a_live_closes_whatsapp_orders(): void
     {
         $credits = app(Credits::class);
-        $credits->update(['paid' => true, 'welcome_orders' => 0, 'welcome_ai' => 0]);
+        $credits->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 12])->save();
         $this->travelTo(now('Africa/Abidjan')->setTime(9, 0));
         $id = $this->open(null);
         $this->assertNull(LiveSession::find($id)->orders_until);
         $this->orders($id, 12);
-        $this->travel(1)->days();
-        $credits->closeStale();
-        // Solde à 0 : plus de nouveaux codes, les commandes enregistrées restent
+        // Plus de commandes : plus de nouveaux codes, tout de suite ; les commandes enregistrées restent
         $this->assertSame(0, $this->store->fresh()->order_credits);
         $session = LiveSession::find($id);
         $this->assertTrue($credits->paused($session));
@@ -132,13 +130,13 @@ class WhatsAppOrdersTest extends TestCase
             ->assertJsonFragment(['message' => 'Un live est en cours : ouvre les commandes WhatsApp après le live.']);
     }
 
-    public function test_free_mode_and_close_button(): void
+    public function test_close_button_and_reopen(): void
     {
         $id = $this->open(24);
         $this->orders($id, 3);
         $this->storeApi($this->store, 'POST', "lives/{$id}/end")->assertOk()->assertJsonPath('data.status', 'ended');
         $session = LiveSession::find($id);
-        $this->assertSame([3, 0, 'free_mode'], [$session->billed_orders, $session->billed_amount, $session->billing]);
+        $this->assertSame([3, 3, 'credits'], [$session->billed_orders, $session->billed_amount, $session->billing]);
         // Rouvrir avec ces articles : une nouvelle session WhatsApp
         $copy = $this->storeApi($this->store, 'POST', "lives/{$id}/duplicate")->assertCreated()->json('data.id');
         $this->assertSame('whatsapp', LiveSession::find($copy)->channel);

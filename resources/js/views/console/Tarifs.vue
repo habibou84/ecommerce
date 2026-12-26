@@ -5,11 +5,9 @@ import Alert from '../../components/Alert.vue'
 import http, { errorMessage } from '../../lib/http'
 import { money } from '../../lib/format'
 
-// Tarifs : un seul solde par boutique (commandes et actions IA). Payantes : les commandes prises en live ou par
-// WhatsApp et celles venues d'un boost ; gratuites : boutique en ligne et saisie à la main. Packs (IA incluse) :
-// ajoutés, masqués ou retirés, l'un d'eux conseillé (ou aucun) ; illimité 30 jours, ce qui est offert au départ,
-// minimum pour ouvrir un live, alerte ; ventes du mois.
-const KEYS = ['paid', 'month_price', 'month_ai', 'welcome_orders', 'welcome_ai', 'boost_weight', 'min_orders', 'alert_at']
+// Tarifs : packs de commandes Pro (IA incluse) ajoutés, masqués ou retirés, l'un d'eux conseillé (ou aucun) ;
+// commandes de l'essai, seuil d'alerte, délai de grâce ; ventes du mois.
+const KEYS = ['welcome_orders', 'alert_at', 'grace_days']
 const data = ref(null)
 const form = reactive({ ...Object.fromEntries(KEYS.map((k) => [k, 0])), packs: [] })
 const error = ref('')
@@ -49,7 +47,6 @@ async function load() {
 onMounted(load)
 
 async function save() {
-  if (form.paid && !data.value.paid && !window.confirm('Allumer les commandes payantes ? Chaque boutique reçoit ce qui est offert au départ, puis chaque commande en live, par WhatsApp ou venue d\'un boost est retirée de son solde.')) return
   busy.value = true
   error.value = ''
   try {
@@ -72,12 +69,7 @@ async function save() {
       <p class="explain-detail">Les recharges se paient avec le moyen choisi dans <RouterLink to="/console/paiements" class="text-blue-600 underline">Paiements</RouterLink> : {{ data.provider_label }}.</p>
       <Alert v-if="!data.provider_ready" tone="warning">{{ data.provider === 'wave_link' ? 'Le lien marchand Wave n\'est pas prêt : ajoutez le lien ou le QR code dans Paiements.' : `${data.provider_label} n'est pas prêt : ses clés ne sont pas sur le serveur.` }} Les packs ne peuvent pas encore être payés.</Alert>
       <section class="card space-y-3 p-4">
-        <label class="flex items-center gap-3 text-base font-bold">
-          <input v-model="form.paid" type="checkbox" class="h-5 w-5" />
-          Commandes payantes (live, WhatsApp, boost)
-          <span class="text-sm font-normal text-slate-500">(éteint : rien n'est compté)</span>
-        </label>
-        <p class="explain-detail">Boutique en ligne et commandes saisies à la main : toujours gratuites.</p>
+        <p class="explain-detail">Les commandes Pro comprises dans chaque formule se règlent dans <RouterLink to="/console/offres" class="text-blue-600 underline">Offres</RouterLink>. Boutique en ligne et commandes saisies à la main : jamais comptées.</p>
 
         <h3 class="pt-1 font-bold">Packs (IA incluse)</h3>
         <div v-for="(p, n) in form.packs" :key="p.id ?? `new-${n}`" class="space-y-2 rounded-xl border p-3" :class="[p.advised ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200', p.active ? '' : 'opacity-60']">
@@ -99,33 +91,24 @@ async function save() {
         <p class="explain-detail">{{ shown }} sur {{ data.max_packs }} packs affichés au plus. Un seul conseillé, ou aucun.</p>
         <ExplainMore>Les packs sont rangés du plus petit au plus grand. Le pack conseillé est choisi d'avance chez la boutique. Un pack masqué n'est plus proposé.</ExplainMore>
 
-        <h3 class="pt-1 font-bold">Illimité 30 jours</h3>
-        <div class="grid grid-cols-2 gap-2">
-          <label class="text-sm font-semibold">Prix (F)<input v-model.number="form.month_price" type="number" min="100" class="input mt-1" /></label>
-          <label class="text-sm font-semibold">Actions IA incluses<input v-model.number="form.month_ai" type="number" min="0" class="input mt-1" /></label>
-        </div>
-
         <h3 class="pt-1 font-bold">Autres réglages</h3>
         <div class="grid gap-3 sm:grid-cols-2">
-          <label class="text-sm font-semibold">Commandes offertes au départ<input v-model.number="form.welcome_orders" type="number" min="0" class="input mt-1" /></label>
-          <label class="text-sm font-semibold">Actions IA offertes au départ<input v-model.number="form.welcome_ai" type="number" min="0" class="input mt-1" /></label>
-          <label class="text-sm font-semibold">Une commande de boost compte pour<input v-model.number="form.boost_weight" type="number" min="1" max="20" class="input mt-1" /></label>
-          <label class="text-sm font-semibold">Minimum pour ouvrir un live (commandes)<input v-model.number="form.min_orders" type="number" min="0" class="input mt-1" /></label>
+          <label class="text-sm font-semibold">Commandes Pro de l'essai<input v-model.number="form.welcome_orders" type="number" min="0" class="input mt-1" /></label>
           <label class="text-sm font-semibold">Alerte quand il reste (commandes)<input v-model.number="form.alert_at" type="number" min="0" class="input mt-1" /></label>
+          <label class="text-sm font-semibold">Délai de grâce après l'échéance (jours)<input v-model.number="form.grace_days" type="number" min="0" max="60" class="input mt-1" /></label>
         </div>
         <div>
-          <p class="explain">Un live en cours n'est jamais coupé.</p>
-          <p class="explain-detail">Retrait du solde : à la fin du live, chaque soir pour WhatsApp, à chaque relecture pour les boosts.</p>
-          <ExplainMore>Une commande de live annulée ensuite reste comptée (pas une fausse). Recharge par PayDunya : Orange Money, MTN, Moov, Wave, carte. Offrir des commandes, de l'IA ou 30 jours : sur la fiche de la boutique.</ExplainMore>
+          <p class="explain">À zéro, le live, les commandes WhatsApp et le chatbot s'arrêtent tout de suite.</p>
+          <p class="explain-detail">Boutique prévenue à 80 % de sa formule, puis au seuil d'alerte, puis à zéro.</p>
+          <ExplainMore>L'essai donne autant d'actions IA que de commandes, et finit à sa date ou quand ses commandes sont utilisées. Une commande annulée est rendue. Les packs s'ajoutent à une formule payée ou offerte. Offrir des commandes ou de l'IA : sur la fiche de la boutique.</ExplainMore>
         </div>
         <button type="button" class="btn-brand" :disabled="busy" @click="save">{{ saved ? '✓ Enregistré' : 'Enregistrer' }}</button>
       </section>
       <section class="card p-4">
         <h3 class="font-bold">Ce mois-ci</h3>
-        <div class="mt-2 grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
+        <div class="mt-2 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
           <div class="rounded-xl bg-slate-50 p-3">Packs vendus<b class="block text-lg">{{ data.month.packs.count }}</b>{{ money(data.month.packs.total) }}</div>
-          <div class="rounded-xl bg-slate-50 p-3">Illimités 30 jours<b class="block text-lg">{{ data.month.unlimited.count }}</b>{{ money(data.month.unlimited.total) }}</div>
-          <div class="rounded-xl bg-slate-50 p-3">Commandes retirées des soldes<b class="block text-lg">{{ data.month.orders_used }}</b>&nbsp;</div>
+          <div class="rounded-xl bg-slate-50 p-3">Commandes Pro prises<b class="block text-lg">{{ data.month.orders_used }}</b>&nbsp;</div>
         </div>
       </section>
     </template>

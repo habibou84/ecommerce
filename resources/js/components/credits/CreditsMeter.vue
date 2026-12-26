@@ -7,7 +7,7 @@ import { useAuthStore } from '../../stores/auth'
 
 /**
  * En-tête : « Pro · 🧾 42 · ✨ 80 », mène à « Mon offre Jibiat ». Le nom de l'offre passe en orange ou en rouge quand
- * l'abonnement demande d'agir, le nombre de commandes quand il en reste peu. Sans solde compté : le nom de l'offre seul.
+ * l'abonnement demande d'agir, le nombre de commandes quand il en reste peu. Offre sans commandes Pro : le nom de l'offre seul.
  */
 const auth = useAuthStore()
 const state = computed(() => offerState(auth.store))

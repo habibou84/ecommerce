@@ -65,7 +65,7 @@ class StoreGroupTest extends TestCase
 
         // Trois boutiques au plus ; jamais la boutique d'un autre propriétaire
         $fourth = $this->createStore(['slug' => 'awa-sacs', 'owner_id' => $this->store->owner_id]);
-        $this->storeApi($this->store, 'POST', "my-stores/{$fourth->id}/attach")->assertStatus(422)->assertJsonPath('message', 'Votre offre Business couvre 3 boutiques au plus.');
+        $this->storeApi($this->store, 'POST', "my-stores/{$fourth->id}/attach")->assertStatus(422)->assertJsonPath('message', 'Votre offre Premium couvre 3 boutiques au plus.');
         $this->storeApi($this->store, 'DELETE', "my-stores/{$shoes->id}/attach")->assertOk();
         $other = $this->createStore(['slug' => 'voisin']);
         $this->storeApi($this->store, 'POST', "my-stores/{$other->id}/attach")->assertStatus(422);

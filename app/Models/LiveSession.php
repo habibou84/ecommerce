@@ -50,11 +50,12 @@ class LiveSession extends Model
      */
     public function takesOrders(): bool
     {
-        if ($this->isWhatsApp()) {
-            return $this->status === 'live' && ($this->orders_until === null || $this->orders_until->isFuture()) && ! app(Credits::class)->paused($this);
-        }
+        $open = $this->status === 'live'
+            ? ! $this->isWhatsApp() || $this->orders_until === null || $this->orders_until->isFuture()
+            : ! $this->isWhatsApp() && $this->status === 'ended' && $this->orders_until !== null && $this->orders_until->isFuture();
 
-        return $this->status === 'live' || ($this->status === 'ended' && $this->orders_until !== null && $this->orders_until->isFuture());
+        // Commandes Pro terminées : le live et les commandes WhatsApp s'arrêtent tout de suite
+        return $open && ! app(Credits::class)->paused($this);
     }
 
     /** Commandes WhatsApp sans live (pas de TikTok, pas d'écran du live) */

@@ -11,6 +11,7 @@ use App\Models\Collection;
 use App\Models\DeliveryZone;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProOrder;
 use App\Models\SocialAccount;
 use App\Models\Store;
 use App\Models\User;
@@ -18,7 +19,7 @@ use App\Models\WhatsappAccount;
 use App\Models\WhatsappLink;
 use App\Notifications\BoostNotice;
 use App\Services\Accounts\TeamNotifier;
-use App\Services\Billing\Credits;
+use App\Services\Billing\ProOrders;
 use App\Services\WhatsApp\WhatsAppCloud;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -93,7 +94,7 @@ class BoostAds
     public function __construct(
         private readonly WhatsAppCloud $graph,
         private readonly MetaAds $meta,
-        private readonly Credits $credits,
+        private readonly ProOrders $pro,
         private readonly TeamNotifier $notifier,
         private readonly BoostAudiences $audiences,
         private readonly BoostMedia $media,
@@ -129,7 +130,6 @@ class BoostAds
                 $error = $e->getMessage();
             }
         }
-        $s = $this->credits->settings();
 
         return [
             'connected' => $connected,
@@ -148,8 +148,8 @@ class BoostAds
             'whatsapp' => $this->whatsappNumber($store),
             'budgets' => self::BUDGETS,
             'days' => self::DAYS,
-            // Solde : commandes venues des boosts retirées du solde (sauf illimité ou commandes gratuites)
-            'fee' => ['counted' => $this->credits->counting($store), 'weight' => $s['boost_weight'], 'orders' => (int) $store->order_credits],
+            // Commandes Pro restantes (null : sans limite) : chaque commande venue d'un boost en prend une
+            'fee' => ['orders' => $this->pro->left($store)],
         ];
     }
 
@@ -406,11 +406,8 @@ class BoostAds
     public function launch(Store $store, User $user, array $data): Boost
     {
         $token = $this->token($store);
-        if ($this->credits->counting($store)) {
-            $this->credits->welcome($store);
-            if ((int) $store->order_credits <= 0) {
-                throw new BusinessRuleException('Ton solde de commandes est vide : recharge-le pour lancer un boost.', 'payment');
-            }
+        if (! $this->pro->open($store)) {
+            throw new BusinessRuleException(ProOrders::EMPTY, 'payment');
         }
         $account = collect($this->adAccounts($store))->firstWhere('id', $data['ad_account_id']);
         if (! $account || ! $account['usable']) {
@@ -928,19 +925,21 @@ class BoostAds
             }
         }
 
-        // Commandes venues de la pub (sans les annulées) ; les nouvelles sont retirées du solde
+        // Commandes venues de la pub (sans les annulées) ; les nouvelles sont comptées
         $orders = Order::forStore($store->id)->where('utm->utm_content', $boost->tag())
             ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Returned->value]);
         $boost->orders = (clone $orders)->count();
         $boost->sales = (int) (clone $orders)->sum('total');
         // Déjà payantes par ailleurs (live, récap, panier ou modèles WhatsApp) : pas comptées une deuxième fois
-        $new = max(0, (clone $orders)->whereNull('credit_channel')->where('source', '<>', OrderSource::Live->value)->count() - $boost->billed_orders);
-        DB::transaction(function () use ($boost, $store, $new) {
+        $own = (clone $orders)->whereNull('credit_channel')->where('source', '<>', OrderSource::Live->value);
+        $new = max(0, (clone $own)->count() - $boost->billed_orders);
+        DB::transaction(function () use ($boost, $store, $own, $new) {
             if ($new > 0) {
-                $used = $this->credits->counting($store) ? $new * $this->credits->settings()['boost_weight'] : 0;
-                $this->credits->debit($store, $used);
+                // Commande déjà passée sur la boutique en ligne : gardée même s'il ne reste plus de commandes Pro
+                $taken = (clone $own)->whereNotIn('id', ProOrder::where('store_id', $store->id)->select('order_id'))->latest('id')->limit($new)->get()
+                    ->filter(fn (Order $order) => $this->pro->tryTake($store, $order, 'boost'))->count();
                 $boost->billed_orders += $new;
-                $boost->credits_used += $used;
+                $boost->credits_used += $taken;
             }
             $boost->synced_at = now();
             $boost->save();
