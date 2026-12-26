@@ -100,7 +100,7 @@ async function apply() {
         <option value="">Tous les statuts</option><option value="trial">Essai</option><option value="active">Active</option><option value="past_due">En retard</option><option value="suspended">Suspendue</option><option value="closed">Fermée</option>
       </select>
       <select v-model="filters.plan" class="input w-auto" aria-label="Offre" @change="debounced">
-        <option value="">Toutes les offres</option><option value="free">Gratuit</option><option value="starter">Starter</option><option value="pro">Pro</option><option value="business">Business</option>
+        <option value="">Toutes les offres</option><option value="free">Gratuit</option><option value="starter">Standard</option><option value="pro">Pro</option><option value="business">Premium</option>
       </select>
       <select v-if="features.length" v-model="filters.feature" class="input w-auto max-w-56" aria-label="Fonction" @change="debounced">
         <option value="">Toutes les fonctions</option>

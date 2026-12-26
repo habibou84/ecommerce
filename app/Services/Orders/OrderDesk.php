@@ -31,8 +31,8 @@ use App\Models\Store;
 use App\Models\User;
 use App\Notifications\OrderPlaced;
 use App\Services\Accounts\TeamNotifier;
-use App\Services\Billing\Credits;
 use App\Services\Billing\PlanLimits;
+use App\Services\Billing\ProOrders;
 use App\Services\Couriers\CourierDays;
 use App\Services\Customers\CustomerBook;
 use App\Services\Customers\Loyalty;
@@ -87,7 +87,15 @@ class OrderDesk
             $this->limits->ensureOrderQuota($store);
         }
 
-        $order = DB::transaction(function () use ($store, $data, $actor, $actorType, $adopted) {
+        // Commande Pro : récap, catalogue ou chatbot (credit_channel), ou client qui avait réservé en live
+        $held = (bool) ($data['credit_held'] ?? false);
+        $channel = $data['credit_channel'] ?? ($held ? 'live' : null);
+
+        $order = DB::transaction(function () use ($store, $data, $actor, $actorType, $adopted, $channel, $held) {
+            if ($channel !== null && ! $adopted) {
+                app(ProOrders::class)->lock($store);
+            }
+
             // Vente au comptoir : le client peut rester anonyme (pas de numéro)
             $customer = filled($data['customer_phone'] ?? null)
                 ? $this->customers->findOrCreate($store, $data['customer_phone'], $data['customer_name'] ?? null, ['source' => $data['source']])
@@ -120,7 +128,7 @@ class OrderDesk
                 'fulfillment_status' => FulfillmentStatus::Unfulfilled,
                 'tracking_token' => Str::random(24),
                 'created_by' => $actor?->id,
-                // Commande WhatsApp payante hors live (récap, catalogue, modèles) : comptée si elle est confirmée
+                // Commande Pro hors live : récap, catalogue, modèles (chatbot)
                 'credit_channel' => $data['credit_channel'] ?? null,
             ]);
             $this->applyPlace($store, $order);
@@ -130,6 +138,11 @@ class OrderDesk
             // Fidélité : points utilisés et réduction de parrainage (avant le calcul du total)
             $this->loyalty->prepare($store, $order, $customer, $data);
             $order->save();
+
+            // Comptée tout de suite, refusée s'il n'en reste plus
+            if ($channel !== null && ! $adopted) {
+                app(ProOrders::class)->take($store, $order, $channel, $held);
+            }
 
             $this->replaceItems($order, $data['items'], $actor);
             $this->recalculate($order, $data['shipping_fee'] ?? null, true);
@@ -317,10 +330,7 @@ class OrderDesk
             }
 
             match ($to) {
-                OrderStatus::Confirmed => $order->forceFill(['confirmed_at' => $order->confirmed_at ?? now(), 'confirmed_by' => $order->confirmed_by ?? $actor?->id, 'callback_at' => null,
-                    // Commande WhatsApp payante : comptée si les commandes payantes sont allumées et sans illimité, au
-                    // moment où elle est confirmée (retirée du solde le soir)
-                    'credit_due' => $order->credit_channel !== null && $order->credit_due === null ? app(Credits::class)->counting($order->store ?? Store::findOrFail($order->store_id)) : $order->credit_due]),
+                OrderStatus::Confirmed => $order->forceFill(['confirmed_at' => $order->confirmed_at ?? now(), 'confirmed_by' => $order->confirmed_by ?? $actor?->id, 'callback_at' => null]),
                 OrderStatus::Shipped => $this->shipItems($order, $actor)->forceFill(['shipped_at' => now()]),
                 OrderStatus::Completed => $this->shipItems($order, $actor)->forceFill(['completed_at' => now(), 'shipped_at' => $order->shipped_at ?? now()]),
                 OrderStatus::Cancelled => $this->releaseUsages($this->releaseItems($order, $actor, 'Commande annulée'))->forceFill([
@@ -335,6 +345,9 @@ class OrderDesk
 
             $order->status = $to;
             $order->save();
+            if ($to === OrderStatus::Cancelled) {
+                app(ProOrders::class)->release($order);
+            }
 
             $this->log($order, 'status_changed', array_filter([
                 'from' => $from->value,

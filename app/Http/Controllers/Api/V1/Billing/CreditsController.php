@@ -14,7 +14,7 @@ use Jibiat\Socle\PhoneNumber;
 use Jibiat\Socle\Rules\PhoneNumber as PhoneRule;
 
 /**
- * Mon solde : commandes et actions IA, packs ou illimité 30 jours payés par le moyen de console › Paiements (lien
+ * Commandes Pro et actions IA : ce qui reste, et packs payés par le moyen de console › Paiements (lien
  * marchand Wave validé, ou page du prestataire), retour du paiement, « J'ai payé ».
  */
 class CreditsController extends Controller
@@ -29,12 +29,11 @@ class CreditsController extends Controller
     public function checkout(Request $request, Billing $billing, BillingSettings $settings): JsonResponse
     {
         $data = $request->validate([
-            'kind' => ['required', Rule::in(['pack', 'month'])],
-            'pack' => ['required_if:kind,pack', 'nullable', 'integer', 'min:1'],
+            'pack' => ['required', 'integer', 'min:1'],
             'payer_phone' => [Rule::requiredIf($settings->manual()), 'nullable', new PhoneRule],
-        ], [], ['kind' => 'choix', 'pack' => 'pack', 'payer_phone' => 'numéro Wave']);
+        ], [], ['pack' => 'pack', 'payer_phone' => 'numéro Wave']);
         $payer = filled($data['payer_phone'] ?? null) ? PhoneNumber::display(PhoneNumber::normalize($data['payer_phone'])) : null;
-        $invoice = $this->credits->checkout($this->currentStore(), $data['kind'], $request->user(), isset($data['pack']) ? (int) $data['pack'] : null, $payer);
+        $invoice = $this->credits->checkout($this->currentStore(), $request->user(), (int) $data['pack'], $payer);
 
         return response()->json(['data' => ['number' => $invoice->number, 'checkout_url' => $invoice->checkout_url, 'manual' => $invoice->provider === 'wave_link',
             'invoice' => $billing->presentInvoice($invoice)]], 201);

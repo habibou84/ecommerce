@@ -7,6 +7,7 @@ use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\Store;
 use App\Models\WhatsappAccount;
+use App\Services\Billing\ProOrders;
 use App\Services\WhatsApp\Inbox;
 use App\Support\Tenancy;
 use Illuminate\Support\Carbon;
@@ -57,7 +58,7 @@ class AutoReplier
             return;
         }
         $store = Store::find($message->store_id);
-        if ($store === null || ! self::settings($store)['enabled'] || $message->conversation?->channel !== 'whatsapp') {
+        if ($store === null || ! self::settings($store)['enabled'] || $message->conversation?->channel !== 'whatsapp' || ! app(ProOrders::class)->open($store)) {
             return;
         }
 

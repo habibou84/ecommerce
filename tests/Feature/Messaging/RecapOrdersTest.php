@@ -8,10 +8,10 @@ use App\Models\AiUsage;
 use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\Order;
-use App\Models\OrderCreditBill;
 use App\Models\OutboundMessage;
 use App\Models\Place;
 use App\Models\Product;
+use App\Models\ProOrder;
 use App\Models\Store;
 use App\Models\WhatsappAccount;
 use App\Notifications\RecapNotice;
@@ -168,7 +168,7 @@ class RecapOrdersTest extends TestCase
 
     public function test_recap_sends_the_order_with_buttons_and_the_customer_confirms(): void
     {
-        app(Credits::class)->update(['paid' => true, 'welcome_orders' => 0, 'welcome_ai' => 0]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 20])->save();
         $this->client('Bonjour, la robe wax en M vous avez ? Je suis à Angré');
         $this->merchant('Oui ma chérie, 15 000');
@@ -187,17 +187,17 @@ class RecapOrdersTest extends TestCase
         $this->assertSame("live:confirm:{$order->id}", $recap['interactive']['action']['buttons'][0]['reply']['id']);
         $this->assertStringContainsString('Récap envoyé à Fatou Diallo', $this->notices()[0]);
 
-        // Le client touche « Je confirme » : confirmée, comptée (le soir), la boutique est prévenue (une seconde plus
+        // Le client touche « Je confirme » : confirmée, la boutique est prévenue (une seconde plus
         // tard : les alertes sont triées par heure, deux dans la même seconde n'ont pas d'ordre sûr)
         $this->travel(1)->seconds();
         $this->tap("live:confirm:{$order->id}", '✅ Je confirme');
         $order->refresh();
         $this->assertSame(OrderStatus::Confirmed, $order->status);
-        $this->assertTrue($order->credit_due);
         $this->assertStringContainsString('par la cliente sur WhatsApp (récap)', $order->confirmations()->sole()->note);
         $this->assertStringContainsString('🎉 *COMMANDE CONFIRMÉE !*', collect($this->sent())->pluck('text.body')->filter()->implode("\n"));
         $this->assertSame('✅ Commande '.$order->reference().' confirmée', collect($this->notices())->last());
-        $this->assertSame(20, $this->store->fresh()->order_credits);
+        // Comptée dès l'envoi du récap : la confirmation n'en prend pas une deuxième
+        $this->assertSame(19, $this->store->fresh()->order_credits);
         // Confirmée : plus rien « à confirmer », ni dans Messages ni sur l'accueil WhatsApp
         $this->storeApi($this->store, 'GET', 'conversations?filter=pending')->assertJsonCount(0, 'data');
         $this->storeApi($this->store, 'GET', 'whatsapp/sales')->assertJsonPath('data.todo.recaps', 0);
@@ -268,7 +268,7 @@ class RecapOrdersTest extends TestCase
         $this->assertSame(0, Order::count());
         $this->assertStringContainsString('aucun article reconnu', $this->notices()[0]);
 
-        app(Credits::class)->update(['paid' => true, 'welcome_orders' => 0, 'welcome_ai' => 0]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 0])->save();
         $this->travel(1)->seconds(); // alertes triées par heure : la suivante vient après
         $this->client('La robe wax M pour Angré');
@@ -276,7 +276,7 @@ class RecapOrdersTest extends TestCase
         $this->merchant('récap');
         $this->assertSame([], $this->sent());
         $this->assertSame(0, Order::count());
-        $this->assertStringContainsString('solde à zéro', (string) collect($this->notices())->last());
+        $this->assertStringContainsString('plus de commandes Pro', (string) collect($this->notices())->last());
     }
 
     public function test_the_owner_confirms_from_the_notification_button(): void
@@ -318,7 +318,8 @@ class RecapOrdersTest extends TestCase
         $this->artisan('recap:remind')->assertSuccessful();
         $order->refresh();
         $this->assertSame([OrderStatus::Cancelled, CancelReason::Unreachable], [$order->status, $order->cancel_reason]);
-        $this->assertNull($order->credit_due);
+        // Récap sans réponse : sa commande Pro est rendue
+        $this->assertNotNull(ProOrder::sole()->released_at);
     }
 
     public function test_the_assistant_reads_the_conversation_without_using_ai_actions(): void
@@ -546,49 +547,31 @@ class RecapOrdersTest extends TestCase
         $this->assertSame($this->variant('S'), Order::sole()->items->sole()->variant_id);
     }
 
-    public function test_whatsapp_orders_outside_live_are_counted_in_the_evening(): void
+    public function test_whatsapp_orders_outside_live_are_counted_when_created_and_given_back_when_cancelled(): void
     {
-        $credits = app(Credits::class);
-        $credits->update(['paid' => true, 'welcome_orders' => 0, 'welcome_ai' => 0]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['order_credits' => 12])->save();
         $desk = app(OrderDesk::class);
         $pagne = app(CatalogWriter::class)->save($this->store, null, ['title' => 'Pagne', 'variants' => [['price' => 5000, 'on_hand' => 50]]])->variants->sole()->id;
-        $make = fn (string $channel, string $phone) => $desk->create($this->store, ['source' => 'whatsapp', 'customer_phone' => $phone, 'delivery_method' => 'delivery',
+        $make = fn (?string $channel, string $phone, string $source = 'whatsapp') => $desk->create($this->store, ['source' => $source, 'customer_phone' => $phone, 'delivery_method' => 'delivery',
             'credit_channel' => $channel, 'items' => [['variant_id' => $pagne, 'quantity' => 1]]], null);
-        $confirm = fn (Order $o) => $desk->transition($o, OrderStatus::Confirmed, null);
 
-        $recap = $confirm($make('recap', '+2250501010101'));
-        $catalog = $confirm($make('catalog', '+2250502020202'));
-        $models = $confirm($make('models', '+2250503030303'));
-        $fake = $confirm($make('recap', '+2250504040404'));
+        $make('recap', '+2250501010101');
+        $make('catalog', '+2250502020202');
+        $desk->transition($make('models', '+2250503030303'), OrderStatus::Confirmed, null);
+        $fake = $make('recap', '+2250504040404');
+        $this->assertSame(8, $this->store->fresh()->order_credits);
+        // Passé sous le seuil d'alerte (10) : l'équipe est prévenue, une seule fois
+        $this->assertCount(1, $this->store->owner->notifications()->get()->pluck('data.title')->filter(fn ($t) => str_contains($t, 'Il te reste 10 commandes Pro')));
+
+        // Fausse commande : rendue, une seule fois
         $desk->cancel($fake, CancelReason::WrongNumber, null, null);
-        $pending = $make('catalog', '+2250505050505');
-        $manual = $confirm($desk->create($this->store, ['source' => 'whatsapp', 'customer_phone' => '+2250506060606', 'delivery_method' => 'delivery',
-            'items' => [['variant_id' => $pagne, 'quantity' => 1]]], null));
-        $this->assertNull($manual->credit_due);
-        $this->assertNull($pending->fresh()->credit_due);
-
-        // Même jour : rien n'est encore retiré
-        $this->artisan('credits:whatsapp')->assertSuccessful();
-        $this->assertSame(12, $this->store->fresh()->order_credits);
-
-        // Le lendemain : 3 commandes retirées (la fausse ne compte pas), le jour est gardé avec le détail
-        $this->travel(1)->days();
-        $this->artisan('credits:whatsapp')->assertSuccessful();
         $this->assertSame(9, $this->store->fresh()->order_credits);
-        $bill = OrderCreditBill::sole();
-        $this->assertSame([3, 3], [$bill->orders, $bill->amount]);
-        $this->assertEquals(['recap' => 1, 'catalog' => 1, 'models' => 1], $bill->detail);
-        $this->assertNotNull($recap->fresh()->credit_billed_at);
-        $this->assertFalse($fake->fresh()->credit_due);
-        $this->assertSame(3, $credits->overview($this->store)['usage']['whatsapp_orders']);
-        // Passé sous le seuil d'alerte (10) : l'équipe est prévenue
-        $this->assertStringContainsString('Il te reste 9 commandes', (string) $this->store->owner->notifications()->latest()->first()?->data['title']);
 
-        // Rejoué : rien de plus ; pendant l'illimité, une commande confirmée ne compte pas
-        $this->artisan('credits:whatsapp')->assertSuccessful();
+        // Saisie à la main, même notée « live » : jamais comptée
+        $make(null, '+2250505050505');
+        $make(null, '+2250506060606', 'live');
         $this->assertSame(9, $this->store->fresh()->order_credits);
-        $this->store->forceFill(['live_month_until' => now()->addDays(30)])->save();
-        $this->assertFalse($confirm($make('models', '+2250507070707'))->credit_due);
+        $this->assertEquals(['recap' => 1, 'catalog' => 1, 'models' => 1], (array) app(Credits::class)->overview($this->store)['usage']);
     }
 }

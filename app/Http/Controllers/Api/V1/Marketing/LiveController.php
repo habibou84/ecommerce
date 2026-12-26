@@ -304,7 +304,7 @@ class LiveController extends Controller
             $this->ensureCodes();
         }
 
-        // Commandes payantes : illimité en cours, sinon assez de commandes dans le solde, sinon la recharge est demandée
+        // Il faut au moins une commande Pro à prendre, sinon la recharge est demandée
         return $this->state(DB::transaction(function () use ($live, $hours) {
             app(Credits::class)->authorize($this->currentStore(), $live);
 

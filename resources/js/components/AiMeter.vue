@@ -5,8 +5,8 @@ import { openRecharge } from '../lib/credits'
 import { useAuthStore } from '../stores/auth'
 
 /**
- * À côté d'un bouton de l'assistant IA : les actions du mois (orange quand il en reste peu) et celles du solde ;
- * plus rien : un message rouge et le bouton qui ouvre la recharge du solde (commandes et IA ensemble).
+ * À côté d'un bouton de l'assistant IA : les actions de la formule (orange quand il en reste peu) et celles des packs ;
+ * plus rien : un message rouge et le bouton qui ouvre les packs (commandes et IA ensemble).
  */
 const auth = useAuthStore()
 const ai = computed(() => auth.profile?.ai ?? null)
@@ -17,11 +17,11 @@ const low = computed(() => ai.value?.limit > 0 && ai.value.limit - ai.value.used
 <template>
   <div v-if="ai?.enabled && exhausted" class="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm">
     <p class="font-semibold text-red-800">
-      Plus d'actions IA. Rechargez votre solde : commandes et IA ensemble.
+      Plus d'actions IA. Un pack ou une formule en ajoute, avec des commandes.
     </p>
-    <button type="button" class="btn-brand w-full sm:w-auto" @click="openRecharge()">Recharger mon solde</button>
+    <button type="button" class="btn-brand w-full sm:w-auto" @click="openRecharge()">Continuer</button>
   </div>
   <p v-else-if="ai?.enabled" class="text-xs" :class="low ? 'font-semibold text-amber-700' : 'text-slate-500'">
-    IA : {{ ai.used }}{{ ai.limit !== null ? ` / ${ai.limit}` : '' }} ce mois<template v-if="ai.credits"> · {{ ai.credits }} dans le solde</template><template v-if="low"> · bientôt épuisé</template>
+    IA : {{ ai.used }}{{ ai.limit !== null ? ` / ${ai.limit}` : '' }} utilisées<template v-if="ai.credits"> · {{ ai.credits }} en pack</template><template v-if="low"> · bientôt épuisé</template>
   </p>
 </template>

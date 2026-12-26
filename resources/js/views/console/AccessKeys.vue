@@ -116,7 +116,7 @@ const kindLabel = (b) => ({ founder: '🏅 Membre Premium à vie', partner: `�
       <div>
         <p class="explain">Des cartes à QR code : la boutique s'active en un scan.</p>
         <p class="explain-detail">La personne scanne, crée sa boutique ou se connecte. Une clé sert une seule fois.</p>
-        <ExplainMore>L'assistant IA n'est dans aucune offre : ses actions viennent du solde (packs). Une carte Membre Premium à vie se met en pause après {{ data.idle_days }} jours sans commande, et se rallume à la commande suivante.</ExplainMore>
+        <ExplainMore>La carte donne la formule avec ses commandes Pro et ses actions IA. Une carte Membre Premium à vie se met en pause après {{ data.idle_days }} jours sans commande, et se rallume à la commande suivante.</ExplainMore>
       </div>
       <div class="flex flex-wrap gap-2">
         <button class="btn-brand" @click="startBatch('founder')">🏅 Nouvelles cartes Membre Premium</button>

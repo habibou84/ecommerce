@@ -1,11 +1,11 @@
 import { credits } from './credits'
 
 /**
- * « Mon offre Jibiat » : l'offre de la boutique (abonnement, essai ou offre donnée) et le solde (commandes et IA),
+ * « Mon offre Jibiat » : l'offre de la boutique (abonnement, essai ou offre donnée) et ses commandes Pro et IA,
  * lus une seule fois pour le compteur de l'en-tête, la carte de la page Plus (navigation par glissement) et la page.
  *
  * `level` dit s'il faut agir : null (tout va bien), 'orange' (bientôt) ou 'red' (maintenant). `tab` est l'onglet de
- * la page à ouvrir : le solde quand c'est lui qui manque, l'offre sinon.
+ * la page à ouvrir : les commandes quand ce sont elles qui manquent, l'offre sinon.
  */
 const DAY = 86400000
 const daysUntil = (iso) => (iso ? Math.ceil((new Date(iso).getTime() - Date.now()) / DAY) : null)
@@ -40,10 +40,11 @@ export function offerState(store) {
   }
   const line = free || sub ? `Offre ${plan} · ${detail.charAt(0).toLowerCase()}${detail.slice(1)}` : 'Offre gratuite'
 
+  // Formule sans commandes Pro et aucun pack : pas de compteur
   const c = credits.data
-  const counted = !!c?.paid
+  const counted = !!c && (c.orders === null || c.included !== 0 || c.extra > 0)
   let soldeLevel = null
-  if (counted && !c.month_until) {
+  if (counted && c.orders !== null) {
     if (c.orders <= 0) soldeLevel = 'red'
     else if (c.low) soldeLevel = 'orange'
   }
@@ -55,9 +56,9 @@ export function offerState(store) {
     detail,
     level,
     planLevel,
-    // Solde : affiché seulement quand les commandes sont comptées
-    orders: counted ? (c.month_until ? '∞' : c.orders) : null,
-    ai: counted ? c.ai : null,
+    // Commandes Pro et actions IA restantes
+    orders: counted ? (c.orders ?? '∞') : null,
+    ai: counted ? (c.ai ?? '∞') : null,
     soldeLevel,
     tab: soldeLevel && soldeLevel !== planLevel ? 'solde' : 'offre',
   }

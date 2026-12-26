@@ -11,7 +11,7 @@ import http, { download, errorMessage } from '../../lib/http'
 import { formatDate, formatDateTime, money } from '../../lib/format'
 import { useAuthStore } from '../../stores/auth'
 
-// Dans « Mon offre Jibiat » : le solde a son propre onglet, son raccourci n'est pas répété ici
+// Dans « Mon offre Jibiat » : le compteur a son propre onglet, son raccourci n'est pas répété ici
 const props = defineProps({ embedded: { type: Boolean, default: false } })
 const route = useRoute()
 const router = useRouter()
@@ -28,8 +28,11 @@ const keyError = ref('')
 const KEY_STATE = { active: 'Active', paused: 'En pause', ended: 'Terminée', free: 'Mois offerts', discount: 'Réduction en cours', lapsed: 'Réduction arrêtée' }
 
 const FEATURES = { custom_domain: 'Domaine personnalisé', online_payment: 'Paiement en ligne', whatsapp_api: 'WhatsApp automatique', advanced_stats: 'Statistiques avancées', merchant_api: 'API marchand', multi_store: 'Plusieurs boutiques' }
-const LIMITS = { orders_per_month: 'commandes / mois', products: 'produits', members: 'membres', couriers: 'livreurs', carrier_connections: 'entreprises de livraison', payment_accounts: 'comptes de paiement', ai_actions_per_month: 'actions de l\'assistant IA / mois' }
+const LIMITS = { orders_per_month: 'commandes à la main / mois', products: 'produits', members: 'membres', couriers: 'livreurs', carrier_connections: 'entreprises de livraison', payment_accounts: 'comptes de paiement' }
 const limitLine = (p, key) => (p.limits[key] === null || p.limits[key] === undefined ? 'Illimité' : p.limits[key])
+
+// Commandes Pro de la formule, pour 30 jours
+const proOrders = (p) => (p.limits.pro_orders === null ? 'Illimité :' : (p.limits.pro_orders ?? 0).toLocaleString('fr-FR'))
 
 async function load() {
   data.value = (await http.get('/billing')).data.data
@@ -104,8 +107,8 @@ const yearlySaving = (p) => (p.yearly_price ? Math.max(0, p.monthly_price * 12 -
 const bestSaving = computed(() => Math.max(0, ...paidPlans.value.map(yearlySaving)))
 const percent = (u) => (u.limit ? Math.min(100, Math.round((u.used / u.limit) * 100)) : 0)
 // Utilisation affichée : le nombre de boutiques seulement pour une offre qui en couvre plusieurs ; l'assistant IA
-// seulement si l'offre en comprend (sinon il marche avec les actions IA du solde)
-const usage = computed(() => Object.fromEntries(Object.entries(data.value?.usage ?? {}).filter(([key, u]) => (key !== 'stores' || (u.limit !== 1 && !data.value.covered_by)) && (key !== 'ai_actions_per_month' || u.limit !== 0))))
+// seulement si l'offre en comprend (sinon il marche avec les actions IA des packs)
+const usage = computed(() => Object.fromEntries(Object.entries(data.value?.usage ?? {}).filter(([key, u]) => (key !== 'stores' || (u.limit !== 1 && !data.value.covered_by)) && (!['ai_actions_per_month', 'pro_orders'].includes(key) || (!props.embedded && u.limit !== 0)))))
 const changing = computed(() => !!selected.value && (selected.value.code !== data.value?.plan.code))
 // Jours payés non utilisés : convertis en jours de la nouvelle offre
 const creditDays = computed(() => {
@@ -271,8 +274,10 @@ async function cancel(value) {
           <span v-else class="text-slate-500">Pas de paiement à la {{ CYCLE_UNIT[choice.cycle] }}</span>
           <span v-if="choice.cycle === 'yearly' && yearlySaving(p)" class="text-xs font-medium text-emerald-700">{{ money(yearlySaving(p)) }} d'économie par an</span>
           <ul class="space-y-0.5 text-slate-600">
+            <li class="text-base font-extrabold text-slate-900">{{ proOrders(p) }} commandes Pro</li>
+            <li class="text-emerald-800">✓ Live, chatbot, WhatsApp automatique et {{ p.limits.ai_actions_per_month ?? 'illimité' }} actions IA</li>
             <li class="text-emerald-800">✓ Boutique en ligne{{ p.features.includes('custom_domain') ? ' à votre nom de domaine' : '' }}</li>
-            <template v-for="(label, key) in LIMITS" :key="key"><li v-if="key !== 'ai_actions_per_month' || p.limits[key] !== 0">{{ limitLine(p, key) }} {{ label }}</li></template>
+            <template v-for="(label, key) in LIMITS" :key="key"><li>{{ limitLine(p, key) }} {{ label }}</li></template>
             <li v-if="p.features.includes('multi_store')" class="text-emerald-800">✓ {{ p.limits.stores ? `Jusqu'à ${p.limits.stores} boutiques` : 'Toutes vos boutiques' }} sous un seul abonnement</li>
             <template v-for="f in p.features" :key="f">
               <li v-if="f !== 'multi_store' && f !== 'custom_domain'" :class="data.coming_soon.includes(f) ? 'text-slate-400' : 'text-emerald-800'">✓ {{ FEATURES[f] ?? f }}<template v-if="data.coming_soon.includes(f)"> (bientôt)</template></li>
@@ -295,10 +300,10 @@ async function cancel(value) {
       </div>
     </section>
 
-    <!-- Commandes (live, WhatsApp, boost) et actions IA : sur « Mon solde », à part de l'abonnement -->
+    <!-- Commandes (live, WhatsApp, boost) et actions IA : sur « Commandes et IA », à part de l'abonnement -->
     <RouterLink v-if="!props.embedded" to="/gestion/mon-offre?onglet=solde" class="card flex items-center gap-3 p-4 text-sm">
       <span class="text-2xl" aria-hidden="true">💳</span>
-      <span class="min-w-0 flex-1"><b class="block">Mon solde : commandes et IA</b><span class="text-slate-600">Packs de commandes avec IA incluse, ou illimité 30 jours.</span></span>
+      <span class="min-w-0 flex-1"><b class="block">Mes commandes Pro et IA</b><span class="text-slate-600">Ce qui est utilisé, et packs en plus.</span></span>
       <span class="font-bold link-ink">Voir ▸</span>
     </RouterLink>
 

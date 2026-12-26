@@ -12,6 +12,7 @@ use App\Models\ReplyScenario;
 use App\Models\Store;
 use App\Notifications\CustomerMessage;
 use App\Services\Accounts\TeamNotifier;
+use App\Services\Billing\ProOrders;
 use App\Services\Live\LiveCheckout;
 use App\Services\Platform\Features;
 use App\Services\Storefront\StorefrontCatalog;
@@ -152,7 +153,7 @@ class ReplyBot
             return false;
         }
         $store = $conversation->store ?? Store::find($conversation->store_id);
-        if ($store === null || ! self::on($store) || Cache::has(self::key('silent', $conversation))) {
+        if ($store === null || ! self::on($store) || Cache::has(self::key('silent', $conversation)) || ! app(ProOrders::class)->open($store)) {
             return false;
         }
         // WhatsApp relié par QR code : numéro tapé en réponse aux choix du bot

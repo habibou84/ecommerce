@@ -59,8 +59,7 @@ class SuggestionsTest extends TestCase
         $this->assertSame('recap', $tip['key']);
         $this->assertStringContainsString('10 commandes', $tip['detail']);
         $this->assertSame('/gestion/whatsapp/ventes?onglet=recap', $tip['cta']['to']);
-        // Commandes payantes éteintes : on ne parle pas du solde
-        $this->assertNull($tip['cost']);
+        $this->assertSame('1 commande confirmée = 1 commande Pro.', $tip['cost']);
         $this->assertSame(1, SuggestionState::forStore($this->store->id)->where('key', 'recap')->value('shown_count'));
     }
 
@@ -101,7 +100,7 @@ class SuggestionsTest extends TestCase
 
     public function test_low_balance_is_said_before_a_live_when_the_last_one_took_more(): void
     {
-        app(Credits::class)->update(['paid' => true]);
+        app(Credits::class)->update(['welcome_orders' => 0]);
         $this->store->forceFill(['credits_welcomed_at' => now(), 'order_credits' => 30])->save();
         $this->assertNull($this->at('live_prepare'));
 
@@ -119,14 +118,6 @@ class SuggestionsTest extends TestCase
         $this->assertNull($this->at('live_prepare'));
         $this->store->forceFill(['order_credits' => 5, 'live_month_until' => now()->addDays(10)])->save();
         $this->assertNull($this->at('live_prepare'));
-    }
-
-    public function test_recap_tells_what_it_costs_when_orders_are_counted(): void
-    {
-        app(Credits::class)->update(['paid' => true]);
-        $this->typed(Suggestions::MANUAL_ORDERS);
-
-        $this->assertSame('1 commande confirmée = 1 commande de votre solde.', $this->at('order_saved')['cost']);
     }
 
     public function test_an_unknown_place_or_suggestion_is_refused(): void

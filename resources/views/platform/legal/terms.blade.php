@@ -20,10 +20,11 @@
 
     <h2>4. Offres, prix et paiement</h2>
     <ul>
-        <li>Le Service est proposé en plusieurs offres (Gratuit, Starter, Pro, Business) dont le contenu, les limites et les prix sont indiqués sur la page Abonnement de la gestion. Les prix sont en francs CFA (XOF).</li>
-        <li>Un espace marchand nouvellement créé bénéficie d'un essai gratuit de {{ \App\Support\TrialOffer::duration() }} de l'offre {{ \App\Support\TrialOffer::planName() }} ({{ \App\Support\TrialOffer::days() }} jours), sans engagement ni moyen de paiement.</li>
+        <li>Le Service est proposé en plusieurs offres (Gratuit, Standard, Pro, Premium) dont le contenu, les limites et les prix sont indiqués sur la page Abonnement de la gestion. Les prix sont en francs CFA (XOF).</li>
+        <li>Chaque offre payante comprend, par période de 30 jours, un nombre de commandes Pro (prises en live, par WhatsApp, par le chatbot ou venues d'un boost) et autant d'actions de l'assistant IA. Quand elles sont toutes utilisées, ces outils s'arrêtent jusqu'à la période suivante, l'achat d'un pack ou le passage à une offre supérieure ; les commandes déjà prises sont conservées. Les commandes saisies à la main et celles de la boutique en ligne ne sont pas comptées.</li>
+        <li>Un espace marchand nouvellement créé bénéficie d'un essai gratuit de {{ \App\Support\TrialOffer::duration() }} de l'offre {{ \App\Support\TrialOffer::planName() }} ({{ \App\Support\TrialOffer::days() }} jours, ou {{ app(\App\Services\Billing\Credits::class)->settings()['welcome_orders'] }} commandes Pro si elles sont utilisées avant), sans engagement ni moyen de paiement.</li>
         <li>L'abonnement est payé d'avance, au mois ou à l'année, par mobile money ou carte via notre prestataire de paiement. Une facture est disponible dans la gestion après chaque paiement.</li>
-        <li>Sans renouvellement à l'échéance, l'espace marchand dispose d'un délai de grâce de {{ config('platform.billing.grace_days') }} jours, puis repasse à l'offre gratuite. Aucune donnée n'est supprimée ; les limites de l'offre gratuite s'appliquent aux nouveaux ajouts.</li>
+        <li>Sans renouvellement à l'échéance, l'espace marchand dispose d'un délai de grâce de {{ app(\App\Services\Billing\Credits::class)->settings()['grace_days'] }} jours, puis repasse à l'offre gratuite. Aucune donnée n'est supprimée ; les limites de l'offre gratuite s'appliquent aux nouveaux ajouts.</li>
         <li>Le Marchand peut demander à tout moment le retour à l'offre gratuite à la fin de la période payée. Les sommes payées pour une période commencée ne sont pas remboursées, sauf manquement de l'Éditeur.</li>
         <li>L'Éditeur peut modifier ses prix ; le nouveau prix s'applique à la période suivante, après information du Marchand au moins 30 jours à l'avance.</li>
     </ul>

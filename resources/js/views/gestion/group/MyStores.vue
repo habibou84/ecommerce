@@ -148,7 +148,7 @@ async function separate(store) {
           Réunissez-les à {{ address }} : passez de l'une à l'autre en haut. Rien d'autre ne change.
         </p>
         <p v-else class="text-sm text-slate-600">
-          Pour les réunir à une adresse : offre <strong>Business</strong>.
+          Pour les réunir à une adresse : offre <strong>Premium</strong>.
           <RouterLink to="/gestion/mon-offre" class="link-ink">Voir les offres</RouterLink>
         </p>
       </div>
@@ -168,7 +168,7 @@ async function separate(store) {
       {{ group.used }} {{ group.used > 1 ? 'en profitent' : 'en profite' }} aujourd'hui. Les boutiques sous l'abonnement commun ont toutes les fonctions de l'offre, sans paiement séparé.
     </Alert>
     <Alert v-else tone="info">
-      Chaque boutique a son propre abonnement. L'offre <strong>Business</strong> regroupe plusieurs boutiques sous un seul abonnement.
+      Chaque boutique a son propre abonnement. L'offre <strong>Premium</strong> regroupe plusieurs boutiques sous un seul abonnement.
       <RouterLink to="/gestion/mon-offre" class="underline">Voir les offres</RouterLink>
     </Alert>
 

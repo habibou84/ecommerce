@@ -4,23 +4,20 @@ namespace App\Http\Controllers\Api\V1\Console;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminAction;
-use App\Models\Boost;
-use App\Models\LiveSession;
-use App\Models\LiveSessionBill;
+use App\Models\ProOrder;
 use App\Models\Store;
 use App\Models\SubscriptionInvoice;
 use App\Services\Billing\BillingSettings;
 use App\Services\Billing\Credits;
+use App\Services\Billing\ProOrders;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Console › Tarifs : commandes payantes oui/non (live, WhatsApp, boost), les packs (commandes, prix, IA incluse ;
- * ajoutés, masqués, retirés, l'un d'eux conseillé),
- * l'illimité 30 jours, ce qui est offert au départ, le poids d'une commande de boost, le minimum pour ouvrir un live
- * et le seuil d'alerte ; ventes du mois ; recharge offerte à une boutique.
+ * Console › Tarifs : packs de commandes Pro (ajoutés, masqués, retirés, l'un d'eux conseillé), commandes de l'essai,
+ * seuil d'alerte et délai de grâce ; ventes du mois ; commandes ou actions IA offertes à une boutique.
  */
 class ConsoleCreditsController extends Controller
 {
@@ -31,9 +28,7 @@ class ConsoleCreditsController extends Controller
         $since = now()->startOfMonth();
         $paid = SubscriptionInvoice::withoutGlobalScopes()->whereIn('kind', ['credits_pack', 'credits_month'])->where('status', 'paid')->where('paid_at', '>=', $since)
             ->selectRaw('kind, count(*) as n, sum(amount) as total')->groupBy('kind')->get()->keyBy('kind');
-        $used = (int) LiveSession::withoutGlobalScopes()->where('billing', 'credits')->where('channel', 'live')->where('billed_at', '>=', $since)->sum('billed_amount')
-            + (int) LiveSessionBill::withoutGlobalScopes()->where('day', '>=', $since->toDateString())->sum('amount')
-            + (int) Boost::withoutGlobalScopes()->where('updated_at', '>=', $since)->sum('credits_used');
+        $used = ProOrder::whereNull('released_at')->where('created_at', '>=', $since)->count();
         // Le prestataire des recharges est celui de console › Paiements (l'ancien réglage n'est plus montré)
         $s = collect($this->credits->settings())->except('provider')->all();
 
@@ -48,7 +43,6 @@ class ConsoleCreditsController extends Controller
                 : (bool) (app(BillingSettings::class)->available()[app(BillingSettings::class)->provider()] ?? false),
             'month' => [
                 'packs' => ['count' => (int) ($paid['credits_pack']->n ?? 0), 'total' => (int) ($paid['credits_pack']->total ?? 0)],
-                'unlimited' => ['count' => (int) ($paid['credits_month']->n ?? 0), 'total' => (int) ($paid['credits_month']->total ?? 0)],
                 'orders_used' => $used,
             ],
         ]]);
@@ -57,10 +51,7 @@ class ConsoleCreditsController extends Controller
     public function update(Request $request): JsonResponse
     {
         $count = ['sometimes', 'integer', 'min:0', 'max:100000'];
-        $money = ['sometimes', 'integer', 'min:0', 'max:10000000'];
-        $rules = ['paid' => ['sometimes', 'boolean'], 'month_price' => ['sometimes', 'integer', 'min:100', 'max:10000000'], 'month_ai' => $count,
-            'welcome_orders' => $count, 'welcome_ai' => $count, 'boost_weight' => ['sometimes', 'integer', 'min:1', 'max:20'],
-            'min_orders' => $count, 'alert_at' => $count];
+        $rules = ['welcome_orders' => ['sometimes', 'integer', 'min:1', 'max:100000'], 'alert_at' => $count, 'grace_days' => ['sometimes', 'integer', 'min:0', 'max:60']];
         $rules += [
             'packs' => ['sometimes', 'array', 'min:1', 'max:20'],
             'packs.*.id' => ['nullable', 'integer', 'min:1'],
@@ -70,7 +61,7 @@ class ConsoleCreditsController extends Controller
             'packs.*.advised' => ['sometimes', 'boolean'],
             'packs.*.active' => ['sometimes', 'boolean'],
         ];
-        $data = $request->validate($rules, [], ['month_price' => 'prix de l\'illimité', 'boost_weight' => 'commande de boost', 'min_orders' => 'minimum pour ouvrir un live',
+        $data = $request->validate($rules, [], ['welcome_orders' => 'commandes de l\'essai', 'alert_at' => 'alerte', 'grace_days' => 'délai de grâce',
             'packs.*.orders' => 'commandes du pack', 'packs.*.price' => 'prix du pack', 'packs.*.ai' => 'actions IA du pack']);
         $before = $this->credits->settings() + ['packs' => $this->credits->packList()];
         $this->credits->update($data);
@@ -81,7 +72,7 @@ class ConsoleCreditsController extends Controller
     }
 
     /**
-     * Offert à une boutique : des commandes, des actions IA, ou 30 jours d'illimité (facture à 0 F).
+     * Offert à une boutique : des commandes Pro ou des actions IA (facture à 0 F).
      */
     public function offer(Request $request, int $store): JsonResponse
     {
@@ -89,24 +80,21 @@ class ConsoleCreditsController extends Controller
         $data = $request->validate([
             'orders' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'ai' => ['nullable', 'integer', 'min:1', 'max:100000'],
-            'month' => ['nullable', 'boolean'],
         ], [], ['orders' => 'commandes offertes', 'ai' => 'actions IA offertes']);
-        if (empty($data['orders']) && empty($data['ai']) && empty($data['month'])) {
-            throw ValidationException::withMessages(['orders' => 'Choisissez des commandes, des actions IA ou 30 jours à offrir.']);
+        if (empty($data['orders']) && empty($data['ai'])) {
+            throw ValidationException::withMessages(['orders' => 'Choisissez des commandes ou des actions IA à offrir.']);
         }
         $offers = [];
         if (! empty($data['orders']) || ! empty($data['ai'])) {
             $offers[] = ['kind' => 'credits_pack', 'billing_cycle' => 'once', 'credit_orders' => (int) ($data['orders'] ?? 0), 'ai_actions' => (int) ($data['ai'] ?? 0)];
-        }
-        if (! empty($data['month'])) {
-            $offers[] = ['kind' => 'credits_month', 'billing_cycle' => 'monthly', 'ai_actions' => 0];
         }
         foreach ($offers as $offer) {
             $invoice = SubscriptionInvoice::create($offer + ['store_id' => $model->id, 'amount' => 0, 'status' => 'offered', 'number' => Str::random(20),
                 'idempotency_key' => (string) Str::uuid(), 'provider' => 'offered', 'paid_at' => now()]);
             $invoice->update(['number' => 'JM-'.now()->format('Y').'-'.str_pad((string) $invoice->id, 6, '0', STR_PAD_LEFT)]);
             $this->credits->activate($model, $invoice);
-            $invoice->update(['period_start' => now(), 'period_end' => $invoice->kind === 'credits_month' ? $model->live_month_until : null]);
+            app(ProOrders::class)->rearm($model);
+            $invoice->update(['period_start' => now()]);
         }
         AdminAction::create(['admin_id' => $request->user()->id, 'store_id' => $model->id, 'action' => 'credits_offered', 'data' => $data, 'ip' => $request->ip()]);
 
