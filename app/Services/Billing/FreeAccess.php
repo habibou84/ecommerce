@@ -137,6 +137,14 @@ class FreeAccess
         return $wasActive && $this->globalPlan() === null ? $this->endForAll() : 0;
     }
 
+    /** Arrêt immédiat, sans délai : chaque boutique reçoit un nouvel essai à la place (TrialRestart) */
+    public function stop(): void
+    {
+        PlatformSetting::put('free.enabled', '0');
+        $this->settings = null;
+        $this->plan = null;
+    }
+
     /**
      * Tâche quotidienne : la date de fin de la gratuité générale est passée.
      */

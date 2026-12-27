@@ -10,6 +10,7 @@ use App\Models\SubscriptionInvoice;
 use App\Services\Billing\BillingSettings;
 use App\Services\Billing\Credits;
 use App\Services\Billing\ProOrders;
+use App\Services\Billing\TrialRestart;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -69,6 +70,20 @@ class ConsoleCreditsController extends Controller
         AdminAction::create(['admin_id' => $request->user()->id, 'action' => 'tarifs_updated', 'data' => ['before' => $before, 'after' => $after], 'ip' => $request->ip()]);
 
         return $this->show();
+    }
+
+    /** Nouvel essai pour toutes les boutiques : ce qui se passerait */
+    public function trialPreview(Request $request, TrialRestart $restart): JsonResponse
+    {
+        return response()->json(['data' => $restart->preview($request->boolean('forever'))]);
+    }
+
+    /** Nouvel essai pour toutes les boutiques : lancé */
+    public function trialRestart(Request $request, TrialRestart $restart): JsonResponse
+    {
+        $data = $request->validate(['confirm' => ['required', 'accepted'], 'forever' => ['sometimes', 'boolean']]);
+
+        return response()->json(['data' => $restart->run($request->user(), (bool) ($data['forever'] ?? false), $request->ip())]);
     }
 
     /**

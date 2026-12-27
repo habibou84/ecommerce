@@ -1,5 +1,6 @@
 <script setup>
 import ExplainMore from '../../components/ExplainMore.vue'
+import TrialRestart from '../../components/console/TrialRestart.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import Alert from '../../components/Alert.vue'
 import http, { errorMessage } from '../../lib/http'
@@ -111,6 +112,7 @@ async function save() {
           <div class="rounded-xl bg-slate-50 p-3">Commandes Pro prises<b class="block text-lg">{{ data.month.orders_used }}</b>&nbsp;</div>
         </div>
       </section>
+      <TrialRestart />
     </template>
   </div>
 </template>

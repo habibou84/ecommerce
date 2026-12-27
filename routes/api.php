@@ -242,6 +242,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
             // Tarifs : packs de commandes (IA incluse), illimité 30 jours, cadeaux de départ ; recharge offerte à une boutique
             Route::get('tarifs', [ConsoleCreditsController::class, 'show'])->name('tarifs');
             Route::put('tarifs', [ConsoleCreditsController::class, 'update'])->name('tarifs.update');
+            // Toutes les boutiques recommencent leur essai, bonus à zéro : aperçu, puis lancement
+            Route::get('trial-restart', [ConsoleCreditsController::class, 'trialPreview'])->name('trial-restart');
+            Route::post('trial-restart', [ConsoleCreditsController::class, 'trialRestart'])->middleware('throttle:5,1')->name('trial-restart.run');
             Route::post('stores/{store}/credits', [ConsoleCreditsController::class, 'offer'])->whereNumber('store')->name('stores.credits');
             // Clés d'accès (cartes à QR code) : lots, cartes à imprimer, annulation
             Route::get('access-keys', [ConsoleAccessKeyController::class, 'index'])->name('access-keys');

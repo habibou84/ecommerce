@@ -22,7 +22,7 @@ const modal = ref(null) // suspend | trial | offer | support
 const form = reactive({ reason: '', days: 14, plan: 'pro', months: 1, minutes: 30, creditOrders: 100, creditAi: 100 })
 const PLAN_NAMES = { starter: 'Standard', pro: 'Pro', business: 'Premium' }
 const busy = ref(false)
-const ACTIONS = { suspend: 'Suspension', reactivate: 'Réactivation', extend_trial: 'Essai prolongé', offer: 'Mois offerts', support_session: 'Session de support', free_forever: 'Gratuit à vie', free_forever_removed: 'Gratuit à vie retiré', whatsapp_qr_on: 'WhatsApp par QR code autorisé', whatsapp_qr_off: 'WhatsApp par QR code coupé', feature_offered: 'Fonction offerte', feature_cut: 'Fonction coupée', feature_reset: 'Fonction revenue à la règle générale' }
+const ACTIONS = { suspend: 'Suspension', reactivate: 'Réactivation', extend_trial: 'Essai prolongé', trial_restart: 'Nouvel essai (toutes les boutiques)', offer: 'Mois offerts', support_session: 'Session de support', free_forever: 'Gratuit à vie', free_forever_removed: 'Gratuit à vie retiré', whatsapp_qr_on: 'WhatsApp par QR code autorisé', whatsapp_qr_off: 'WhatsApp par QR code coupé', feature_offered: 'Fonction offerte', feature_cut: 'Fonction coupée', feature_reset: 'Fonction revenue à la règle générale' }
 const QR_STATUS = { none: 'pas relié', pending: 'en attente du téléphone', connected: 'relié', disconnected: 'déconnecté' }
 
 async function removeFree() {

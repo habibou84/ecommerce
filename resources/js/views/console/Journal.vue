@@ -11,6 +11,7 @@ const LABELS = {
   suspend: 'Espace marchand suspendu',
   reactivate: 'Espace marchand réactivé',
   extend_trial: 'Essai prolongé',
+  trial_restart: 'Nouvel essai (toutes les boutiques)',
   offer: 'Offre accordée',
   plan_updated: 'Offre modifiée',
   feature_offered: 'Fonction offerte à une boutique',
