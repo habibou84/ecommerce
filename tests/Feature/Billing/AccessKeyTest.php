@@ -17,7 +17,7 @@ use Tests\TestCase;
 
 /**
  * Clés d'accès en cartes à QR code : lots créés dans la console, cartes à imprimer, page publique de la clé,
- * activation (à l'inscription ou dans Réglages › Abonnement), carte fondateur en pause sans commande, clé à durée,
+ * activation (à l'inscription ou dans Mon abonnement), carte fondateur en pause sans commande, clé à durée,
  * annulation.
  */
 class AccessKeyTest extends TestCase
@@ -95,7 +95,7 @@ class AccessKeyTest extends TestCase
             ->assertJsonPath('data.badge', 'Membre Premium Jibiat Marchand n° 002 / 3')->assertJsonPath('data.plan', 'Pro')->assertJsonPath('data.available', true);
         $this->platformApi('GET', 'access-keys/AAAA-BBBB')->assertNotFound();
 
-        // Activation dans Réglages › Abonnement (boutique à l'offre gratuite)
+        // Activation dans Mon abonnement (boutique à l'offre gratuite)
         $awa = $this->createStore(['slug' => 'awa'], plan: null);
         $this->redeem($awa, 'ZZZZ-ZZZZ')->assertStatus(422)->assertJsonValidationErrors('code');
         $this->redeem($awa, strtolower($display))->assertOk()->assertJsonPath('data.badge', 'Membre Premium Jibiat Marchand n° 002')->assertJsonPath('data.state', 'active');

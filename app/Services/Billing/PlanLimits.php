@@ -127,7 +127,7 @@ class PlanLimits
             }
             $plan = Plan::where('is_public', true)->orderBy('sort')->get()->first(fn (Plan $p) => $p->hasFeature($feature));
 
-            throw new QuotaExceededException((self::FEATURES[$feature] ?? $feature).' : fonction comprise '.($plan ? "à partir de l'offre {$plan->name}" : 'dans les offres supérieures').'. Changez d\'offre dans Réglages › Abonnement.');
+            throw new QuotaExceededException((self::FEATURES[$feature] ?? $feature).' : fonction comprise '.($plan ? "à partir de l'offre {$plan->name}" : 'dans les offres supérieures').'. Changez d\'offre dans Mon abonnement.');
         }
     }
 

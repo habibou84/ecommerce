@@ -83,7 +83,7 @@ class PlatformAccountController extends Controller
 
         abort_unless($target->isOpen() && $user->activeMembershipIn($target) !== null, 403, 'Vous n\'avez pas accès à cet espace marchand.');
 
-        // Carte à QR code scannée avant de se connecter : la clé attend dans Réglages › Abonnement
+        // Carte à QR code scannée avant de se connecter : la clé attend dans Mon abonnement
         $key = AccessKeys::normalize((string) $request->input('cle'));
         $path = strlen($key) === 8 ? '/gestion/abonnement?cle='.$key : '/gestion';
 

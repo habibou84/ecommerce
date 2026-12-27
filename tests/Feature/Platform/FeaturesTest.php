@@ -278,7 +278,7 @@ class FeaturesTest extends TestCase
         $this->actingAs($free->owner);
         $this->storeApi($free, 'GET', 'auth/me')->assertJsonPath('data.features.loyalty', false);
         $this->storeApi($free, 'GET', 'loyalty')->assertForbidden()->assertJsonPath('code', 'feature_off')
-            ->assertJsonPath('message', 'Cette fonction n\'est pas comprise dans votre offre. Changez d\'offre dans Réglages › Abonnement.');
+            ->assertJsonPath('message', 'Cette fonction n\'est pas comprise dans votre offre. Changez d\'offre dans Mon abonnement.');
 
         // Offerte à la boutique : elle l'a malgré son offre
         $features->decide($free, 'loyalty', 'on', 'Geste commercial');
