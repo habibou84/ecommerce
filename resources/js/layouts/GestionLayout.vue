@@ -30,7 +30,7 @@ const menuOpen = ref(false)
 const switchError = ref('')
 // Titre de l'en-tête et de la fenêtre : celui de l'écran ouvert s'il en donne un (« Commande #1002 »), sinon celui de la route
 const screenTitle = computed(() => pageTitle() || route.meta.title)
-// Menu du profil : « Mon offre Jibiat » (abonnement, solde, matériel)
+// Menu du profil : « Mon abonnement » (abonnement, solde, matériel)
 const offer = computed(() => offerState(auth.store))
 
 // Lien « Aller au contenu » : le focus passe sur la page, le prochain Tab part de son premier élément
@@ -476,7 +476,7 @@ async function switchTo(store) {
           <RouterLink to="/gestion/compte" class="block rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50" @click="profileMenu = false; menuOpen = false">Mon compte</RouterLink>
           <!-- Abonnement, solde et matériel : une seule page -->
           <RouterLink :to="offerLink(offer)" class="block rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50" @click="profileMenu = false; menuOpen = false">
-            Mon offre Jibiat<span class="block text-xs text-slate-500">{{ offer.line }}<template v-if="offer.orders !== null"> · {{ offer.orders }} commandes</template></span>
+            Mon abonnement<span class="block text-xs text-slate-500">{{ offer.line }}<template v-if="offer.orders !== null"> · {{ offer.orders }} commandes</template></span>
           </RouterLink>
           <button type="button" class="block w-full rounded-lg border-t border-slate-100 px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50" @click="logout">Déconnexion</button>
         </div>

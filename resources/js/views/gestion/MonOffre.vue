@@ -10,7 +10,7 @@ import { offerState } from '../../lib/offre'
 import { useAuthStore } from '../../stores/auth'
 
 /**
- * Mon offre Jibiat : tout ce que le marchand paie à Jibiat Marchand au même endroit. En haut, l'offre et son
+ * Mon abonnement : tout ce que le marchand paie à Jibiat Marchand au même endroit. En haut, l'offre et son
  * compteur de commandes Pro ; puis trois onglets qui reprennent les écrans existants : Offre (abonnement, clé d'accès,
  * factures), Commandes et IA (compteur, packs), Matériel. Les anciennes adresses (/abonnement, /solde, /materiel)
  * mènent ici, sur le bon onglet, avec leurs paramètres (retour de paiement, clé d'accès).
@@ -75,7 +75,7 @@ function changePlan() {
       </ul>
     </details>
 
-    <div v-if="TABS.length > 1" class="flex gap-2" role="tablist" aria-label="Mon offre Jibiat">
+    <div v-if="TABS.length > 1" class="flex gap-2" role="tablist" aria-label="Mon abonnement">
       <button v-for="t in TABS" :key="t.key" type="button" role="tab" :aria-selected="tab === t.key"
               class="flex-1 rounded-full py-2 text-sm font-extrabold transition sm:flex-none sm:px-5"
               :class="tab === t.key ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 shadow-soft'" @click="pick(t.key)">

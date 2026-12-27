@@ -54,7 +54,7 @@ function resume(p) {
     <p v-if="!credits.data" class="p-4 text-center text-sm text-slate-500">Chargement…</p>
 
     <template v-else>
-      <!-- Dans « Mon offre Jibiat », le compteur est juste au-dessus -->
+      <!-- Dans « Mon abonnement », le compteur est juste au-dessus -->
       <p v-if="credits.data.low" class="rounded-xl bg-ocre-50 p-3 text-sm font-bold text-ocre-800">⚠️ {{ credits.data.orders ? `Plus que ${credits.data.orders} commande${credits.data.orders > 1 ? 's' : ''} Pro` : 'Plus de commandes Pro' }}. À zéro, le live, les commandes WhatsApp et le chatbot s'arrêtent.</p>
 
       <section class="card space-y-2 p-4">

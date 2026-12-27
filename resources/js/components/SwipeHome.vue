@@ -368,7 +368,7 @@ const PLUS = [
   { to: '/gestion/parametres', label: 'Ma boutique', color: 'reglages' },
 ]
 const plus = computed(() => links(PLUS))
-// Mon offre Jibiat : carte en haut de Plus (l'en-tête de ce mode n'a pas de place pour le compteur)
+// Mon abonnement : carte en haut de Plus (l'en-tête de ce mode n'a pas de place pour le compteur)
 const offer = computed(() => offerState(auth.store))
 onMounted(() => credits.data || loadCredits())
 // Réglages de chaque page, regroupés dans Plus
@@ -612,7 +612,7 @@ function open(to) {
                       :class="offer.level === 'red' ? 'ring-2 ring-red-300' : offer.level === 'orange' ? 'ring-2 ring-ocre-100' : ''">
             <ColorIcon name="argent" :size="44" />
             <span class="min-w-0 flex-1">
-              <b class="block text-base font-black">Mon offre Jibiat</b>
+              <b class="block text-base font-black">Mon abonnement</b>
               <span class="block truncate text-xs font-semibold" :class="offer.level === 'red' ? 'text-red-700' : offer.level === 'orange' ? 'text-ocre-800' : 'text-slate-600'">{{ offer.line }}</span>
             </span>
             <span v-if="offer.orders !== null" class="flex shrink-0 flex-col items-end gap-1 text-xs font-extrabold tabular-nums">

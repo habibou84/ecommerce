@@ -11,7 +11,7 @@ import http, { download, errorMessage } from '../../lib/http'
 import { formatDate, formatDateTime, money } from '../../lib/format'
 import { useAuthStore } from '../../stores/auth'
 
-// Dans « Mon offre Jibiat » : le compteur a son propre onglet, son raccourci n'est pas répété ici
+// Dans « Mon abonnement » : le compteur a son propre onglet, son raccourci n'est pas répété ici
 const props = defineProps({ embedded: { type: Boolean, default: false } })
 const route = useRoute()
 const router = useRouter()

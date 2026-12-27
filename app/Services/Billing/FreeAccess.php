@@ -187,7 +187,7 @@ class FreeAccess
                     $this->notifier->notify($store, Permission::BillingManage->value, new BillingNotice(
                         $store->id,
                         'Fin de la période gratuite',
-                        "La période gratuite de Jibiat Marchand se termine. Vous gardez l'offre {$given->name} jusqu'au {$end->locale('fr')->isoFormat('D MMMM')} : choisissez ensuite votre offre dans Réglages › Abonnement.",
+                        "La période gratuite de Jibiat Marchand se termine. Vous gardez l'offre {$given->name} jusqu'au {$end->locale('fr')->isoFormat('D MMMM')} : choisissez ensuite votre offre dans Mon abonnement.",
                     ));
                     $count++;
                 }
