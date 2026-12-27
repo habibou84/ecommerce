@@ -1,7 +1,7 @@
 import { credits } from './credits'
 
 /**
- * « Mon offre Jibiat » : l'offre de la boutique (abonnement, essai ou offre donnée) et ses commandes Pro et IA,
+ * « Mon abonnement » : l'offre de la boutique (abonnement, essai ou offre donnée) et ses commandes Pro et IA,
  * lus une seule fois pour le compteur de l'en-tête, la carte de la page Plus (navigation par glissement) et la page.
  *
  * `level` dit s'il faut agir : null (tout va bien), 'orange' (bientôt) ou 'red' (maintenant). `tab` est l'onglet de

@@ -144,9 +144,9 @@ const storeRoutes = [
       { path: 'whatsapp/reponses', component: () => import('../views/gestion/messaging/WhatsAppReplies.vue'), meta: { title: 'Assistant des réponses', permission: 'store.manage' } },
       { path: 'whatsapp/commandes-codes/:id(\\d+)?', component: () => import('../views/gestion/marketing/WhatsAppOrders.vue'), props: true, meta: { platform: 'whatsapp_codes', title: 'Commandes avec codes', permission: 'orders.manage' } },
       { path: 'textes-messages', component: () => import('../views/gestion/messaging/MessageTexts.vue'), meta: { title: 'Textes des messages', permission: 'store.manage' } },
-      // Mon offre Jibiat : abonnement, solde et matériel au même endroit. Les anciennes adresses (liens de paiement,
+      // Mon abonnement : abonnement, solde et matériel au même endroit. Les anciennes adresses (liens de paiement,
       // notifications, messages WhatsApp déjà envoyés) y mènent sur le bon onglet, en gardant leurs paramètres.
-      { path: 'mon-offre', component: () => import('../views/gestion/MonOffre.vue'), meta: { title: 'Mon offre Jibiat' } },
+      { path: 'mon-offre', component: () => import('../views/gestion/MonOffre.vue'), meta: { title: 'Mon abonnement' } },
       { path: 'abonnement', redirect: (to) => ({ path: '/gestion/mon-offre', query: { ...to.query, onglet: 'offre' } }) },
       { path: 'solde', redirect: (to) => ({ path: '/gestion/mon-offre', query: { ...to.query, onglet: 'solde' } }) },
       { path: 'materiel', redirect: (to) => ({ path: '/gestion/mon-offre', query: { ...to.query, onglet: 'materiel' } }) },

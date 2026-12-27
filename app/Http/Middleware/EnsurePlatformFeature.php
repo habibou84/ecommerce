@@ -27,7 +27,7 @@ class EnsurePlatformFeature
             // Retirée par l'offre de la boutique : le message le dit, changer d'offre l'ouvre
             $byPlan = $store !== null && $open->reject()->keys()->contains(fn ($key) => $this->features->stateFor($store, $key)['source'] === Features::BY_PLAN);
 
-            return response()->json(['message' => $byPlan ? 'Cette fonction n\'est pas comprise dans votre offre. Changez d\'offre dans Réglages › Abonnement.' : 'Cette fonction n\'est pas encore disponible.', 'code' => 'feature_off'], 403);
+            return response()->json(['message' => $byPlan ? 'Cette fonction n\'est pas comprise dans votre offre. Changez d\'offre dans Mon abonnement.' : 'Cette fonction n\'est pas encore disponible.', 'code' => 'feature_off'], 403);
         }
 
         return $next($request);

@@ -74,7 +74,7 @@ async function submit() {
 
 async function openStore(store) {
   try {
-    // Carte à QR code scannée avant de se connecter : la clé attend dans Réglages › Abonnement
+    // Carte à QR code scannée avant de se connecter : la clé attend dans Mon abonnement
     const { data } = await http.post(`/account/stores/${store.id}/open`, { cle: route.query.cle ?? null })
     if (inApp) rememberStore(store)
     window.location.assign(data.redirect)

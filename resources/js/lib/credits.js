@@ -2,8 +2,8 @@ import { reactive } from 'vue'
 import http from './http'
 
 /**
- * Commandes Pro et actions IA de la boutique, partagées par tous les écrans : compteur de l'en-tête, « Mon offre
- * Jibiat », fenêtre « Recharger » ouverte de n'importe où (fin des actions IA, live qui ne s'ouvre pas, boost).
+ * Commandes Pro et actions IA de la boutique, partagées par tous les écrans : compteur de l'en-tête, « Mon
+ * abonnement », fenêtre « Recharger » ouverte de n'importe où (fin des actions IA, live qui ne s'ouvre pas, boost).
  */
 export const credits = reactive({ data: null, open: false, message: '' })
 

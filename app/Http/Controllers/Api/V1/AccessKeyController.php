@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 
 /**
  * Clé d'accès d'une carte à QR code : page publique de la clé (jibiat-marchand.com/cle/CODE) et activation depuis
- * Réglages › Abonnement.
+ * Mon abonnement.
  */
 class AccessKeyController extends Controller
 {

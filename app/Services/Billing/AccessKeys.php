@@ -466,11 +466,11 @@ class AccessKeys
                     if (! $key->batch->isFounder()) {
                         if ($state === 'ended') {
                             $key->forceFill(['ended_at' => now()])->save();
-                            $this->notify($store, 'Fin de votre clé d\'accès', "Votre clé d'accès à l'offre {$plan} est terminée : votre espace marchand passe à l'offre gratuite, sans rien perdre. Choisissez une offre dans Réglages › Abonnement pour garder toutes les fonctions.");
+                            $this->notify($store, 'Fin de votre clé d\'accès', "Votre clé d'accès à l'offre {$plan} est terminée : votre espace marchand passe à l'offre gratuite, sans rien perdre. Choisissez une offre dans Mon abonnement pour garder toutes les fonctions.");
                             $counts['ended']++;
                         } elseif ($key->warned_at === null && $key->expires_at->lte(now()->addDays(self::END_WARNING_DAYS))) {
                             $key->forceFill(['warned_at' => now()])->save();
-                            $this->notify($store, 'Votre clé d\'accès se termine bientôt', "Votre clé d'accès à l'offre {$plan} se termine le {$key->expires_at->locale('fr')->isoFormat('D MMMM')}. Choisissez une offre dans Réglages › Abonnement pour garder toutes les fonctions.");
+                            $this->notify($store, 'Votre clé d\'accès se termine bientôt', "Votre clé d'accès à l'offre {$plan} se termine le {$key->expires_at->locale('fr')->isoFormat('D MMMM')}. Choisissez une offre dans Mon abonnement pour garder toutes les fonctions.");
                             $counts['warned']++;
                         }
 
@@ -519,7 +519,7 @@ class AccessKeys
         if ($state === 'free') {
             if ($key->warned_at === null && $key->expires_at->lte(now()->addDays(self::END_WARNING_DAYS))) {
                 $key->forceFill(['warned_at' => now()])->save();
-                $this->notify($store, 'Vos mois offerts se terminent bientôt', "Vos mois offerts de l'offre {$batch->plan->name} se terminent le {$key->expires_at->locale('fr')->isoFormat('D MMMM')}. Ensuite, votre carte Membre Premium vous donne −{$rate} % sur votre abonnement tant que vous livrez avec {$company}. Choisissez votre offre dans Réglages › Abonnement.");
+                $this->notify($store, 'Vos mois offerts se terminent bientôt', "Vos mois offerts de l'offre {$batch->plan->name} se terminent le {$key->expires_at->locale('fr')->isoFormat('D MMMM')}. Ensuite, votre carte Membre Premium vous donne −{$rate} % sur votre abonnement tant que vous livrez avec {$company}. Choisissez votre offre dans Mon abonnement.");
                 $counts['warned']++;
             }
 
